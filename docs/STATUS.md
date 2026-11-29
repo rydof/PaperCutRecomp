@@ -111,3 +111,5 @@ separate kinds of evidence; none is a substitute for another.
 4. Reach Unity initialization and an actual presented frame before advancing M7–M9; never infer playability from service stubs or a successful link.
 
 A boot that stops at a named blocker is useful evidence. It is not a playable milestone.
+
+Detailed checkpoint and resume instructions: [NVDRV bring-up handoff](superpowers/handoffs/2026-11-29-nvdrv-bringup.md) · [continuation prompt](superpowers/handoffs/2026-11-29-nvdrv-bringup-prompt.md).
