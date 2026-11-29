@@ -1,32 +1,26 @@
 import unittest
 
-from tools.lifter import Unsupported, lift_instruction
-
-
-class Cpu:
-    def __init__(self):
-        self.x = [0] * 32
-        self.x[31] = 0
-        self.nzcv = 0
-        self.v = [0] * 32
-        self.sp = 0
+from tools.lifter import Lifter, Unsupported
 
 
 class LiftTests(unittest.TestCase):
-    def test_add_immediate_updates_destination(self):
-        cpu = Cpu()
-        cpu.x[1] = 7
-        out = lift_instruction(0x91002021, 0x1000, cpu)
-        self.assertEqual(out["kind"], "add_imm")
-        self.assertEqual(out["rd"], 1)
-        self.assertEqual(out["rn"], 1)
-        self.assertEqual(out["imm"], 8)
+    def setUp(self):
+        self.lifter = Lifter(0x7000000000)
 
-    def test_unsupported_names_address_and_word(self):
-        with self.assertRaises(Unsupported) as raised:
-            lift_instruction(0xFFFFFFFF, 0x7040001234, Cpu())
-        self.assertIn("0x7040001234", str(raised.exception))
-        self.assertIn("ffffffff", str(raised.exception))
+    def test_add_immediate_returns_generated_c_for_destination(self):
+        insn = self.lifter.lift(0x91002021, 0x7000001000)
+        self.assertEqual(insn.kind, "op")
+        self.assertIn("c->x[1] =", insn.code)
+        self.assertIn("c->x[1] + 0x8ull", insn.code)
+
+    def test_unsupported_32_bit_logical_immediate_is_reported(self):
+        with self.assertRaisesRegex(Unsupported, "logical imm N=1 32-bit"):
+            self.lifter.lift(0x12400000, 0x7000001234)
+
+    def test_unrecognized_instruction_emits_guest_trap_at_pc(self):
+        insn = self.lifter.lift(0xE7FFDEFE, 0x7000001234)
+        self.assertEqual(insn.kind, "trap")
+        self.assertIn("rt_udf(c, 0x7000001234ull)", insn.code)
 
 
 if __name__ == "__main__":

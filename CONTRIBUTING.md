@@ -46,28 +46,29 @@ why and links the entry.
 Open a GitHub issue with:
 
 - your platform (Windows / Linux), hardware (CPU, GPU) and window size;
-- the Paper Cut version or the commit you built;
-- the game version and main build id that `papercut --probe` prints;
-- what you did, what happened, and what you expected;
-- a screenshot or short clip if it is visual;
-- for a boot that stops: the full `papercut.log`, including the last `[hle]`,
-  `[kernel]`, `[nvn]` or guest-fault lines.
+- the Paper Cut commit you built and your platform/toolchain;
+- the exact command, output, and expected result;
+- for current scaffold issues, include `make probe` output (it is layout-only and does
+  not read or validate your game files);
+- for future live-boot reports, include the full log and the last `[hle]`, `[kernel]`,
+  `[nvn]` or guest-fault lines.
 
 Do **not** attach game files, keys, generated code or a decrypted NSP.
 
 ## Building
 
-See [Linux](docs/linux.md) and [Windows](docs/BUILD-windows.md). In short:
+See [Linux](docs/linux.md) and [Windows](docs/BUILD-windows.md). Current scaffold checks:
 
 ```
-make gen        # recompile the game's modules from your own extracted files
-make -j8        # build the app and the game library
-./build/papercut --probe
-./build/papercut
+make test
+make runtime-objs
+make probe
+python3 tools/status_bars.py --check
 ```
 
-`make gen` needs `tools/venv` with `lz4`, `capstone` and `unicorn`. Without generated
-sources, the build makes only the app.
+`make probe` prints fixed layout-only diagnostics. `make gen` needs your own
+`extracted/exefs` and currently writes layout metadata only; it does not yet recompile the
+game modules or produce a playable app.
 
 ## Pull requests
 

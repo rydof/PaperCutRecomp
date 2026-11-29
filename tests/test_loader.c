@@ -3,22 +3,36 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "runtime/loader.h"
+#include "runtime/rt.h"
+
+typedef struct {
+    uint32_t name;
+    uint8_t info, other;
+    uint16_t shndx;
+    uint64_t value, size;
+} TestElf64Sym;
 
 int main(void) {
-    uint8_t image[64] = {0};
-    Relocation rel[] = {
-        {.offset = 0, .type = R_AARCH64_RELATIVE, .addend = 0x1234},
-        {.offset = 8, .type = R_AARCH64_GLOB_DAT, .symbol = 0x5678},
+    TestElf64Sym symbols[] = {
+        {0},
+        {.name = 1, .info = 0x12, .shndx = 1, .value = 0x100, .size = 0x20},
     };
-    char error[256];
-    assert(loader_apply_relocations(image, rel, 2, error, sizeof error));
-    assert(*(uint64_t *)image == 0x1234);
-    assert(*(uint64_t *)(image + 8) == 0x5678);
+    const char strings[] = "\0entry\0";
+    g_nmodules = 1;
+    g_modules[0] = (Module){
+        .name = "main",
+        .base = 0x7000000000ull,
+        .size = 0x1000,
+        .symtab = (uint64_t)(uintptr_t)symbols,
+        .strtab = (uint64_t)(uintptr_t)strings,
+        .nsyms = 2,
+    };
 
-    Relocation bad[] = {{.offset = 64, .type = R_AARCH64_RELATIVE, .addend = 1}};
-    assert(!loader_apply_relocations(image, bad, 1, error, sizeof error));
-    assert(strstr(error, "outside") != NULL);
+    assert(loader_find_symbol_in("main", "entry") == 0x7000000100ull);
+    uint64_t offset = 0;
+    assert(strcmp(loader_symbol_at(0x7000000104ull, &offset), "entry") == 0);
+    assert(offset == 4);
+    assert(loader_symbol_at(0x7000002000ull, NULL) == NULL);
 
     puts("test_loader: OK");
     return 0;

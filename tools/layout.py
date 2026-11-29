@@ -95,6 +95,16 @@ def text(layout):
     )
 
 
+def read(path):
+    """Read a layout.txt written by this module."""
+    out = []
+    for line in Path(path).read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            name, base, size, build_id = line.split()
+            out.append((name, int(base, 16), int(size, 16), build_id))
+    return out
+
+
 def c_source(layout):
     """Generate the module table compiled into `pcgame`; no game-derived strings beyond module metadata."""
     lines = ["// Generated from the player's NSO headers.\n#include \"gamelib.h\"\n\n"]
@@ -102,13 +112,13 @@ def c_source(layout):
         lines.append(
             f"extern const uint64_t {name}_fn_addrs[];\n"
             f"extern const GuestFn {name}_fn_ptrs[];\n"
-            f"extern const size_t {name}_fn_count;\n"
+            f"extern const uint64_t {name}_fn_count;\n"
         )
     lines.append("\nconst PcGameModule pcgame_modules[] = {\n")
     for name, base, size, build_id in layout:
         lines.append(
             f'    {{"{name}", {base:#x}ull, {size:#x}ull, "{build_id}", '
-            f"{name}_fn_addrs, {name}_fn_ptrs, {name}_fn_count}},\n"
+            f"{name}_fn_addrs, {name}_fn_ptrs, &{name}_fn_count}},\n"
         )
     version = GAME_VERSIONS.get(next((m[3][:16] for m in layout if m[0] == "main"), ""), "unknown")
     lines.append(

@@ -1,81 +1,51 @@
-# Paper Cut Recomp on Linux (x86-64)
+# Developing Paper Cut on Linux
 
 [Back to the README](../README.md)
 
-Linux with Vulkan is the reference platform. This page describes a source build; there
-is no release package yet.
+Linux is the maintained development target. The current repository is a synthetic
+bring-up scaffold; it does not produce a playable game build or render a frame.
 
-## Dependencies
+## Toolchain
 
-A C/C++ toolchain, Python 3, and the development packages for:
+For the checks available today, use a C compiler, `make`, and Python 3. The parsing and
+generation tools use `lz4`, `capstone`, and `unicorn`:
 
-- **SDL 3** (window, input, timing)
-- **Vulkan** loader and headers
-- **shaderc** (GLSL/SPIR-V compilation for the Maxwell translator)
-- **FFmpeg** (libavformat, libavcodec, libavutil, libswscale; planned for any media
-  playback support needed by the game)
-- **zlib**, **pkg-config**, **cmake**/`make`
-
-On Debian/Ubuntu, the package names are typically `libsdl3-dev`, `libvulkan-dev`,
-`libshaderc-dev`, `libavformat-dev`, `libavcodec-dev`, `libavutil-dev`,
-`libswscale-dev`, `zlib1g-dev`, `pkg-config`, `clang`, `make`.
-
-The Python tools need `lz4`, `capstone` and `unicorn`:
-
-```
+```sh
 python3 -m venv tools/venv
 tools/venv/bin/pip install lz4 capstone unicorn
 ```
 
-## Build
+A Vulkan 1.3 development environment is a future graphics requirement, not needed by
+the current layout-only probe.
+
+## Checks
 
 From the repository root:
 
-```
-make gen          # recompile the game's modules from extracted/
-make -j8          # build the app and pcgame
-```
-
-If the build is killed for memory, retry with `make -j4`. `make runtime-objs` compiles
-the runtime without linking, which is useful while the generated code is absent.
-
-## Run
-
-```
-./build/papercut --probe        # versions, layout, library id
-./build/papercut                # boot
+```sh
+make test
+make runtime-objs
+make probe
+python3 tools/status_bars.py --check
 ```
 
-The data root defaults to the folder containing `extracted/`. Logs go to
-`papercut.log` and to the terminal. `PAPERCUT_LOG=debug` adds detail.
+`make test` uses synthetic fixtures. `make probe` builds the small diagnostic app and
+prints fixed layout-only information; it does not read or boot a game. `make gen` expects
+`extracted/exefs` and currently writes layout metadata only—it does not lift all modules
+or build a game library.
 
-## Data folder
+## Data handling
 
-Settings, logs, caches and saves live in:
+Keep extracted files and generated game code local. The repository must not contain
+Nintendo files, assets, keys, firmware, generated game code, or saves. See
+[Game files](game-files.md) and [Contributing](../CONTRIBUTING.md) for the project's
+safety rules.
 
-```
-~/.local/share/papercut/
-```
+## When a command fails
 
-The game files themselves are not copied there; the app reads them from the folder you
-point it at.
-
-## Troubleshooting
-
-**"cannot load extracted/exefs/main"** — the folder layout is wrong or the game is not
-extracted. See [Game files](game-files.md).
-
-**"is not the file the game code was built from"** — `generated/` and `extracted/` come
-from different versions. Re-run `make gen` against the same files.
-
-**It stops at `[hle] UNIMPLEMENTED`** — that is the current blocker, not a bug in your
-setup. Report the line with the log.
-
-**Vulkan device creation fails** — check that your driver supports Vulkan 1.3 and that
-`vulkaninfo` works.
-
-## Notes
-
-The Linux build is designed for this project. Savage Wind Recomp is a technical
-reference; any adapted platform components will be attributed in source and retain their
-license. Paths and the launcher may evolve during bring-up.
+- If `make gen` cannot find `extracted/exefs/main`, the expected local input is absent;
+  no game data is supplied by this repository.
+- If a synthetic test fails, report the test name and output. A synthetic pass does not
+  establish compatibility with the actual game.
+- A Vulkan device or game-service troubleshooting guide will be useful after those paths
+  exist and are tested; the current scaffold has neither.

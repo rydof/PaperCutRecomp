@@ -2,106 +2,106 @@
 
 [Back to the README](../README.md)
 
-Estimates of where each part stands, grouped by area. "Tested in game" means played
-through on Paper Cut, not merely compiled. This page is the single source of truth for
-progress; the README's bars are a summary of it.
+This is Paper Cut's evidence board. Percentages describe completion of each listed
+milestone criterion, not lines of code, synthetic test count, or effort. A row moves only
+when its stated target evidence exists. Area shares add to the overall bar; each row's
+weight indicates how central it is (x1 supporting, x2 important, x3 essential). After
+changing a percentage or weight, run `python3 tools/status_bars.py`; use
+`python3 tools/status_bars.py --check` to detect stale images.
 
-The overall bar in the README is a weighted average. Each area has its share of the
-whole (the percentage in its heading). Each part has a weight inside its area: x1 an
-extra, x2 important, x3 essential. An area's value is the weighted mean of its parts,
-and the overall value the weighted mean of the areas. After changing a table, run
-`python tools/status_bars.py` to redraw the bars.
+✅ verified · 🔧 in progress · 🗺️ planned · ⛔ blocked
 
-✅ done · 🔧 in progress · 🗺️ roadmap · ⛔ blocked
-
-**This repository is currently documentation and reconnaissance only.** No recompiler
-or runtime implementation has been added to Paper Cut yet, so implementation progress
-starts at 0%. Measurements in the research note were made with reference-project tools
-and do not count as Paper Cut implementation. A stub that returns 0 is not progress; a
-boot that stops at a named blocker is.
+**Current boundary: target-specific startup, blocked before graphics/Unity.** Against the
+user's local Snipperclips 1.0.0 files (main build id
+`93a98177f8bc854f90a34b2947fddaf2`), all seven modules were laid out, generated, built
+into a local-only `pcgame.so`, loaded and relocated. The host entered `nnMain`, initialized
+filesystem and HID services, and now returns a synthetic NativeWindow Parcel for VI
+`OpenLayer`. Startup advances into `nvdrv` requests, but its generic stub replies are
+followed by a guest null dereference at `0x70024136c8`. No NVN/Unity initialization,
+rendered frame, successful boot, or human playthrough is verified.
 
 ### Recompiler and game code (30%)
 
-| | Part | Progress | Weight | What it means |
+| | Work area | Progress | Weight | Evidence boundary |
 |---|---|---|---|---|
-| 🗺️ | **NSO loading** | ![0%](media/progress/0.svg) | x3 | Paper Cut must decompress and parse all seven modules: `main`, `subsdk0`–`subsdk4`, `sdk`; not implemented. Reference measurements are recorded in [research](research/2026-11-29-bringup.md) |
-| 🗺️ | **Module layout** | ![0%](media/progress/0.svg) | x3 | Paper Cut must assign the Switch load order and print the seven bases, sizes and build ids; not implemented. The values were measured with reference-project tooling |
-| 🗺️ | **Lifting all modules** | ![0%](media/progress/0.svg) | x3 | `make gen` lifts every instruction of all seven modules; not run yet (M2) |
-| 🗺️ | **Code generation and tables** | ![0%](media/progress/0.svg) | x2 | Per-module C, function address tables and pointer tables are written and compile (M2/M3) |
-| 🗺️ | **Unsupported-instruction coverage** | ![0%](media/progress/0.svg) | x2 | The lifter handles every instruction Unity 5.5 and the SDK use; unknown until generation reports them (M2) |
+| ✅ | **NSO parsing** | ![100%](media/progress/100.svg) | x3 | Synthetic bounds tests pass; the user's seven 1.0.0 modules were parsed locally for layout and generation |
+| ✅ | **Module layout** | ![100%](media/progress/100.svg) | x3 | Local layout matched the seven expected modules and main build id `93a98177f8bc854f` |
+| 🔧 | **Lift every module** | ![70%](media/progress/70.svg) | x3 | Generated C exists for all seven modules; some unsupported operations still trap at runtime |
+| ✅ | **Generated game library** | ![100%](media/progress/100.svg) | x2 | Local `pcgame.so` compiled and loaded from generated modules; generated output stays ignored |
+| 🔧 | **Instruction coverage** | ![15%](media/progress/15.svg) | x2 | Trap placeholders remain in generated functions; a successful code-generation pass does not prove complete semantic coverage |
 
-### Runtime core (25%)
+### Runtime foundation (25%)
 
-| | Part | Progress | Weight | What it means |
+| | Work area | Progress | Weight | Evidence boundary |
 |---|---|---|---|---|
-| 🗺️ | **Kernel and SVC** | ![0%](media/progress/0.svg) | x3 | Planned host support for threads, events, shared/transfer memory, handles, arbitration, wait/signal, IPC and ticks, informed by Savage Wind's implementation. Not yet implemented or exercised on Snipperclips (M4/M5) |
-| 🗺️ | **IPC** | ![0%](media/progress/0.svg) | x3 | Paper Cut needs HIPC request/response and service objects. Reference implementations exist, but none are included or exercised here |
-| 🗺️ | **Loader and dispatch** | ![0%](media/progress/0.svg) | x3 | Paper Cut needs NSO load, relocation, symbol resolution and guest-address dispatch. Not implemented |
-| 🗺️ | **HLE registry** | ![0%](media/progress/0.svg) | x2 | Reference-project comparison found 51 of 1,214 imports with candidate host implementations; none are integrated into Paper Cut |
-| 🗺️ | **Game-library boundary** | ![0%](media/progress/0.svg) | x2 | Paper Cut needs its own `pcgame` load, id check and layout tables; not implemented |
+| 🔧 | **Kernel and SVC** | ![40%](media/progress/40.svg) | x3 | Guest threads and SDK startup execute; guest `svcBreak` reaches diagnostics at the current VI blocker |
+| 🔧 | **IPC** | ![60%](media/progress/60.svg) | x3 | Live HIPC traffic reaches file, applet, HID, and VI service handlers; many services remain stubs |
+| 🔧 | **Loader and dispatch** | ![80%](media/progress/80.svg) | x3 | Seven local NSOs map and relocate and guest code runs; import coverage and failure cleanup remain incomplete |
+| 🔧 | **Host import support** | ![10%](media/progress/10.svg) | x2 | Several measured service handlers run; imported-function coverage is not yet audited against the boot path |
+| 🔧 | **Game-library boundary** | ![90%](media/progress/90.svg) | x2 | Generated library ABI validated and loaded locally; hardening and failure-path tests remain |
 
 ### Horizon services (20%)
 
-| | Part | Progress | Weight | What it means |
+| | Work area | Progress | Weight | Evidence boundary |
 |---|---|---|---|---|
-| 🗺️ | **File system (fs)** | ![0%](media/progress/0.svg) | x3 | Implement ROM reads, async file API and directory enumeration as required by Unity (M5/M6) |
-| 🗺️ | **Input (hid)** | ![0%](media/progress/0.svg) | x2 | Implement a minimal A/B/X/Y + sticks mapping through HID |
-| 🗺️ | **Audio** | ![0%](media/progress/0.svg) | x2 | Bring up audio service initialisation first; sound output is a later milestone |
-| 🗺️ | **Display (vi)** | ![0%](media/progress/0.svg) | x2 | Implement the display buffers and lifecycle Unity requests |
-| 🗺️ | **Applet and OE** | ![0%](media/progress/0.svg) | x1 | Implement lifecycle, launch storage and shared buffers as measured from boot logs |
-| 🗺️ | **Time and set** | ![0%](media/progress/0.svg) | x1 | Implement the clock and system-settings calls Unity needs |
+| 🔧 | **File system** | ![60%](media/progress/60.svg) | x3 | Live `fsp-srv` opens the user's RomFS and serves raw-image reads; higher-level file operations remain |
+| 🔧 | **Input** | ![20%](media/progress/20.svg) | x2 | HID Npad initialization advances with a zeroed shared-memory input region; no host input is wired |
+| 🗺️ | **Audio** | ![0%](media/progress/0.svg) | x2 | No game-facing audio service has been exercised |
+| 🔧 | **Display** | ![20%](media/progress/20.svg) | x2 | VI returns a synthetic 60-byte NativeWindow Parcel; the run advances to stubbed NVDRV calls, without a renderer |
+| 🔧 | **Applet lifecycle** | ![20%](media/progress/20.svg) | x1 | Applet proxy setup is used in live startup; lifecycle and events are mostly stubs |
+| 🗺️ | **Time and settings** | ![0%](media/progress/0.svg) | x1 | No game-facing time or settings service has been exercised |
 
 ### Graphics (NVN → Vulkan) (15%)
 
-| | Part | Progress | Weight | What it means |
+| | Work area | Progress | Weight | Evidence boundary |
 |---|---|---|---|---|
-| 🗺️ | **NVN boot** | ![0%](media/progress/0.svg) | x3 | Implement the NVN bootstrap and then test Unity's device/window calls |
-| 🗺️ | **NVN objects and command buffers** | ![0%](media/progress/0.svg) | x3 | Implement or selectively adapt object and command-buffer translation; Unity's usage must be measured |
-| 🗺️ | **Maxwell shader translation** | ![0%](media/progress/0.svg) | x2 | Implement or adapt a translator and test against Unity's shader programs |
-| 🗺️ | **First frame** | ![0%](media/progress/0.svg) | x2 | A frame presented through NVN→Vulkan (M8) |
+| 🗺️ | **NVN startup** | ![0%](media/progress/0.svg) | x3 | No NVN bootstrap has been exercised |
+| 🗺️ | **Objects and command buffers** | ![0%](media/progress/0.svg) | x3 | No game command buffers have been translated |
+| 🗺️ | **Shader translation** | ![0%](media/progress/0.svg) | x2 | No target shader has been translated or tested |
+| 🗺️ | **First presented frame** | ![0%](media/progress/0.svg) | x2 | No frame has been presented |
 
-### Boot and playability (10%)
+### Boot and interaction (10%)
 
-| | Part | Progress | Weight | What it means |
+| | Work area | Progress | Weight | Evidence boundary |
 |---|---|---|---|---|
-| 🗺️ | **Boots to SDK init** | ![0%](media/progress/0.svg) | x3 | Reaches `nn::init::Start` and runs the SDK's initialisation (M5) |
-| 🗺️ | **Boots to Unity** | ![0%](media/progress/0.svg) | x3 | Unity's player initialises its files, input, time and renderer (M7) |
-| 🗺️ | **Title screen** | ![0%](media/progress/0.svg) | x2 | The game's own title screen is drawn and responds (M8/M9) |
-| 🗺️ | **Playable** | ![0%](media/progress/0.svg) | x2 | A human has played a level start to finish (not this pass) |
+| 🔧 | **SDK startup** | ![35%](media/progress/35.svg) | x3 | `nn::init::Start` is absent; the explicit init path reaches `nnMain` and then aborts during VI setup |
+| 🗺️ | **Unity startup** | ![0%](media/progress/0.svg) | x3 | Unity has not been initialized by the host runtime |
+| 🗺️ | **Title screen** | ![0%](media/progress/0.svg) | x2 | No game frame or interactive title screen exists |
+| 🗺️ | **Playable level** | ![0%](media/progress/0.svg) | x2 | No human playthrough has been verified |
 
 ## Milestones
 
-| ID | Milestone | Status | Evidence |
-|---|---|---|---|
-| M0 | Repository and docs | 🔧 in progress | This page, the README, design and research notes |
-| M1 | Layout tooling | 🗺️ roadmap | Reference measurements for seven modules are recorded in [research](research/2026-11-29-bringup.md); Paper Cut's own tooling is not implemented |
-| M2 | Lift all modules | 🗺️ roadmap | `make gen` not run yet |
-| M3 | Build app + library | 🗺️ roadmap | `make -j` not run yet |
-| M4 | Load and relocate | 🗺️ roadmap | Reaches `nn::init::Start` with every import resolved or stubbed |
-| M5 | SDK init | 🗺️ roadmap | No unhandled SVC; first service request logged |
-| M6 | Service bring-up | 🗺️ roadmap | First blocker implemented; boot advances to the next |
-| M7 | Unity player | 🗺️ roadmap | Unity initialises files, input, time and renderer |
-| M8 | First frame | 🗺️ roadmap | A frame is presented |
-| M9 | Interactive | 🗺️ roadmap | Input reaches the game; title screen responds |
+| ID | Milestone | Status | Exit criterion | Current evidence |
+|---|---|---|---|---|
+| M0 | Repository and docs | 🔧 in progress | Repository, documentation, and synthetic baseline | Baseline and synthetic tests exist; bring-up docs still need broader cleanup |
+| M1 | Layout tooling | ✅ verified | Layout tool prints all seven modules with their build ids | Local 1.0.0 layout matched all seven expected modules and the measured main build id |
+| M2 | Lift all modules | 🔧 in progress | `make gen` lifts every instruction in all seven modules | Generated C was produced for all seven modules; trap placeholders mean semantic coverage is incomplete |
+| M3 | Build app + library | ✅ verified | `make -j` builds the app and translated game library | Local `make papercut` and `make -j4 pcgame` completed; library loaded by the host |
+| M4 | Load and relocate | 🔧 in progress | Reaches `nn::init::Start` with every import resolved or stubbed | All seven NSOs loaded/relocated; `nn::init::Start` was absent, so the explicit fallback reached `nnMain` instead |
+| M5 | SDK init | 🔧 in progress | No unhandled SVC; first service request logged | SDK startup reaches file, HID, and VI service requests; the guest then calls `svcBreak` during display setup |
+| M6 | Service bring-up | 🔧 in progress | First blocking service implemented; boot advances to the next blocker | Local RomFS, HID, and VI OpenLayer setup advance to NVDRV commands; generic NVDRV replies precede a guest null dereference |
+| M7 | Unity player | 🗺️ roadmap | Unity initializes its files, input, time, and renderer | Unity has not been started |
+| M8 | First frame | 🗺️ roadmap | A frame is presented | No frame has been rendered |
+| M9 | Interactive | 🗺️ roadmap | Input reaches the game; title screen responds | No interactive game session exists |
 
 ## Evidence log
 
-Newest first. Every entry names the command and the result.
+Newest first. Synthetic checks, builds, target-file measurements, and live boots are
+separate kinds of evidence; none is a substitute for another.
 
-| Date | Milestone | Evidence |
+| Date | Checkpoint | Evidence |
 |---|---|---|
-| 2026-11-29 | Research | Savage Wind's layout tooling printed 7 modules; `main` at `0x7000000000`, size `0x1cdc000`, build `93a98177f8bc854f`. Paper Cut's own layout tool remains unimplemented |
-| 2026-11-29 | Research | Reference-project import scan: 1,214 imports, 1,158 guest-resolved, 51 candidate HLE implementations, 5 unresolved. Paper Cut has no integrated HLE code yet |
-| 2026-11-29 | — | Engine version `5.5.0p1` read from `romfs/Data/globalgamemanagers`; IL2CPP and `nvnBootstrapLoader` found in `main` |
-| 2026-11-29 | M0 | Initial design, implementation plan, synthetic NSO/layout/import/lift/gen/runtime/kernel/IPC tests, probe and runtime object build are complete; live game boot remains untested because `extracted/` is absent in this checkout |
+| 2026-11-29 | M5/M6 live bring-up | Game version 1.0.0, main build id `93a98177f8bc854f90a34b2947fddaf2`; seven modules loaded and relocated. Startup entered `nnMain`, opened the 1,240,281,948-byte virtual RomFS, completed measured HID setup, and returned a 60-byte VI NativeWindow Parcel for commands 1010/2020. It then reached NVDRV commands 0/1/2, whose generic stubs precede a guest SIGSEGV at `pc=70024136c8`. No NVN/Unity initialization, frame, successful boot, or playability is verified |
+| 2026-11-29 | M3/M4 target build | `make -j4 pcgame` linked the locally generated library; `make papercut` built the Linux host. `nn::init::Start` was not exported, so the explicit SDK startup fallback called `nnMain` |
+| 2026-11-29 | M1/M2 target data | Local layout identified seven modules with main build id `93a98177f8bc854f`; full generation completed. Generated guest C and the library remain ignored local build outputs |
+| 2026-11-29 | Research | An earlier import inventory recorded 1,214 imports, including 1,158 guest-resolved entries; integrated host-import coverage remains incomplete |
+| 2026-11-29 | Research | The target is Unity `5.5.0p1` with IL2CPP; this is research, not evidence that Unity initialized |
 
-## What would move the bar
+## Next evidence to collect
 
-1. **M2** — run `make gen` and record the function count and every unsupported
-   instruction.
-2. **M3** — build the app and `pcgame`, then `papercut --probe`.
-3. **M4** — boot and capture the first `[hle] UNIMPLEMENTED`, `[kernel]` or guest fault.
-4. **M5–M6** — implement the first blocker, one service at a time.
-5. **M7–M8** — reach Unity's renderer and present a frame.
+1. Trace the guest null dereference after NVDRV commands 0/1/2, then implement only the required Open/Ioctl contract with synthetic tests.
+2. Keep adding only the service or HLE behavior demonstrated by the new boot log; leave graphics and Unity explicitly incomplete until observed.
+3. Audit trap placeholders and rebuild the generated library whenever generator sources change.
+4. Reach Unity initialization and an actual presented frame before advancing M7–M9; never infer playability from service stubs or a successful link.
 
-Anything else (upscalers, mods, achievements, online) is out of scope until M9.
+A boot that stops at a named blocker is useful evidence. It is not a playable milestone.

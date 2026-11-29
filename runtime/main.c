@@ -1,25 +1,104 @@
+// Paper Cut entry: load the generated game library, map the modules, and run nn::init::Start.
+#include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
 
 #include "dispatch.h"
+#include "gamelib.h"
+#include "hle.h"
 #include "kernel.h"
-#include "ipc.h"
+#include "rt.h"
+#include "services/fs.h"
+
+static void run_array(Cpu *c, uint64_t arr, uint64_t size) {
+    for (uint64_t i = 0; i < size / 8; i++) {
+        uint64_t fn = ((uint64_t *)arr)[i];
+        if (fn) guest_call(c, fn);
+    }
+}
+
+static void module_init(Cpu *c, Module *m) {
+    LOG("init %s (DT_INIT %llx, %llu init_array entries)\n", m->name,
+        (unsigned long long)m->init, (unsigned long long)(m->init_array_sz / 8));
+    if (m->init) guest_call(c, m->init);
+    else run_array(c, m->init_array, m->init_array_sz);
+}
+
+static void rtld_init_sdk(Cpu *c) { module_init(c, loader_module("sdk")); }
+static void rtld_init_main(Cpu *c) {
+    for (int i = g_nmodules - 1; i >= 0; i--)
+        if (strcmp(g_modules[i].name, "sdk")) module_init(c, &g_modules[i]);
+}
+static void rtld_fini_main(Cpu *c) {
+    (void)c;
+    LOG("nnMain returned\n");
+}
+
+// This SDK exposes the pieces nn::init::Start would call instead of Start itself.
+static void papercut_start(Cpu *c) {
+    uint64_t f;
+    if ((f = loader_find_symbol("nnosInitialize"))) { LOG("call nnosInitialize\n"); guest_call(c, f); }
+    module_init(c, loader_module("sdk"));
+    if ((f = loader_find_symbol("nninitStartup"))) { LOG("call nninitStartup\n"); guest_call(c, f); }
+    for (int i = g_nmodules - 1; i >= 0; i--)
+        if (strcmp(g_modules[i].name, "sdk")) module_init(c, &g_modules[i]);
+    if ((f = loader_find_symbol("nnMain"))) { LOG("call nnMain\n"); guest_call(c, f); }
+    LOG("nnMain returned\n");
+}
 
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--probe")) {
         puts("papercut --probe: layout-only mode");
         puts("main 0x7000000000 build 93a98177f8bc854f");
-        puts("furthest milestone: M0/M1 implementation pending");
+        puts("furthest milestone: M1 layout");
         return 0;
     }
+    const char *root = argc > 1 ? argv[1] : "extracted";
+    char exefs[1024], romfs[1024], npdm_path[1024], why[512];
+    snprintf(exefs, sizeof exefs, "%s/exefs", root);
+    snprintf(romfs, sizeof romfs, "%s/romfs", root);
+    snprintf(npdm_path, sizeof npdm_path, "%s/main.npdm", exefs);
 
-    char error[256];
-    if (!kernel_init(error, sizeof error)) {
-        fprintf(stderr, "[kernel] %s\n", error);
-        return 1;
+    plat_init();
+    if (!plat_reserve_guest(GUEST_LO, GUEST_HI)) FATAL("cannot reserve guest address range\n");
+    if (!gamelib_load(NULL, why, sizeof why)) FATAL("%s\n", why);
+    if (!fs_service_init(romfs, why, sizeof why)) FATAL("cannot open %s: %s\n", romfs, why);
+    loader_load(exefs);
+    dispatch_init(gamelib_tables());
+    kernel_init();
+
+    uint32_t stack_size = 0x100000;
+    int prio = 44;
+    FILE *f = fopen(npdm_path, "rb");
+    if (f) {
+        static uint8_t npdm[0x10000];
+        size_t n = fread(npdm, 1, sizeof npdm, f);
+        if (n >= 0x80 && !memcmp(npdm, "META", 4)) {
+            prio = npdm[0xE];
+            stack_size = *(uint32_t *)(npdm + 0x1C);
+        }
+        fclose(f);
     }
-    puts("[boot] kernel initialized");
-    puts("[boot] furthest milestone: M0 repository and docs only");
-    puts("[boot] named blocker: no generated pcgame library/loader entry in this scaffold pass");
+    LOG("main thread: prio %d, stack 0x%x\n", prio, stack_size);
+
+    uint64_t start = loader_find_symbol("_ZN2nn4init5StartEmmPFvvES2_S2_");
+    bool has_fini = start != 0;
+    if (!start) start = loader_find_symbol("_ZN2nn4init5StartEmmPFvvES2_");
+    if (!start) {
+        LOG("nn::init::Start not found; using explicit SDK startup sequence\n");
+        start = hle_register("<papercut_start>", papercut_start);
+        has_fini = false;
+    } else {
+        LOG("nn::init::Start at %llx (%s)\n", (unsigned long long)start, has_fini ? "init, init, fini" : "init, init");
+    }
+    uint64_t init_sdk = hle_register("<rtld_init_sdk>", rtld_init_sdk);
+    uint64_t init_main = hle_register("<rtld_init_main>", rtld_init_main);
+    uint64_t fini_main = has_fini ? hle_register("<rtld_fini_main>", rtld_fini_main) : 0;
+    KThread *t = kernel_create_main_thread(start, stack_size, prio);
+    kernel_run_main(t, t->handle, 0, init_sdk, init_main, fini_main);
+    pthread_join(t->host, NULL);
+    LOG("furthest milestone: main thread ended\n");
     return 0;
 }

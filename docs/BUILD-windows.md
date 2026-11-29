@@ -1,73 +1,38 @@
-# Building Paper Cut Recomp on Windows
+# Developing Paper Cut on Windows
 
 [Back to the README](../README.md)
 
-Windows is kept compiling but is not a release target during the bring-up. The
-supported build environment is MSYS2 UCRT64.
+Windows is kept compiling, but Linux is the maintained development target. This guide
+covers the current synthetic scaffold, not a playable Windows build. Windows was not
+verified in the current Linux session.
 
-## Prerequisites
+## Toolchain
 
-1. Install [MSYS2](https://www.msys2.org) and open the **UCRT64** shell.
-2. Install the toolchain and dependencies:
+Use the MSYS2 **UCRT64** shell with a C compiler, `make`, Python 3, and Git. The tooling
+needs `lz4`, `capstone`, and `unicorn`:
 
-```
-pacman -S --needed base-devel mingw-w64-ucrt-x86_64-clang \
-  mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja \
-  mingw-w64-ucrt-x86_64-SDL3 mingw-w64-ucrt-x86_64-vulkan-loader \
-  mingw-w64-ucrt-x86_64-vulkan-headers mingw-w64-ucrt-x86_64-shaderc \
-  mingw-w64-ucrt-x86_64-ffmpeg mingw-w64-ucrt-x86_64-pkgconf \
-  mingw-w64-ucrt-x86_64-zlib python git
-```
-
-Package names change; if one is missing, search with `pacman -Ss`.
-
-3. Create the Python environment:
-
-```
+```sh
 python -m venv tools/venv
 tools/venv/Scripts/python.exe -m pip install lz4 capstone unicorn
 ```
 
-## Build
+Run `make` from the UCRT64 shell so the matching compiler is on `PATH`.
 
-From the repository root in the UCRT64 shell:
+## Checks
 
-```
-make gen
-make -j8
-```
+From the repository root:
 
-Use `tools/venv/Scripts/python.exe` for the tools, and run `make` from the same shell
-so the UCRT64 compiler is first on `PATH`.
-
-## Run
-
-```
-build\papercut.exe --probe
-build\papercut.exe
+```sh
+make test
+make runtime-objs
+make probe
+python tools/status_bars.py --check
 ```
 
-Logs are written to `papercut.log` next to the executable and to the terminal.
+These checks cover synthetic fixtures and a layout-only diagnostic. `make gen` expects
+`extracted/exefs` and currently writes layout metadata; it does not produce a complete
+`pcgame.dll` or launch Snipperclips.
 
-## Data folder
-
-On Windows, settings, logs and saves live next to `papercut.exe`:
-
-```
-papercut.ini
-papercut.log
-save\
-cache\
-```
-
-The game files are read from `extracted\` next to the executable, or from the folder
-passed as the first argument.
-
-## Notes
-
-- The generated game library is `pcgame.dll`; the app refuses a library built for a
-  different game version or CPU feature set.
-- The toolchain choice is informed by Savage Wind's MSYS2 build experience. This is a
-  Paper Cut build configuration; the launcher, update machinery and release packaging
-  are not implemented yet.
-- Report the exact compiler and package versions when a build fails.
+Keep extracted files and generated game code outside version control. The repository
+must not contain Nintendo files, assets, keys, firmware, generated game code, or saves.
+See [Contributing](../CONTRIBUTING.md) for the complete data-safety rules.

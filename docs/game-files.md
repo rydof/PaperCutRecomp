@@ -1,99 +1,54 @@
-# Game files
+# Local game files
 
 [Back to the README](../README.md)
 
-Paper Cut needs your own copy of *Snipperclips*, dumped from your own Nintendo Switch
-and extracted. It does not provide the game, keys, firmware, or dumping and decryption
-tools.
+Paper Cut does not include game data. Its eventual input is an extracted copy of
+*Snipperclips* that you are legally entitled to use. This project provides no game files,
+keys, firmware, dumping/decryption tools, or instructions for obtaining them.
 
-## What you need
+## Target version
 
-An extracted game folder containing `exefs/` and `romfs/`:
+| Version | Title ID | `main` build id | Project state |
+|---|---|---|---|
+| 1.0.0 (base) | `01008E20047DC000` | `93a98177f8bc854f` | First target; live generation has not been verified in this checkout |
+| 1.1.0 (update) | `01008E20047DC800` | To be measured | Future target |
 
-```
+The current layout tool recognizes the base game's main build id and expected module
+set. It does not yet load a generated library or verify a live game boot.
+
+## Expected input shape
+
+The layout tool reads executable modules from an `exefs/` directory. Future runtime work
+will also need `romfs/` data, but the current app scaffold does not read or boot it.
+
+```text
 extracted/
 ├── exefs/
 │   ├── main
-│   ├── main.npdm
 │   ├── sdk
-│   ├── subsdk0
-│   ├── subsdk1
-│   ├── subsdk2
-│   ├── subsdk3
-│   └── subsdk4
+│   └── subsdk0 … subsdk4
 └── romfs/
     └── Data/
-        ├── globalgamemanagers
-        ├── globalgamemanagers.assets
-        ├── level0 … level113
-        ├── resources.assets
-        ├── sharedassets*.assets
-        ├── Managed/
-        │   ├── Metadata/global-metadata.dat
-        │   └── Resources/
-        └── StreamingAssets/
 ```
 
-The base game and the 1.1.0 update have different module build ids. The app checks the
-build id of every module against the generated library and refuses a mismatch, so a
-library built from one version is never loaded with another.
+Keep files from different versions separate. Input files remain local and must never be
+committed or attached to issues or pull requests.
 
-## Supported versions
+## What the current tools do
 
-| Version | Title ID | `main` build id | Status |
-|---|---|---|---|
-| 1.0.0 (base) | `01008E20047DC000` | `93a98177f8bc854f` | first target |
-| 1.1.0 (update) | `01008E20047DC800` | to be measured | later target |
+`python3 tools/layout.py <your-exefs-directory>` prints the layout for recognized modules.
+`make gen` uses `extracted/exefs` by default and currently writes `layout.txt` and
+`layout.c` under the ignored `generated/` directory. It does not translate every game
+instruction or produce a complete game library.
 
-The update is applied to the base dump in the usual way before extraction. Do not mix
-files from two versions.
+`make probe` does not inspect these files. It prints fixed layout-only scaffold
+information; it is not evidence that the game version or generated library was checked.
 
-## Pointing the app at the files
+## Keeping data local
 
-By default the app reads `extracted/` next to it (in the data root). To use another
-folder, pass it as the first argument:
+- Never commit or upload game files, assets, fonts, keys, firmware, extracted data, or
+  generated game code.
+- `generated/` and `build/` are local build outputs and must not be shared.
+- Saves are the player's own and are never committed.
 
-```
-./build/papercut /path/to/extracted
-```
-
-or set `PAPERCUT_ROOT`:
-
-```
-PAPERCUT_ROOT=/path/to/extracted ./build/papercut
-```
-
-## Checking the files
-
-`--probe` prints the version, the seven module bases and sizes, and the library id
-without starting the guest:
-
-```
-./build/papercut --probe
-```
-
-A missing module, a wrong build id or a layout outside the module area is reported
-before anything is loaded.
-
-## Building the game code
-
-The generated C is made from your files, on your machine:
-
-```
-make gen
-```
-
-It writes `generated/` (ignored by git) and `layout.txt`/`layout.c`. Then `make -j8`
-builds `pcgame` and the app.
-
-## What is never copied or shared
-
-- The game files stay where they are; the runtime reads them in place.
-- `generated/` and `build/` are ignored and must not be committed or uploaded.
-- Saves are the player's own; they are never committed.
-
-## The 1.1.0 update
-
-The update is a second version target. When it is measured, this page and
-[Status](STATUS.md) will list its build ids and any layout difference. Until then, use
-the base game.
+See [Contributing](../CONTRIBUTING.md) for all repository data-safety rules.

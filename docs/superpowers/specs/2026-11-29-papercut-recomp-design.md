@@ -4,21 +4,20 @@
 **Status:** approved by the user on 2026-11-29; implementation plan prepared
 **Target:** *Snipperclips – Cut it out, together!* / *Snipperclips Plus* (Nintendo Switch)
 **Inspiration:** [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp) by Revivedx (MIT)
-**Implementation reference:** [rydof's more complete fork](https://github.com/rydof/SavageWindRecomp) (MIT)
-**Lineage:** [LAS Recomp](https://github.com/peiikai/LASRecomp) (MIT)
-**Workspace:** `/home/vlad/Programming/VibeCoded_Projects/PaperCutRecomp`
-**Remote (`origin`):** `https://github.com/rydof/PaperCutRecomp` (private, empty at design time; accessible to the current `gh` account, `rydof`)
+**Related work:** [LAS Recomp](https://github.com/peiikai/LASRecomp) (MIT)
+**Workspace:** repository root
+**Repository:** `https://github.com/rydof/PaperCutRecomp`
 **Branch proposal:** `main` for releases, `test` for development (chosen for this repository)
 
 ---
 
 ## 1. Intent & Why
 
-Build a native, statically recompiled PC version of *Snipperclips*, informed by the
-static-recompilation work in Savage Wind Recomp. Study its more complete fork as an
-implementation reference, and selectively adapt generic, MIT-licensed components where
-that is technically useful; keep the project structure, game-specific work, and
-Snipperclips runtime decisions distinct.
+Build a native, statically recompiled PC version of *Snipperclips*. The original Savage
+Wind Recomp is an inspiration for exploring static recompilation; Paper Cut's repository
+structure, game analysis, tests, and Snipperclips runtime are designed for this target.
+Reuse external code only when a specific component is technically justified and its
+license and source attribution are verified.
 
 - take the player's own extracted Switch game files (`exefs/` + `romfs/`),
 - lift every AArch64 NSO module to C on the player's machine,
@@ -26,11 +25,10 @@ Snipperclips runtime decisions distinct.
 - translate the game's NVN graphics to Vulkan,
 - and never distribute a single Nintendo file.
 
-Savage Wind demonstrates that static recompilation can work end to end for a large
-Switch title. Snipperclips is a smaller game with a different engine generation (Unity
-5.5 IL2CPP instead of a bespoke Nintendo engine), so it is a distinct technical target:
-this work will determine which parts of the approach generalise and which need new
-solutions.
+Snipperclips is a distinct technical target: a Unity 5.5 IL2CPP game with its own
+executable modules, service needs, and rendering path. The bring-up will validate each
+assumption against this target rather than treating another game's implementation as a
+compatibility guarantee.
 
 The first deliverable is **not** a finished game. It is a compiling, running scaffold
 that lifts all seven modules, boots as far as the service layer allows, and reports
@@ -70,8 +68,8 @@ subsdk4  0x7002590000 - 0x70025c2000    0.2 MiB   build 417c83b5f604c1d7
 sdk      0x70025c2000 - 0x7002d27000    7.4 MiB   build e8486fb9dff8295a
 ```
 
-`main` is almost exactly the size of Savage Wind's `main` (30.6 MiB), so the lifter's
-existing scale assumptions hold.
+The target's `main` image is 28.9 MiB. That size is a planning input only; instruction
+coverage and generation cost still need to be measured with Paper Cut's own tooling.
 
 ### Import surface
 
@@ -80,7 +78,7 @@ All seven modules together reference **1,214 dynamic imports**:
 | Resolution | Count | Meaning |
 |---|---:|---|
 | Resolved by another guest module | 1,158 | The real `sdk`/engine code runs; the host does not have to implement it |
-| Already covered by Savage Wind HLE | 51 | `hid`, `movie`, `audio`, `vi`, `pl`, `mem`, `lmem`, `nvn`, `time`, `swkbd`, `nvnBootstrapLoader` |
+| Candidate host implementations in the earlier import inventory | 51 | `hid`, `movie`, `audio`, `vi`, `pl`, `mem`, `lmem`, `nvn`, `time`, `swkbd`, `nvnBootstrapLoader` |
 | Unresolved — needs an HLE stub | 5 | `__rel_dyn_{start,end}`, `__rel_plt_{start,end}`, `nnosGetDefaultUserExceptionStackForApplication` |
 
 This is the single most encouraging measurement in the reconnaissance. The runtime
@@ -90,10 +88,10 @@ lifted. It needs the kernel, IPC, the system services the SDK talks to, and NVN.
 ### Kernel surface
 
 `subsdk3` and `sdk` contain the SDK's syscall stubs for `svc #0x01` through `svc #0x7f`.
-Savage Wind's `runtime/kernel.c` already implements the core set (threads, events,
-shared/transfer memory, handles, arbitration, wait/signal, IPC, ticks, debug output,
-physical memory). Missing syscalls fall through to a logged default, which is exactly
-what a bring-up needs.
+Paper Cut's runtime currently has only synthetic handle/reset behavior and an unknown-SVC
+diagnostic. The full syscall surface (threads, events, shared/transfer memory, arbitration,
+wait/signal, IPC, ticks, and physical memory) remains future work, guided by actual boot
+logs.
 
 ---
 
@@ -101,9 +99,9 @@ what a bring-up needs.
 
 ### Goals
 
-1. **Use static recompilation, informed by prior work.** Evaluate mature generic
-   components in the Savage Wind lineage and adapt only those that fit Snipperclips;
-   give Paper Cut its own project identity and game-specific runtime.
+1. **Build a project-specific static recompilation toolchain.** Treat prior projects as
+   inspiration, and assess each potential dependency or code component on its own merits;
+   keep Paper Cut's identity, target analysis, and game-specific runtime distinct.
 2. **Lift all seven modules** into C and build them into a loadable game library.
 3. **Build a host runtime** that loads that library, relocates every module, resolves
    imports, and starts the guest at `nn::init::Start`.
@@ -145,60 +143,52 @@ what a bring-up needs.
 - **Linux first.** The development machine is Linux x86-64 with Vulkan. The code keeps
   the existing Windows paths compiling, but Windows is not a release target this pass.
 - **Independent project shape.** Paper Cut has its own build identity, source layout,
-  docs, and Snipperclips-focused runtime; it is not a renamed Savage Wind distribution.
+  docs, and Snipperclips-focused runtime.
 - **Attribution.** `docs/third-party.md` records inspiration and technical references.
   Any source component actually adapted keeps its applicable license and copyright
   notice; do not imply code reuse that has not happened.
-- **`origin` only.** The project lives at `https://github.com/rydof/PaperCutRecomp`.
-  Work is committed on `test`; pushing or publishing is a separate, explicitly
-  approved step, and the no-Nintendo-files rule is checked before every push.
+- **Repository workflow.** Development and release branch rules are documented in
+  `CONTRIBUTING.md`. Publishing remains a separate, explicitly approved step; the
+  no-Nintendo-files rule is checked before any publication.
 
 ---
 
 ## 5. Approaches considered
 
-### A. Fork the complete Savage Wind tree and adapt it
+### A. Start from a complete external recompiler
 
-Copy the working tree (not `.git`), remove BOTW-only features, rename the app and
-adapt the generic recompiler/runtime for Snipperclips.
+Adopt an existing end-to-end project as the base and remove target-specific pieces that
+do not fit Snipperclips.
 
-- **Pros:** fastest way to preserve intricate integration details and attempt a boot.
-- **Cons:** project structure, naming, and docs would look derivative; extensive
-  BOTW-specific assumptions would need untangling; risks obscuring which work is
-  actually Snipperclips-specific.
+- **Pros:** may preserve integration details and shorten the path to a first boot.
+- **Cons:** carries assumptions, structure, and documentation that do not belong to this
+target; makes it harder to distinguish verified Snipperclips work.
 
-### B. Build a distinct project and selectively adapt generic components — **recommended**
+### B. Build Paper Cut as a distinct project — **selected**
 
-Keep Paper Cut's own repository structure, build identity, docs, status model, and
-Snipperclips-focused runtime. Use Savage Wind's original project and rydof's more
-complete fork as references; bring over only specific reusable components (for example,
-NSO parsing/lifting, a tested generic kernel primitive, or an NVN translation unit)
-after checking its dependencies, license, and game-specific assumptions. Each adapted
-component retains its source attribution/license, and its changes are recorded.
+Keep Paper Cut's own repository, build identity, documentation, progress model, and
+Snipperclips-focused runtime. Assess each reusable dependency or code component
+individually; verify its license, dependencies, and target assumptions before integration.
+Record actual reuse rather than implying it.
 
-- **Pros:** distinct project identity; clearer attribution; focuses work on the Unity
-  title and avoids carrying unrelated features; still reuses mature components where
-  they genuinely fit.
-- **Cons:** more integration and verification work; the reusable boundary must be
-  discovered carefully; potentially slower to first boot than copying the whole tree.
+- **Pros:** project identity and responsibilities stay clear; work focuses on the Unity
+  title and reuses only components justified by evidence.
+- **Cons:** more integration and verification effort; potentially slower to first boot.
 
-### C. Keep Savage Wind as an upstream submodule and build Snipperclips as an overlay
+### C. Keep an existing recompiler as an upstream submodule
 
-Keep the source project unmodified as a submodule and add a Snipperclips layer that
-selects files and overrides the build.
+Add a target-specific layer that selects files and overrides the build while leaving the
+upstream source intact.
 
-- **Pros:** provenance is explicit and upstream fixes can be compared easily.
-- **Cons:** the Makefile is not multi-game; overlays are fragile; BotW assumptions remain
-  coupled to the runtime; the result still feels like a derivative rather than its own
-  project.
+- **Pros:** provenance and upstream changes are easy to track.
+- **Cons:** the build is not designed for multiple games; overlays can be fragile and
+  target assumptions remain coupled to the runtime.
 
 ### Recommendation
 
-**Approach B.** It best addresses the goal of a distinct Snipperclips project while
-allowing meaningful code reuse. “As much code as possible” should mean as much
-technically reusable code as is justified—not copying the whole tree. We will verify
-each candidate component, preserve its license and attribution, and write Snipperclips-
-specific runtime code where the existing implementation does not fit.
+**Approach B.** It best supports a distinct Snipperclips project while leaving room for
+carefully reviewed code reuse. Each candidate must justify its technical fit and keep its
+license and source attribution; project-specific runtime work is written for this target.
 
 ---
 
@@ -272,7 +262,7 @@ The technical flow is informed by the reference implementation; each stage is be
 Snipperclips-specific changes:
 
 - `layout.py`'s `GAME_SUBSDKS` table gains the Snipperclips build id with all five
-  subsdks, so a stray module is still rejected the way Savage Wind rejects mods.
+  subsdks, so unexpected modules are rejected for the selected game version.
 - `gen.py` is invoked with `--no-sites` until a real site table exists; `--any-version`
   is the fallback once patterns are written.
 - A new `tools/imports.py` reproduces the reconnaissance above and is run in CI/tests
@@ -282,13 +272,13 @@ Snipperclips-specific changes:
 
 | Layer | Responsibility | Current plan |
 |---|---|---|
-| Platform | window, Vulkan instance/device, input events, timing, paths | Inspect reference implementation; adapt only portable pieces needed by the minimal host |
+| Platform | window, Vulkan instance/device, input events, timing, paths | Keep the host small and implement only the platform functions the target requires |
 | Kernel | SVC dispatch, threads, events, shared memory, handles | Reuse or reimplement individual primitives after checking assumptions and tests |
 | IPC | HIPC request/response, service objects, domain objects | Build around the measured Snipperclips service surface; reference upstream patterns |
 | Services | `fs`, `hid`, `audio`, `vi`, `am`, `time`, `set`, `nifm`, `oe`, ... | Implement only services Unity requests; reuse compatible service code with attribution |
 | NVN | command buffers, objects, Maxwell shaders → SPIR-V → Vulkan | Validate against Unity's usage; selectively adapt generic translation code |
 | HLE | host overrides for symbols the guest cannot provide | Minimal, measured set; do not inherit title-specific hooks |
-| Game library | load, validate build id, relocate, dispatch | Design a compact Snipperclips-facing ABI, informed by the reference loader |
+| Game library | load, validate build id, relocate, dispatch | Design a compact ABI around the target module table and guest entry path |
 | UI | log window, minimal overlay | Original minimal implementation |
 
 BotW-specific features (achievements, amiibo, teleport, collectibles, cheats,
@@ -349,8 +339,8 @@ version-guarded.
 
 Unity's Switch backend talks NVN. `main` imports `nvnBootstrapLoader`, and `subsdk3`
 contains the NVN middleware (`nvnBootstrapLoader`, `nn.nvnflinger.Main`,
-`nvnTexturePoolRegister`). The host intercepts `nvnBootstrapLoader` exactly as Savage
-Wind does and serves the NVN device/window/texture/command-buffer API.
+`nvnTexturePoolRegister`). The host will expose the NVN device/window/texture/command-buffer
+API through a Paper Cut-owned dispatch boundary.
 
 The Maxwell shader translator and Vulkan renderer are reused unchanged in principle.
 Risk: Unity's NVN usage differs from BotW's (window builder, texture pools, memory
@@ -360,15 +350,14 @@ invalid command buffer; both are logged.
 ### 6.8 Audio
 
 Unity's audio path goes through `nn::audio` in `sdk`, with Unity-side objects in
-`subsdk0`. Savage Wind's audio service is the starting point. The first milestone only
-needs the service to initialise without crashing; sound is a later milestone.
+`subsdk0`. Audio work begins only when a boot log identifies the first required request.
+The initial service milestone is initialization; sound output is a later milestone.
 
 ### 6.9 Input
 
-`nn::hid` is imported by `main` and `sdk`. The host reads SDL gamepad/keyboard state and
-answers HID shared-memory reads. Savage Wind's input layer is large and BotW-specific;
-the scaffold keeps the HID service and a minimal mapping (A/B/X/Y, sticks, plus/minus,
-shoulders), and defers remapping UI.
+`nn::hid` is imported by `main` and `sdk`. The host will read SDL gamepad/keyboard state
+and answer the HID shared-memory requests observed during bring-up. The initial mapping
+will cover the game's required buttons and sticks; remapping UI is out of scope.
 
 ### 6.10 Filesystem, ROM and saves
 
@@ -381,9 +370,9 @@ shoulders), and defers remapping UI.
 
 ### 6.11 UI and settings
 
-The scaffold uses a minimal SDL window and a text log. Savage Wind's ImGui overlay,
-launcher, and 13-language settings UI are not ported this pass. Settings are a small
-INI (`papercut.ini`) with window size, vsync, log level and data root.
+The first host interface is a minimal diagnostic window and text log. Optional overlays,
+launchers, and settings UI are outside the initial bring-up. Settings stay limited to the
+options the host actually needs.
 
 ### 6.12 Logging and diagnostics
 
@@ -405,9 +394,9 @@ starting the guest.
 
 ## 7. Status model and milestones
 
-The status page uses the Savage Wind shape: areas with shares, parts with weights, and
-generated SVG bars. Unlike Savage Wind, the first release is honest about being a
-bring-up: most areas start near zero and rise only on evidence.
+The status page uses weighted areas and generated SVG bars to summarize milestone
+evidence. Its percentages measure completed target criteria, not code volume or effort;
+synthetic checks are recorded separately from target builds and live boots.
 
 ### Milestones
 
@@ -464,8 +453,8 @@ Tests use synthetic fixtures only. No test reads the user's game files in CI.
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | Unity 5.5 IL2CPP uses AArch64 instructions/patterns the lifter has not seen | Medium | High | `gen.py` reports unsupported instructions; add lifter cases with synthetic tests; use `--any-version` diagnostics |
-| C++ exception unwinding through recompiled frames | Medium | High | Reuse Savage Wind's EH-frame analysis and setjmp/longjmp HLE; log the first unwind; implement the 5 unresolved symbols |
-| Unity's NVN usage differs from BotW's | High | High | Intercept `nvnBootstrapLoader`; log every NVN entry point; implement in call order |
+| C++ exception unwinding through recompiled frames | Medium | High | Measure target unwind behavior; add focused synthetic tests and host support only if required |
+| Unity's NVN usage differs from other workloads | High | High | Intercept `nvnBootstrapLoader`; log every NVN entry point; implement in call order |
 | Service semantics differ (fs async, hid shared memory, audio renderer) | High | Medium | Bring up one service at a time; use the log as the backlog |
 | Guest code relies on timing/frame pacing | Medium | Medium | Reuse framepace/kernel timing; make frame rate configurable |
 | Threading/job system assumptions | Medium | Medium | Kernel already models guest threads; test with 1 and 4 cores |
@@ -476,7 +465,7 @@ Tests use synthetic fixtures only. No test reads the user's game files in CI.
 
 ## 10. Documentation set
 
-Documentation is organized for this project's own audience and bring-up milestones. Savage Wind's docs are a reference for useful topics, not a template to duplicate:
+Documentation is organized around Paper Cut's own audience, current implementation boundary, and evidence-gated bring-up milestones:
 
 - `README.md`: what it is, what it is not, requirements, setup, current milestone,
   status table, controls (once they exist), copyright.
@@ -513,9 +502,9 @@ These are deliberately left open: they are measured during M4–M7, not assumed 
 ## 12. Licensing, attribution and copyright
 
 - Original Paper Cut code: MIT, as described in `LICENSE`.
-- Any source components adapted from Savage Wind Recomp, rydof's fork, LAS Recomp,
-  Ryujinx or TotK Recomp retain their original license and copyright notice; document
-  each actual reuse in `docs/third-party.md` and alongside the relevant source.
+- Any source components adapted from external projects retain their original license
+  and copyright notice; document each actual reuse in `docs/third-party.md` and alongside
+  the relevant source.
 - *Snipperclips* is © Nintendo / SFB Games. This is an unaffiliated fan project.
 - The repository contains no game code, assets, fonts, keys, firmware, extracted
   files, generated code or saves. Generated code and builds made from the player's

@@ -6,4 +6,4 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 - Added the approved Snipperclips bring-up design and implementation plan.
 - Established documentation, contributor, data-safety, and attribution guidance.
-- No recompiler/runtime code or playable build is included yet.
+- Added synthetic NSO/layout/import tooling, narrow lift/generation scaffolding, and small runtime primitives with subsystem tests. Full game-code generation, live boot, and a playable build remain unverified.
