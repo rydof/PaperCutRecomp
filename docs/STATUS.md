@@ -20,9 +20,11 @@ filesystem and HID services, and now returns a synthetic NativeWindow Parcel for
 by a repeatable SIGSEGV before NVN/Unity initialization. An earlier run recorded guest PC
 `0x70024136c8`; the latest run reports that same PC with `x0=0`, matching the first
 generated guest read at that function. NVDRV commands 0/1/2 receive generic success
-responses with zeroed response bytes immediately before the fault, but the current logs do
-not prove which response caused the null receiver. The Open/Ioctl contract remains
-unestablished; no frame or human playthrough is verified.
+responses with zeroed CMIF response bytes immediately before the fault. The bounded trace
+shows cmd 0 has an A buffer of 0x14 bytes, cmd 1 carries scalar words `0`, `0xc0b04705`,
+`0` with X/C buffers of 0xb0 bytes, and cmd 2 carries `0`. Descriptor contents are not
+read. These facts still do not establish which response caused the null receiver or the
+required Open/Ioctl output contract; no frame or human playthrough is verified.
 
 ### Recompiler and game code (30%)
 
@@ -95,7 +97,7 @@ separate kinds of evidence; none is a substitute for another.
 
 | Date | Checkpoint | Evidence |
 |---|---|---|
-| 2026-11-29 | M5/M6 live bring-up | Game version 1.0.0, main build id `93a98177f8bc854f90a34b2947fddaf2`; seven modules loaded and relocated. Startup entered `nnMain`, opened the 1,240,281,948-byte virtual RomFS, completed measured HID setup, and returned a 60-byte VI NativeWindow Parcel for commands 1010/2020. NVDRV commands 0/1/2 receive generic success responses with zeroed output bytes immediately before a SIGSEGV. The new fault report records guest PC `0x70024136c8`, fault address zero, and `x0=0`; static inspection confirms the generated function reads through `x0` at entry. This establishes a null receiver, but not which response produced it or the required Open/Ioctl contract. No NVN/Unity initialization, frame, successful boot, or playability is verified |
+| 2026-11-29 | M5/M6 live bring-up | Game version 1.0.0, main build id `93a98177f8bc854f90a34b2947fddaf2`; seven modules loaded and relocated. Startup entered `nnMain`, opened the 1,240,281,948-byte virtual RomFS, completed measured HID setup, and returned a 60-byte VI NativeWindow Parcel for commands 1010/2020. NVDRV cmd 0 has an A descriptor of 0x14 bytes; cmd 1 carries 12 CMIF bytes (`000000000547b0c000000000`) with X and C descriptors of 0xb0 bytes; cmd 2 carries four zero bytes. The stub returns success and 0x40 zero CMIF bytes for each. The fault report records guest PC `0x70024136c8`, fault address zero, and `x0=0`; static inspection confirms the generated function reads through `x0` at entry. This establishes a null receiver, but not which response produced it or the required Open/Ioctl output contract. No NVN/Unity initialization, frame, successful boot, or playability is verified |
 | 2026-11-29 | M3/M4 target build | `make -j4 pcgame` linked the locally generated library; `make papercut` built the Linux host. `nn::init::Start` was not exported, so the explicit SDK startup fallback called `nnMain` |
 | 2026-11-29 | M1/M2 target data | Local layout identified seven modules with main build id `93a98177f8bc854f`; full generation completed. Generated guest C and the library remain ignored local build outputs |
 | 2026-11-29 | Research | An earlier import inventory recorded 1,214 imports, including 1,158 guest-resolved entries; integrated host-import coverage remains incomplete |
@@ -103,7 +105,7 @@ separate kinds of evidence; none is a substitute for another.
 
 ## Next evidence to collect
 
-1. Add bounded NVDRV request/response diagnostics, rerun the local boot, and establish which Open/Ioctl response causes the null receiver. Implement that measured contract with synthetic tests only after the evidence identifies it.
+1. Establish the meaning and expected outputs for the 0x14-byte Open input and the 0xb0-byte Ioctl buffers, then determine which call produces the null receiver. The current trace records scalar words and descriptor sizes but deliberately does not read descriptor contents. Implement the measured contract with synthetic tests only after its response format is established.
 2. Keep adding only the service or HLE behavior demonstrated by the new boot log; leave graphics and Unity explicitly incomplete until observed.
 3. Audit trap placeholders and rebuild the generated library whenever generator sources change.
 4. Reach Unity initialization and an actual presented frame before advancing M7–M9; never infer playability from service stubs or a successful link.

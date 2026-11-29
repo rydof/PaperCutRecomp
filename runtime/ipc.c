@@ -17,11 +17,57 @@ __attribute__((section(".svc$a"), used)) static const ServiceDef __start_service
 __attribute__((section(".svc$z"), used)) static const ServiceDef __stop_services[1];
 #endif
 
+static void trace_hex(char *out, size_t out_size, size_t *used, const uint8_t *data, size_t size) {
+    size_t n = size < 16 ? size : 16;
+    for (size_t i = 0; i < n && *used < out_size; i++) {
+        int wrote = snprintf(out + *used, out_size - *used, "%02x", data[i]);
+        if (wrote > 0) *used += (size_t)wrote;
+    }
+    if (size > n && *used < out_size) {
+        int wrote = snprintf(out + *used, out_size - *used, "(+%zuB)", size - n);
+        if (wrote > 0) *used += (size_t)wrote;
+    }
+}
+
+size_t ipc_format_nvdrv_stub_trace(char *out, size_t out_size, const IpcReq *req, const IpcResp *resp) {
+    size_t used = 0;
+    if (!out_size) return 0;
+    out[0] = 0;
+#define APPEND(...)                                                                                           \
+    do {                                                                                                      \
+        if (used < out_size) {                                                                                \
+            int wrote = snprintf(out + used, out_size - used, __VA_ARGS__);                                  \
+            if (wrote > 0) used += (size_t)wrote;                                                             \
+        }                                                                                                     \
+    } while (0)
+    APPEND("cmd=%u result=%u data=%uB x=[", req->cmd, resp->result, req->data_size);
+    const IpcBuf *groups[] = {req->x, req->a, req->b, req->c};
+    const int counts[] = {req->nx, req->na, req->nb, req->nc};
+    const char *names[] = {" a=[", " b=[", " c=["};
+    for (int g = 0; g < 4; g++) {
+        int count = counts[g] < 0 ? 0 : counts[g] > 8 ? 8 : counts[g];
+        for (int i = 0; i < count; i++) APPEND("%s%llx", i ? "," : "", (unsigned long long)groups[g][i].size);
+        APPEND("]%s", g < 3 ? names[g] : "");
+    }
+    APPEND(" request=");
+    trace_hex(out, out_size, &used, req->data, req->data_size);
+    APPEND(" cmif=");
+    trace_hex(out, out_size, &used, resp->data, resp->data_size);
+#undef APPEND
+    return used;
+}
+
 static void stub_handler(Service *s, IpcReq *req, IpcResp *resp) {
-    LOG("[ipc] STUB %s cmd %u (in %u bytes, x%d a%d b%d c%d) -> ok\n", s->name, req->cmd, req->data_size, req->nx,
-        req->na, req->nb, req->nc);
     resp->result = 0;
     resp_size(resp, 0x40);  // zeroed outputs
+    if (!strcmp(s->name, "nvdrv")) {
+        char trace[512];
+        ipc_format_nvdrv_stub_trace(trace, sizeof trace, req, resp);
+        LOG("[ipc] STUB %s %s\n", s->name, trace);
+    } else {
+        LOG("[ipc] STUB %s cmd %u (in %u bytes, x%d a%d b%d c%d) -> ok\n", s->name, req->cmd, req->data_size,
+            req->nx, req->na, req->nb, req->nc);
+    }
 }
 
 Service *service_new(const char *name, ServiceHandler h, void *state) {
