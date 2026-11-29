@@ -1,0 +1,39 @@
+# Your own game files and what is made from them
+input/
+extracted
+extracted-*/
+generated/
+generated-*/
+# Nintendo fonts (users import their own)
+/fonts/*
+!/fonts/README.md
+# Build output, caches, saves and settings
+build/
+/profile/
+/cache/
+save/
+/save.lock
+/papercut.ini
+/launch-flags.txt
+# Tools and Python environments (machine-specific)
+tools/venv/
+venv/
+__pycache__/
+.DS_Store
+.clangd
+# Never track console dumps, keys or decrypted/extracted game data
+*.keys
+*.xci
+*.xcz
+*.nsp
+*.nsz
+*.nca
+*.rar
+dump/
+keys/
+# Logs and crash dumps
+*.log
+core
+core.*
+# Ghidra query paths for this machine
+tools/ghidra/gq.local.json
