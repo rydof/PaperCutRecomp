@@ -93,7 +93,7 @@ Newest first. Every entry names the command and the result.
 | 2026-11-29 | Research | Savage Wind's layout tooling printed 7 modules; `main` at `0x7000000000`, size `0x1cdc000`, build `93a98177f8bc854f`. Paper Cut's own layout tool remains unimplemented |
 | 2026-11-29 | Research | Reference-project import scan: 1,214 imports, 1,158 guest-resolved, 51 candidate HLE implementations, 5 unresolved. Paper Cut has no integrated HLE code yet |
 | 2026-11-29 | — | Engine version `5.5.0p1` read from `romfs/Data/globalgamemanagers`; IL2CPP and `nvnBootstrapLoader` found in `main` |
-| 2026-11-29 | M0 | Initial design, research note, README, status, FAQ, build-guide drafts and approved implementation plan written; implementation remains at 0% |
+| 2026-11-29 | M0 | Initial design, research note, README, status, FAQ, build guides, changelog, source-safety test and approved implementation plan written; implementation remains at 0% |
 
 ## What would move the bar
 

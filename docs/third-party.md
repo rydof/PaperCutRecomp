@@ -10,8 +10,12 @@
   preserve its license and attribution.
 - **[LAS Recomp](https://github.com/peiikai/LASRecomp)** by peiikai — foundational work
   in the static-recompilation lineage and a technical reference (MIT).
-- [Ryujinx](https://github.com/Ryujinx/Ryujinx) (MIT) — its shader decoder was the
-  reference for instruction field layouts.
+- [Ryujinx](https://github.com/Ryujinx/Ryujinx) (MIT) — a technical reference for
+  instruction field layouts.
+
+These are inspiration and technical references at this stage; no source components from
+these projects have been integrated into Paper Cut yet. If a component is adapted, this
+page and the relevant source notice will identify the actual reuse and applicable license.
 - [TotK Recomp](https://github.com/valentderah/totk-pc-recomp) by Valiantsin Dzerakh
   (MIT) — the generator passes that keep registers and flags in C locals
   (`tools/regs.py`, `tools/flags.py`, the flag helpers in `runtime/cpu.h`).
