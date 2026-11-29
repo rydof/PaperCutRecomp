@@ -11,20 +11,18 @@ changing a percentage or weight, run `python3 tools/status_bars.py`; use
 
 ✅ verified · 🔧 in progress · 🗺️ planned · ⛔ blocked
 
-**Current boundary: target-specific startup, blocked before graphics/Unity.** Against the
+**Current boundary: HLE BufferQueue replies, blocked before a game-driven frame.** Against the
 user's local Snipperclips 1.0.0 files (main build id
-`93a98177f8bc854f90a34b2947fddaf2`), all seven modules were laid out, generated, built
-into a local-only `pcgame.so`, loaded and relocated. The host entered `nnMain`, initialized
-filesystem and HID services, and now returns a synthetic NativeWindow Parcel for VI
-`OpenLayer`. Startup advances into `nvdrv` requests, but its generic stub replies are followed
-by a repeatable SIGSEGV before NVN/Unity initialization. An earlier run recorded guest PC
-`0x70024136c8`; the latest run reports that same PC with `x0=0`, matching the first
-generated guest read at that function. NVDRV commands 0/1/2 receive generic success
-responses with zeroed CMIF response bytes immediately before the fault. The bounded trace
-shows cmd 0 has an A buffer of 0x14 bytes, cmd 1 carries scalar words `0`, `0xc0b04705`,
-`0` with X/C buffers of 0xb0 bytes, and cmd 2 carries `0`. Descriptor contents are not
-read. These facts still do not establish which response caused the null receiver or the
-required Open/Ioctl output contract; no frame or human playthrough is verified.
+`93a98177f8bc854f90a34b2947fddaf2`), all seven modules are laid out, generated, built into a
+local-only `pcgame.so`, loaded and relocated. Startup reaches VI, NVDRV, and Android
+`Surface` buffer allocation. A synthetic offscreen frame is produced by the host UI thread,
+but no NVN/Unity frame has been submitted or presented. The guest now reaches
+`BpBinder::transact` with `DEQUEUE_BUFFER` and `REQUEST_BUFFER`; host HLE replies for both
+codes are covered by synthetic tests. The latest fault was traced to the reply Parcel's
+shared write/read cursor: the HLE wrote fields but did not rewind before the guest read them,
+so the guest saw `hasGraphicBuffer=0` and later dereferenced a null `sp<GraphicBuffer>`.
+A `Parcel::setDataPosition(0)` fix is implemented and unit-tested, but has not yet been
+re-verified in a bounded boot. No game frame or human playthrough is verified.
 
 ### Recompiler and game code (30%)
 
@@ -97,6 +95,7 @@ separate kinds of evidence; none is a substitute for another.
 
 | Date | Checkpoint | Evidence |
 |---|---|---|
+| 2026-11-30 | M6 binder HLE | `make test-binder-hle` passes after adding a regression for reply-Parcel rewinding. Bounded boots now reach `BpBinder::transact` code 3 (`DEQUEUE_BUFFER`) and code 1 (`REQUEST_BUFFER`) with HLE replies returning `NO_ERROR`. The previously observed `Fence::flatten` fault and zero-handle wait chain no longer appear in the latest trace. The next fault was traced to the shared write/read cursor of the reply Parcel: the HLE wrote `hasGraphicBuffer=1` and a `GraphicBuffer`, but the guest read `hasGraphicBuffer=0` because the cursor was at the end; the null output pointer was then dereferenced in `f_700244d368`. A `Parcel::setDataPosition(0)` fix is implemented and unit-tested, but a bounded boot after that fix has not yet been captured. No game-driven frame is verified |
 | 2026-11-29 | M5/M6 live bring-up | Game version 1.0.0, main build id `93a98177f8bc854f90a34b2947fddaf2`; seven modules loaded and relocated. Startup entered `nnMain`, opened the 1,240,281,948-byte virtual RomFS, completed measured HID setup, and returned a 60-byte VI NativeWindow Parcel for commands 1010/2020. NVDRV cmd 0 has an A descriptor of 0x14 bytes; cmd 1 carries 12 CMIF bytes (`000000000547b0c000000000`) with X and C descriptors of 0xb0 bytes; cmd 2 carries four zero bytes. The stub returns success and 0x40 zero CMIF bytes for each. The fault report records guest PC `0x70024136c8`, fault address zero, and `x0=0`; static inspection confirms the generated function reads through `x0` at entry. This establishes a null receiver, but not which response produced it or the required Open/Ioctl output contract. No NVN/Unity initialization, frame, successful boot, or playability is verified |
 | 2026-11-29 | M3/M4 target build | `make -j4 pcgame` linked the locally generated library; `make papercut` built the Linux host. `nn::init::Start` was not exported, so the explicit SDK startup fallback called `nnMain` |
 | 2026-11-29 | M1/M2 target data | Local layout identified seven modules with main build id `93a98177f8bc854f`; full generation completed. Generated guest C and the library remain ignored local build outputs |
