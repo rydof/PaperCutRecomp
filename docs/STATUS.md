@@ -112,4 +112,4 @@ separate kinds of evidence; none is a substitute for another.
 
 A boot that stops at a named blocker is useful evidence. It is not a playable milestone.
 
-Detailed checkpoint and resume instructions: [NVDRV bring-up handoff](superpowers/handoffs/2026-11-29-nvdrv-bringup.md) · [continuation prompt](superpowers/handoffs/2026-11-29-nvdrv-bringup-prompt.md).
+Detailed checkpoint notes: [NVDRV bring-up handoff](superpowers/handoffs/2026-11-29-nvdrv-bringup.md).

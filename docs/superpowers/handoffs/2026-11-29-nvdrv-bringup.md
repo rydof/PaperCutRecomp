@@ -74,7 +74,3 @@ implementation assumption.
    implementing that service. If it remains unclear, record the missing evidence in
    `docs/STATUS.md` and stop without returning success from a stub.
 5. Keep graphics, Unity, frame, and playability claims at their current evidence boundary.
-
-## Resume prompt
-
-See the standalone [continuation prompt](2026-11-29-nvdrv-bringup-prompt.md).
