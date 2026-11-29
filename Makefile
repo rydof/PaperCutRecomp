@@ -13,7 +13,7 @@ RUNTIME_LIBS = -ldl -lpthread -lm $(SDL3_LIBS)
 GAME_C_SOURCES := $(shell find $(GEN) -type f -name '*.c' 2>/dev/null | sort)
 GAME_OBJECTS := $(patsubst $(GEN)/%.c,build/pcgame/%.o,$(GAME_C_SOURCES)) build/pcgame/gamelib_entry.o
 
-.PHONY: test-layout test-imports test-lift test-gen test-runtime test-fs-service test-hid-service test-vi-service test-kernel test test runtime-objs papercut pcgame probe gen gen-objs
+.PHONY: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-fs-service test-hid-service test-vi-service test-kernel test test runtime-objs papercut pcgame probe gen gen-objs
 
 test-layout:
 	$(PYTHON) -m unittest tools.test_nso tools.test_layout -v
@@ -41,6 +41,11 @@ test-vi-service:
 	@mkdir -p build/test
 	$(CC) -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. -Iruntime -o build/test/test_vi_service tests/test_vi_service.c runtime/services/vi.c
 	build/test/test_vi_service
+
+test-boot-stubs:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. -Iruntime -o build/test/test_boot_stubs tests/test_boot_stubs.c runtime/boot_stubs.c
+	build/test/test_boot_stubs
 
 test-runtime:
 	@mkdir -p build/test
@@ -93,4 +98,4 @@ test-kernel:
 	$(CC) -std=c11 -D_GNU_SOURCE -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_ipc tests/test_ipc.c runtime/ipc.c
 	build/test/test_ipc
 
-test: test-layout test-imports test-lift test-gen test-runtime test-fs-service test-hid-service test-vi-service test-kernel
+test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-fs-service test-hid-service test-vi-service test-kernel

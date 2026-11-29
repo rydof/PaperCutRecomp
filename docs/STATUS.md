@@ -16,9 +16,13 @@ user's local Snipperclips 1.0.0 files (main build id
 `93a98177f8bc854f90a34b2947fddaf2`), all seven modules were laid out, generated, built
 into a local-only `pcgame.so`, loaded and relocated. The host entered `nnMain`, initialized
 filesystem and HID services, and now returns a synthetic NativeWindow Parcel for VI
-`OpenLayer`. Startup advances into `nvdrv` requests, but its generic stub replies are
-followed by a guest null dereference at `0x70024136c8`. No NVN/Unity initialization,
-rendered frame, successful boot, or human playthrough is verified.
+`OpenLayer`. Startup advances into `nvdrv` requests, but its generic stub replies are followed
+by a repeatable SIGSEGV before NVN/Unity initialization. An earlier run recorded guest PC
+`0x70024136c8`; the latest run reports that same PC with `x0=0`, matching the first
+generated guest read at that function. NVDRV commands 0/1/2 receive generic success
+responses with zeroed response bytes immediately before the fault, but the current logs do
+not prove which response caused the null receiver. The Open/Ioctl contract remains
+unestablished; no frame or human playthrough is verified.
 
 ### Recompiler and game code (30%)
 
@@ -91,7 +95,7 @@ separate kinds of evidence; none is a substitute for another.
 
 | Date | Checkpoint | Evidence |
 |---|---|---|
-| 2026-11-29 | M5/M6 live bring-up | Game version 1.0.0, main build id `93a98177f8bc854f90a34b2947fddaf2`; seven modules loaded and relocated. Startup entered `nnMain`, opened the 1,240,281,948-byte virtual RomFS, completed measured HID setup, and returned a 60-byte VI NativeWindow Parcel for commands 1010/2020. It then reached NVDRV commands 0/1/2, whose generic stubs precede a guest SIGSEGV at `pc=70024136c8`. No NVN/Unity initialization, frame, successful boot, or playability is verified |
+| 2026-11-29 | M5/M6 live bring-up | Game version 1.0.0, main build id `93a98177f8bc854f90a34b2947fddaf2`; seven modules loaded and relocated. Startup entered `nnMain`, opened the 1,240,281,948-byte virtual RomFS, completed measured HID setup, and returned a 60-byte VI NativeWindow Parcel for commands 1010/2020. NVDRV commands 0/1/2 receive generic success responses with zeroed output bytes immediately before a SIGSEGV. The new fault report records guest PC `0x70024136c8`, fault address zero, and `x0=0`; static inspection confirms the generated function reads through `x0` at entry. This establishes a null receiver, but not which response produced it or the required Open/Ioctl contract. No NVN/Unity initialization, frame, successful boot, or playability is verified |
 | 2026-11-29 | M3/M4 target build | `make -j4 pcgame` linked the locally generated library; `make papercut` built the Linux host. `nn::init::Start` was not exported, so the explicit SDK startup fallback called `nnMain` |
 | 2026-11-29 | M1/M2 target data | Local layout identified seven modules with main build id `93a98177f8bc854f`; full generation completed. Generated guest C and the library remain ignored local build outputs |
 | 2026-11-29 | Research | An earlier import inventory recorded 1,214 imports, including 1,158 guest-resolved entries; integrated host-import coverage remains incomplete |
@@ -99,7 +103,7 @@ separate kinds of evidence; none is a substitute for another.
 
 ## Next evidence to collect
 
-1. Trace the guest null dereference after NVDRV commands 0/1/2, then implement only the required Open/Ioctl contract with synthetic tests.
+1. Add bounded NVDRV request/response diagnostics, rerun the local boot, and establish which Open/Ioctl response causes the null receiver. Implement that measured contract with synthetic tests only after the evidence identifies it.
 2. Keep adding only the service or HLE behavior demonstrated by the new boot log; leave graphics and Unity explicitly incomplete until observed.
 3. Audit trap placeholders and rebuild the generated library whenever generator sources change.
 4. Reach Unity initialization and an actual presented frame before advancing M7–M9; never infer playability from service stubs or a successful link.
