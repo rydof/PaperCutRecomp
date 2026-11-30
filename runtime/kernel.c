@@ -825,22 +825,7 @@ static uint32_t svc_arbitrate_unlock(uint64_t addr) {
     return R_OK;
 }
 
-// TEMPORARY LOCAL-ONLY DIAGNOSTIC (reverted before commit): trace one condvar key by address.
-static uint64_t condvar_trace_key(void) {
-    const char *s = getenv("SAVAGEWIND_CONDVAR_TRACE");
-    return s ? strtoull(s, NULL, 0) : 0;
-}
-
 static uint32_t svc_wait_process_wide_key(uint64_t mutex, uint64_t key, uint32_t tag, int64_t timeout) {
-    uint64_t trace_key = condvar_trace_key();
-    if (trace_key && key == trace_key && t_cur) {
-        uint32_t keyval = guest_mapped(key, 4) ? __atomic_load_n(u32p(key), __ATOMIC_SEQ_CST) : 0xffffffffu;
-        uint64_t pred_addr = key - 0x20ull + 0x14ull;
-        uint32_t pred = guest_mapped(pred_addr, 4) ? __atomic_load_n(u32p(pred_addr), __ATOMIC_SEQ_CST) : 0xffffffffu;
-        LOG("[cv] wait h=%x key=%llx mutex=%llx keyval=%x pred=%x lr=%llx\n", t_cur->handle,
-            (unsigned long long)key, (unsigned long long)mutex, keyval, pred,
-            (unsigned long long)t_cur->cpu.x[30]);
-    }
     klock();
     KThread *t = t_cur;
     // The key says "a thread waits" before the mutex is let go, as the real kernel orders it: a signaller takes
@@ -873,14 +858,6 @@ static uint32_t svc_wait_process_wide_key(uint64_t mutex, uint64_t key, uint32_t
 }
 
 static void svc_signal_process_wide_key(uint64_t key, int32_t count) {
-    uint64_t trace_key = condvar_trace_key();
-    if (trace_key && key == trace_key && t_cur) {
-        uint32_t keyval = guest_mapped(key, 4) ? __atomic_load_n(u32p(key), __ATOMIC_SEQ_CST) : 0xffffffffu;
-        uint64_t pred_addr = key - 0x20ull + 0x14ull;
-        uint32_t pred = guest_mapped(pred_addr, 4) ? __atomic_load_n(u32p(pred_addr), __ATOMIC_SEQ_CST) : 0xffffffffu;
-        LOG("[cv] signal h=%x key=%llx count=%d keyval=%x pred=%x lr=%llx\n", t_cur->handle,
-            (unsigned long long)key, count, keyval, pred, (unsigned long long)t_cur->cpu.x[30]);
-    }
     klock();
     int woken = 0;
     bool any_left = false;

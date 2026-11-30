@@ -58,24 +58,6 @@ size_t ipc_format_nvdrv_stub_trace(char *out, size_t out_size, const IpcReq *req
     return used;
 }
 
-// TEMPORARY LOCAL-ONLY DIAGNOSTIC (reverted before commit): bounded descriptor dump for nvdrv bring-up.
-static void nvdrv_dump_buf(const char *label, const IpcBuf *b) {
-    if (!b || !b->size || b->addr < GUEST_LO || b->addr >= GUEST_HI || b->size > GUEST_HI - b->addr) return;
-    const uint8_t *p = (const uint8_t *)(uintptr_t)b->addr;
-    size_t n = b->size < 0xb0 ? (size_t)b->size : 0xb0;
-    fprintf(stderr, "[nvdbg] %s addr=%llx size=%llx words:\n", label, (unsigned long long)b->addr,
-            (unsigned long long)b->size);
-    for (size_t i = 0; i < n; i += 8) {
-        fprintf(stderr, "  +%03zx:", i);
-        for (size_t j = i; j < i + 8 && j < n; j += 4) {
-            uint32_t w;
-            memcpy(&w, p + j, 4);
-            fprintf(stderr, " %08x", w);
-        }
-        fprintf(stderr, "\n");
-    }
-}
-
 // One IPC observation per completed request, with the service's stub bit and the guest caller's PC.
 static uint32_t finish_ipc(Service *s, uint32_t cmd, uint32_t result) {
     KThread *t = kernel_current_thread();
@@ -87,26 +69,6 @@ static uint32_t finish_ipc(Service *s, uint32_t cmd, uint32_t result) {
 static void stub_handler(Service *s, IpcReq *req, IpcResp *resp) {
     resp->result = 0;
     resp_size(resp, 0x40);  // zeroed outputs
-    if (!strcmp(s->name, "nvdrv") && getenv("PAPERCUT_NVDRV_DUMP")) {
-        LOG("[nvdbg] cmd=%u scalar:", req->cmd);
-        for (uint32_t i = 0; i < req->data_size && i < 32; i++) LOG(" %02x", req->data[i]);
-        LOG("\n");
-        for (int i = 0; i < req->nx; i++) nvdrv_dump_buf("x", &req->x[i]);
-        for (int i = 0; i < req->na; i++) nvdrv_dump_buf("a", &req->a[i]);
-        for (int i = 0; i < req->nb; i++) nvdrv_dump_buf("b", &req->b[i]);
-        for (int i = 0; i < req->nc; i++) nvdrv_dump_buf("c", &req->c[i]);
-        for (int i = 0; i < req->nc; i++) {
-            if (req->c[i].size < 8 || req->c[i].addr < GUEST_LO || req->c[i].addr >= GUEST_HI) continue;
-            uint64_t inner;
-            memcpy(&inner, (const void *)(uintptr_t)req->c[i].addr, 8);  // word0 is a size, word2 the pointer
-            uint64_t ptr;
-            if (req->c[i].size >= 16) memcpy(&ptr, (const void *)(uintptr_t)(req->c[i].addr + 8), 8);
-            if (ptr >= GUEST_LO && ptr < GUEST_HI) {
-                IpcBuf b = {.addr = ptr, .size = 0xa0};
-                nvdrv_dump_buf("inner", &b);
-            }
-        }
-    }
     if (!strcmp(s->name, "nvdrv")) {
         char trace[512];
         ipc_format_nvdrv_stub_trace(trace, sizeof trace, req, resp);
@@ -322,14 +284,7 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
                 return finish_ipc(sess->svc, req.cmd, 0xE401);
             }
         }
-        if (!strcmp(sess->svc->name, "nvdrv") && req.cmd == 4)
-            LOG("[QIPC] QueryEvent lr=%llx fd=%u id=%u nmove=%u\n", (unsigned long long)c->x[30],
-                req.data_size >= 4 ? *(const uint32_t *)req.data : 0,
-                req.data_size >= 8 ? *(const uint32_t *)(req.data + 4) : 0, resp.nmove);
         target->handler(target, &req, &resp);
-        if (!strcmp(sess->svc->name, "nvdrv") && req.cmd == 4)
-            LOG("[QIPC] QueryEvent done handle=%x data0=%x\n", resp.nmove ? resp.move_handles[0] : 0,
-                resp.data_size >= 4 ? *(const uint32_t *)resp.data : 0);
     } else if (req.type == 5 || req.type == 7) {  // control
         req.cmd = *(uint32_t *)(payload + 8);
         LOG("[ipc] control %u on %s (handle %x)\n", req.cmd, sess->svc->name, handle);

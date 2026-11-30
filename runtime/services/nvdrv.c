@@ -115,11 +115,6 @@ static int handle_raw_ioctl(uint32_t ioctl_id, IpcBuf *in, IpcBuf *out) {
 
     uint8_t *dst = (uint8_t *)(uintptr_t)out->addr;
     int trace = getenv("PAPERCUT_NVDRV_TRACE") != NULL;
-    if (getenv("PAPERCUT_NVDRV_DUMP")) {
-        fprintf(stderr, "[nvdbg] raw in  id=%08x n=%llu:", ioctl_id, (unsigned long long)n);
-        for (uint64_t i = 0; i < n && i < 0x40; i += 4) { uint32_t w; memcpy(&w, dst + i, 4); fprintf(stderr, " %08x", w); }
-        fprintf(stderr, "\n");
-    }
     switch (ioctl_id) {
     case NVDRV_IOCTL_NVMAP_CREATE: {
         uint32_t size = in->size >= 4 ? get32((const uint8_t *)(uintptr_t)in->addr, 0) : 0;
@@ -190,11 +185,6 @@ static int handle_raw_ioctl(uint32_t ioctl_id, IpcBuf *in, IpcBuf *out) {
     }
     default:
         return 0;
-    }
-    if (getenv("PAPERCUT_NVDRV_DUMP")) {
-        fprintf(stderr, "[nvdbg] raw out id=%08x n=%llu:", ioctl_id, (unsigned long long)n);
-        for (uint64_t i = 0; i < n && i < 0x40; i += 4) { uint32_t w; memcpy(&w, dst + i, 4); fprintf(stderr, " %08x", w); }
-        fprintf(stderr, "\n");
     }
     return 1;
 }
@@ -314,7 +304,6 @@ void nvdrv_impl(Service *s, IpcReq *req, IpcResp *resp) {
         ev->type = KOBJ_EVENT;
         uint32_t event_handle = kernel_new_handle(ev);
         resp->move_handles[resp->nmove++] = event_handle;
-        LOG("[nvdbg] QueryEvent fd=%u id=%08x handle=%x\n", fd, event_id, event_handle);
         resp->result = 0;
         resp_size(resp, 4);
         *(uint32_t *)resp->data = 0;  // NvResult::Success
