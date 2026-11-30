@@ -1513,6 +1513,8 @@ static bool guest_mapped(uint64_t a, uint64_t n) {
     return false;
 }
 
+bool kernel_guest_readable(uint64_t addr, uint64_t len) { return guest_mapped(addr, len); }
+
 // The current guest thread's lr and frame-record chain as of its last call boundary (dispatch.c, SAVAGEWIND_WATCH:
 // who called the memcpy that wrote a watched range).
 void kernel_log_guest_chain(void) {

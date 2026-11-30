@@ -66,8 +66,94 @@ static void hle_unimplemented(Cpu *c) {
     c->x[0] = 0;
 }
 
+// Runtime-layer guest PC watch (env-gated, no generated-code edits). At PAPERCUT_WATCH_PC it records the argument
+// registers and a memory window into the trace ring, so a probe report explains what a guest function saw.
+//   PAPERCUT_WATCH_PC=<hex>     guest PC to match (a function entry, e.g. 0x70023f5200)
+//   PAPERCUT_WATCH_REG=<0..30>  register holding the window base (default: sp)
+//   PAPERCUT_WATCH_LEN=<bytes>  window size, default 0x80, max 0x400
+//   PAPERCUT_WATCH_DEREF=<off>  also dump the window at the pointer stored at base+off (e.g. 0x18)
+//   PAPERCUT_WATCH_SKIP=<n>     ignore the first n hits (default 0)
+//   PAPERCUT_WATCH_LIMIT=<n>    dump at most n hits (default 1)
+typedef struct {
+    int state;  // 0 = unparsed, 1 = armed, 2 = finished
+    uint64_t pc;
+    int reg, deref;
+    size_t len;
+    unsigned skip, limit, seen, dumped;
+} PcWatch;
+static PcWatch g_pcwatch;
+
+static void pcwatch_init(void) {
+    const char *p = getenv("PAPERCUT_WATCH_PC");
+    g_pcwatch.state = 2;
+    if (!p || !*p) return;
+    g_pcwatch.pc = strtoull(p, NULL, 0);
+    const char *r = getenv("PAPERCUT_WATCH_REG");
+    g_pcwatch.reg = r && *r ? (int)strtol(r, NULL, 0) : -1;
+    const char *d = getenv("PAPERCUT_WATCH_DEREF");
+    g_pcwatch.deref = d && *d ? (int)strtol(d, NULL, 0) : -1;
+    const char *l = getenv("PAPERCUT_WATCH_LEN");
+    long n = l && *l ? strtol(l, NULL, 0) : 0x80;
+    if (n < 0) n = 0;
+    if (n > 0x400) n = 0x400;
+    g_pcwatch.len = (size_t)n;
+    const char *s = getenv("PAPERCUT_WATCH_SKIP");
+    g_pcwatch.skip = s && *s ? (unsigned)strtoul(s, NULL, 0) : 0;
+    const char *m = getenv("PAPERCUT_WATCH_LIMIT");
+    g_pcwatch.limit = m && *m ? (unsigned)strtoul(m, NULL, 0) : 1;
+    g_pcwatch.state = 1;
+}
+
+static void pcwatch_window(const char *label, uint64_t base, size_t len) {
+    for (size_t off = 0; off < len; off += 16) {
+        if (!kernel_guest_readable(base + off, 16)) {
+            trace_note(label, base + off, 0, "<unmapped>");
+            return;
+        }
+        char name[48], line[96];
+        snprintf(name, sizeof name, "%s+%zx", label, off);
+        size_t used = 0;
+        line[0] = 0;
+        for (int i = 0; i < 16 && off + (size_t)i < len; i += 4) {
+            uint32_t w;
+            memcpy(&w, (const void *)(uintptr_t)(base + off + (size_t)i), 4);
+            int wrote = snprintf(line + used, sizeof line - used, i ? " %08x" : "%08x", w);
+            if (wrote > 0) used += (size_t)wrote;
+        }
+        trace_note(name, base + off, 0, line);
+    }
+}
+
+static void pcwatch_dump(Cpu *c) {
+    uint64_t base = g_pcwatch.reg >= 0 && g_pcwatch.reg < 31 ? c->x[g_pcwatch.reg] : c->sp;
+    char detail[96];
+    snprintf(detail, sizeof detail, "x0=%llx x1=%llx x2=%llx x3=%llx x4=%llx lr=%llx",
+             (unsigned long long)c->x[0], (unsigned long long)c->x[1], (unsigned long long)c->x[2],
+             (unsigned long long)c->x[3], (unsigned long long)c->x[4], (unsigned long long)c->x[30]);
+    trace_note("pcwatch", g_pcwatch.pc, base, detail);
+    pcwatch_window("pcwatch", base, g_pcwatch.len);
+    if (g_pcwatch.deref >= 0 && kernel_guest_readable(base + (uint64_t)g_pcwatch.deref, 8)) {
+        uint64_t p = *(const uint64_t *)(uintptr_t)(base + (uint64_t)g_pcwatch.deref);
+        trace_note("pcwatch-ref", base + (uint64_t)g_pcwatch.deref, p, NULL);
+        if (p) pcwatch_window("pcwatch-ref", p, g_pcwatch.len);
+    }
+}
+
+static void pcwatch_hit(uint64_t pc, Cpu *c) {
+    if (g_pcwatch.state != 1 || pc != g_pcwatch.pc) return;
+    if (g_pcwatch.seen++ < g_pcwatch.skip) return;
+    if (g_pcwatch.dumped >= g_pcwatch.limit) { g_pcwatch.state = 2; return; }
+    g_pcwatch.dumped++;
+    pcwatch_dump(c);
+}
+
+volatile int g_pcwatch_armed;
+void fnwatch_hit(uint64_t addr, Cpu *c) { pcwatch_hit(addr, c); }
+
 void dispatch_init(const PcGameTables *g) {
     g_fnprof = getenv("PAPERCUT_FNPROF") != NULL;
+    pcwatch_init();
+    g_pcwatch_armed = g_pcwatch.state == 1;
     ntables = 0;
     for (size_t i = 0; i < g->module_count && ntables < MAX_TABLES; i++) {
         const PcGameModule *m = &g->modules[i];
