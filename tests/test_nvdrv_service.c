@@ -98,8 +98,15 @@ int main(void) {
     nv->handler(nv, &req, &resp);
     assert(resp.result == 0);
     assert(resp.nmove == 1);
+    // The guest reads the event handle from CMIF data word 0 (the kernel capability descriptor is not used by
+    // NvOsDrvQueryEvent). Writing only a move handle leaves the SDK's SystemEvent with handle 0 and it aborts.
+    assert(resp.data_size >= 4);
+    assert(*(const uint32_t *)resp.data == resp.move_handles[0]);
     KObject *event = handle_get(resp.move_handles[0]);
     assert(event && event->type == KOBJ_EVENT);
+    // The GPU thread submits a command buffer, then waits on this event. An unsignaled event returns R_TIMEOUT
+    // and the SDK aborts instead of reaching the next present stage.
+    assert(event->signaled);
 
     req = (IpcReq){.cmd = 2};
     resp = (IpcResp){0};

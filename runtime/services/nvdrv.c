@@ -302,11 +302,17 @@ void nvdrv_impl(Service *s, IpcReq *req, IpcResp *resp) {
         KObject *ev = calloc(1, sizeof *ev);
         assert(ev);
         ev->type = KOBJ_EVENT;
+        // The host does not execute GPU command buffers; a submitted ioctl is considered complete when it is
+        // accepted. Signalling the event here prevents the guest's post-submit wait from timing out and aborting.
+        ev->signaled = 1;
         uint32_t event_handle = kernel_new_handle(ev);
         resp->move_handles[resp->nmove++] = event_handle;
         resp->result = 0;
         resp_size(resp, 4);
-        *(uint32_t *)resp->data = 0;  // NvResult::Success
+        // NvOsDrvQueryEvent reads the event handle from CMIF data word 0; the capability descriptor alone is not
+        // consumed by the SDK's SystemEvent wrapper.
+        *(uint32_t *)resp->data = event_handle;
+        // Word 1 carries NvResult::Success (zero); resp is zero-initialised by the IPC layer.
         break;
     }
     default:  // Initialize/control commands: succeed without side effects.
