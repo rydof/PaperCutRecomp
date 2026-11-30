@@ -26,3 +26,9 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Static chain proved `_IOWR('H',0x17,0x10)` is `NvRmGpuChannelGetErrorNotification`; the SDK reads a u16 at reply offset 0xE, and our zero echo left its syncpoint handler inactive.
 - Fixed the runtime ioctl reply to set that u16; added a TDD regression that failed before the fix.
 - Result: ipc_calls 10479 -> 11315, distinct_functions 3704 -> 3816, ioctl 0xc0104817 loop gone. Next: diagnose the new 0x0404808 wait loop.
+
+## Iteration 5
+- fingerprint `1fc297c8dd3c` -> `07a7766f4493`; exit `TIMEOUT`, deepest_stage `first_command_submit`.
+- The repeated `0x4808` ioctls are `SUBMIT_GPFIFO`, whose in/out fence was echoed as zero; the SDK then waits on a syncpoint that never advances.
+- Added a TDD regression and a runtime channel-syncpoint reply (id/value/flags) for GPFIFO submits.
+- Result: ipc_calls 12535 -> 14133, no fault; boot now ends in `WaitSynchronization`. Next: trace that wait.

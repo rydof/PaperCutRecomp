@@ -56,6 +56,33 @@ static void put64(uint8_t *p, unsigned off, uint64_t v) { memcpy(p + off, &v, si
 static uint32_t get32(const uint8_t *p, unsigned off) { uint32_t v; memcpy(&v, p + off, sizeof v); return v; }
 static uint64_t get64(const uint8_t *p, unsigned off) { uint64_t v; memcpy(&v, p + off, sizeof v); return v; }
 
+// The host does not execute GPFIFO command buffers, but the SDK still needs a plausible channel syncpoint so its
+// post-submit fence waits can finish. Keep one channel-wide counter and return it in every submit's in/out fence.
+static uint32_t g_channel_syncpoint_id = 1;
+static uint32_t g_channel_syncpoint_value = 1;
+#define NVGPU_SUBMIT_GPFIFO_FLAGS_FENCE_INCREMENT 0x2u
+#define NVGPU_SUBMIT_GPFIFO_FLAGS_INCREMENT_VALUE 0x100u
+
+static void answer_submit_gpfifo(const IpcBuf *in, const IpcBuf *out) {
+    uint32_t flags = 0, input_value = 0;
+    if (in && guest_range_ok(in->addr, 0x18)) {
+        const uint8_t *p = (const uint8_t *)(uintptr_t)in->addr;
+        flags = get32(p, 0xc);
+        input_value = get32(p, 0x14);
+    }
+    uint32_t inc = (flags & NVGPU_SUBMIT_GPFIFO_FLAGS_FENCE_INCREMENT ? 2u : 0u) +
+                   (flags & NVGPU_SUBMIT_GPFIFO_FLAGS_INCREMENT_VALUE ? input_value : 0u);
+    g_channel_syncpoint_value += inc;
+    for (int i = 0; i < 2; i++) {
+        const IpcBuf *b = i ? out : in;
+        if (!b || !guest_range_ok(b->addr, 0x18)) continue;
+        uint8_t *p = (uint8_t *)(uintptr_t)b->addr;
+        put32(p, 0xc, 0);  // detailed_error / flags are cleared on the reply
+        put32(p, 0x10, g_channel_syncpoint_id);
+        put32(p, 0x14, g_channel_syncpoint_value);
+    }
+}
+
 static NvmapObject *nvmap_find(uint32_t handle) {
     if (!handle) return NULL;
     for (unsigned i = 0; i < NVDRV_NVMAP_MAX; i++)
@@ -297,6 +324,8 @@ static void handle_ioctl(IpcReq *req, IpcResp *resp) {
     // zero leaves its error handler inactive and its syncpoint wait never advances.
     if (ioctl_id == 0xc0104817u && out && out->size >= 0x10 && guest_range_ok(out->addr, out->size))
         put32((uint8_t *)(uintptr_t)out->addr, 0xc, 0x00010000u);
+    if ((ioctl_id & 0xffffu) == 0x4808u)
+        answer_submit_gpfifo(in, out);
     if (handle_raw_ioctl(ioctl_id, in, out)) {
         resp->result = 0;
         resp_size(resp, 4);

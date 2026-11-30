@@ -108,6 +108,31 @@ int main(void) {
     memcpy(&error_code, notification + 0xe, sizeof error_code);
     assert(error_code != 0);
 
+    // _IOWR('H', 8, variable) is NVGPU_IOCTL_CHANNEL_SUBMIT_GPFIFO. Its in/out fence at +0x10/+0x14 must be
+    // replaced with a real channel syncpoint id and threshold; echoing the zero input leaves the SDK waiting
+    // on an event that never advances.
+    uint8_t *submit = mem + 0x400;
+    memset(submit, 0, 0x40);
+    put64(submit + 0, INNER_ADDR);
+    put32(submit + 8, 5);     // num_entries
+    put32(submit + 0xc, 2);   // FENCE_INCREMENT
+    put32(submit + 0x14, 0);  // input fence value / increment count
+    put32(scalar + 4, 0xc0404808u);
+    req = (IpcReq){0};
+    req.cmd = 1;
+    req.data = scalar;
+    req.data_size = sizeof scalar;
+    req.nx = 1;
+    req.x[0] = (IpcBuf){.addr = WRAPPER_ADDR + 0x400, .size = 0x40};
+    req.nc = 1;
+    req.c[0] = (IpcBuf){.addr = WRAPPER_ADDR + 0x400, .size = 0x40};
+    resp = (IpcResp){0};
+    nv->handler(nv, &req, &resp);
+    assert(resp.result == 0);
+    assert(get32(submit + 0x10) != 0);  // fence.id
+    assert(get32(submit + 0x14) != 0);  // fence.value
+    assert(get32(submit + 0xc) == 0);   // flags become detailed_error on the reply
+
     // QueryEvent must return a kernel event handle. Without it the guest's InterProcessEvent holds zero and
     // WaitSynchronization aborts during GPU setup.
     uint8_t query[8] = {0};
