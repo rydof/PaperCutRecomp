@@ -40,6 +40,7 @@ struct Service {
     ServiceHandler handler;
     void *state;
     int refs;                      // sessions + domain slots holding it
+    bool stub;                     // true when service_lookup fell back to the logging stub
     void (*on_close)(Service *s);  // optional: the last of them closed (stop threads, free state)
 };
 

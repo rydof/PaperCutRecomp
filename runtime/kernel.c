@@ -9,6 +9,7 @@
 #include "kernel.h"
 #include "platform.h"
 #include "prof.h"
+#include "trace.h"
 
 // ------------------------------------------------------------------ results
 #undef R_OK
@@ -33,6 +34,19 @@ KMutex g_klock = KMUTEX_INIT;
 // a Kakariko frame blocked here. So ksync.c spins a little first (SAVAGEWIND_KLOCK_SPIN=<tries>, default 64; 0: none).
 void klock(void) { kmutex_lock(&g_klock); }
 static __thread KThread *t_cur;
+
+// Probe-only: attribute kernel events to the guest caller and its symbol/offset.
+static void kernel_trace_context(void) {
+    trace_set_context(t_cur ? t_cur->id : 0, t_cur ? t_cur->cpu.pc : 0, NULL);
+}
+
+// Probe-only: one core, strict creation-id order, no preemption: guest threads become deterministic.
+static bool probe_serial(void) {
+    static int on = -1;
+    if (on < 0) on = ENV("PAPERCUT_PROBE") != NULL && !ENV("PAPERCUT_PROBE_SERIAL_OFF");
+    return on != 0;
+}
+static bool guest_mapped(uint64_t a, uint64_t n);  // TEMPORARY DIAGNOSTIC forward declaration
 
 // ------------------------------------------------------------------ handle table
 #define MAX_HANDLES 4096
@@ -91,12 +105,33 @@ void kernel_signal(KObject *o) {
 // ------------------------------------------------------------------ time
 
 uint64_t rt_ticks(void) {
+    // Probe runs use a fake 19.2 MHz clock that advances once per query, never by wall time.
+    if (ENV("PAPERCUT_PROBE")) {
+        static uint64_t probe_tick = 0x1000;
+        probe_tick += 192;  // 10 us per tick query
+        return probe_tick;
+    }
     // 19.2 MHz system tick
     uint64_t ns = plat_now_ns();
     static double scale = -1;
     if (scale < 0) scale = getenv("SAVAGEWIND_TICK_SCALE") ? atof(getenv("SAVAGEWIND_TICK_SCALE")) : 1.0;
     if (scale != 1.0) ns = (uint64_t)(ns * scale);
     return (uint64_t)((__uint128_t)ns * 192 / 10000);
+}
+
+// Probe runs use a fixed-seed xorshift so GetInfo(random) cannot perturb traces.
+static uint64_t probe_random(void) {
+    static uint64_t state;
+    if (!ENV("PAPERCUT_PROBE")) return ((uint64_t)arc4random() << 32) | arc4random();
+    if (!state) {
+        const char *seed = getenv("PAPERCUT_PROBE_SEED");
+        state = seed ? strtoull(seed, NULL, 0) : 0x5eed1234ull;
+        if (!state) state = 1;
+    }
+    state ^= state >> 12;
+    state ^= state << 25;
+    state ^= state >> 27;
+    return state * 0x2545F4914F6CDD1Dull;
 }
 
 static void deadline(struct timespec *ts, int64_t timeout_ns) {
@@ -141,8 +176,13 @@ static void core_best_update(Core *k) {  // (k->m held)
     static int off = -1;
     if (off < 0) off = getenv("SAVAGEWIND_NO_PREEMPT") != NULL;
     int best = INT_MAX;
-    for (int i = 0; i < k->nwaiting && !off; i++)
-        if (k->waiting[i]->prio < best) best = k->waiting[i]->prio;
+    if (probe_serial()) {
+        for (int i = 0; i < k->nwaiting; i++)
+            if (k->waiting[i]->id < (uint64_t)best) best = (int)k->waiting[i]->id;
+    } else {
+        for (int i = 0; i < k->nwaiting && !off; i++)
+            if (k->waiting[i]->prio < best) best = k->waiting[i]->prio;
+    }
     if (__atomic_load_n(&g_core_best_wait[k - g_cores].v, __ATOMIC_RELAXED) != best)
         __atomic_store_n(&g_core_best_wait[k - g_cores].v, best, __ATOMIC_RELAXED);
 }
@@ -154,6 +194,11 @@ static bool cores_on(void) {
 
 // Whether t is the waiter that gets the core next. Caller holds k->m.
 static bool core_next(Core *k, KThread *t) {
+    if (probe_serial()) {
+        for (int i = 0; i < k->nwaiting; i++)
+            if (k->waiting[i] != t && k->waiting[i]->id < t->id) return false;
+        return true;
+    }
     for (int i = 0; i < k->nwaiting; i++) {
         KThread *o = k->waiting[i];
         if (o != t && (o->prio < t->prio || (o->prio == t->prio && o->core_ticket < t->core_ticket))) return false;
@@ -165,10 +210,11 @@ static void core_acquire(KThread *t) {
     if (!t || !cores_on() || t->core_held >= 0 || t->off_cores) return;
     static int one_core = -1;  // (debug) SAVAGEWIND_ONE_CORE=1: every thread on core 0, one guest thread at a time
     if (one_core < 0) one_core = getenv("SAVAGEWIND_ONE_CORE") != NULL;
-    int idx = one_core ? 0 : t->core & 3;
+    int idx = (one_core || probe_serial()) ? 0 : t->core & 3;
     Core *k = &g_cores[idx];
     kmutex_lock(&k->m);
-    t->core_ticket = k->next_ticket++;
+    if (probe_serial()) t->core_ticket = t->id;  // fixed order, independent of thread arrival time
+    else t->core_ticket = k->next_ticket++;
     if (k->nwaiting < 64) k->waiting[k->nwaiting++] = t;
     core_best_update(k);
     while ((k->owner || !core_next(k, t)) && !g_rt_unwind) kcond_wait(&k->cv, &k->m);
@@ -229,8 +275,13 @@ static void core_preempt_point(KThread *t) {
     if (!__atomic_load_n(&k->nwaiting, __ATOMIC_RELAXED)) return;
     kmutex_lock(&k->m);
     bool better = false;
-    for (int i = 0; i < k->nwaiting; i++)
-        if (k->waiting[i]->prio < t->prio) better = true;
+    for (int i = 0; i < k->nwaiting; i++) {
+        if (probe_serial()) {
+            if (k->waiting[i]->id < t->id) better = true;
+        } else if (k->waiting[i]->prio < t->prio) {
+            better = true;
+        }
+    }
     kmutex_unlock(&k->m);
     if (better) { core_release(t); core_acquire(t); }
 }
@@ -241,7 +292,9 @@ static void core_preempt_point(KThread *t) {
 // the same core, which the main thread was waiting for, waited for the core (a ~10 ms longer frame every second).
 // dispatch.c calls this at every indirect call (a safe point: the guest state is all in Cpu).
 void kernel_preempt(KThread *t) {
-    if (t->core_held < 0 || __atomic_load_n(&g_core_best_wait[t->core_held].v, __ATOMIC_RELAXED) >= t->prio) return;
+    if (t->core_held < 0) return;
+    int best = __atomic_load_n(&g_core_best_wait[t->core_held].v, __ATOMIC_RELAXED);
+    if (probe_serial() ? best >= (int)t->id : best >= t->prio) return;
     core_release(t);
     core_acquire(t);
 }
@@ -457,6 +510,22 @@ void rt_unwind_point(void) {
     if (__builtin_expect(g_rt_unwind, 0) && t_cur) longjmp(t_cur->unwind, 1);
 }
 
+// svcSetThreadActivity pauses another guest thread. Recompiled code has no external preemption, so the paused thread
+// parks at its next guest dispatch or SVC (kwait releases its core, as any other kernel wait). Resume clears the flag
+// and wakes it. Pausing the current thread takes effect on return from the SVC that requested it.
+void rt_thread_pause_point(void) {
+    KThread *t = t_cur;
+    if (!t || !__builtin_expect(t->pause_requested, 0)) return;
+    klock();
+    while (t->pause_requested && !g_rt_unwind && !t->finished) {
+        t->paused = true;
+        if (t->pause_waiter) { wake(t->pause_waiter); t->pause_waiter = NULL; }
+        kwait(-1, NULL);
+    }
+    t->paused = false;
+    kunlock();
+}
+
 static void *thread_main(void *arg) {
     KThread *t = arg;
     t_cur = t;
@@ -473,6 +542,8 @@ static void *thread_main(void *arg) {
     core_release(t);
     klock();
     t->finished = true;
+    kernel_trace_context();
+    trace_thread(t->id, t->cpu.pc, false, t->entry);
     kernel_signal(&t->obj);
     // (the game already closed its handle: nothing can refer to this thread any more, free it as it ends)
     KThread *dead = t->obj.refs == 0 ? thread_unlink_if_dead(t) : NULL;
@@ -535,6 +606,8 @@ static KThread *thread_new(uint64_t entry, uint64_t arg, uint64_t stack_top, int
     t->anext = g_threads;
     g_threads = t;
     kunlock();
+    kernel_trace_context();
+    trace_thread(t->id, entry, true, entry);
     return t;
 }
 
@@ -551,6 +624,12 @@ static void thread_start(KThread *t) {
     t->started = true;
     pthread_create(&t->host, &attr, thread_main, t);
     pthread_attr_destroy(&attr);
+    static bool first_spawned;
+    if (!first_spawned) {
+        first_spawned = true;
+        kernel_trace_context();
+        trace_milestone("first_thread_spawned");
+    }
 }
 
 KThread *kernel_create_main_thread(uint64_t entry, uint64_t stack_size, int prio) {
@@ -682,11 +761,17 @@ static uint32_t block_current(int64_t timeout_ns) {
     waitlist_add(t);
     while (t->wait_kind != WAIT_NONE) {
         if (g_rt_unwind) {  // reboot: give up the wait (the thread unwinds when its svc returns)
+            if (ENV("SAVAGEWIND_CANCEL_TRACE"))
+                LOG("[cancel] tid=%x unwind kind=%d addr=%llx lr=%llx\n", t->handle, kind,
+                    (unsigned long long)t->wait_addr, (unsigned long long)t->cpu.x[30]);
             t->wait_kind = WAIT_NONE;
             t->wait_result = R_CANCELLED;
             break;
         }
         if (t->cancel) {
+            if (ENV("SAVAGEWIND_CANCEL_TRACE"))
+                LOG("[cancel] tid=%x flag kind=%d addr=%llx lr=%llx\n", t->handle, kind,
+                    (unsigned long long)t->wait_addr, (unsigned long long)t->cpu.x[30]);
             t->cancel = false;
             t->wait_kind = WAIT_NONE;
             t->wait_result = R_CANCELLED;
@@ -725,6 +810,8 @@ static uint32_t svc_arbitrate_lock(uint32_t owner, uint64_t addr, uint32_t tag) 
     t->wait_kind = WAIT_MUTEX;
     t->wait_addr = addr;
     t->wait_tag = tag;
+    kernel_trace_context();
+    trace_wait("mutex");
     prio_boost_owner(t, addr);
     uint32_t r = block_current(-1);
     kunlock();
@@ -738,13 +825,30 @@ static uint32_t svc_arbitrate_unlock(uint64_t addr) {
     return R_OK;
 }
 
+// TEMPORARY LOCAL-ONLY DIAGNOSTIC (reverted before commit): trace one condvar key by address.
+static uint64_t condvar_trace_key(void) {
+    const char *s = getenv("SAVAGEWIND_CONDVAR_TRACE");
+    return s ? strtoull(s, NULL, 0) : 0;
+}
+
 static uint32_t svc_wait_process_wide_key(uint64_t mutex, uint64_t key, uint32_t tag, int64_t timeout) {
+    uint64_t trace_key = condvar_trace_key();
+    if (trace_key && key == trace_key && t_cur) {
+        uint32_t keyval = guest_mapped(key, 4) ? __atomic_load_n(u32p(key), __ATOMIC_SEQ_CST) : 0xffffffffu;
+        uint64_t pred_addr = key - 0x20ull + 0x14ull;
+        uint32_t pred = guest_mapped(pred_addr, 4) ? __atomic_load_n(u32p(pred_addr), __ATOMIC_SEQ_CST) : 0xffffffffu;
+        LOG("[cv] wait h=%x key=%llx mutex=%llx keyval=%x pred=%x lr=%llx\n", t_cur->handle,
+            (unsigned long long)key, (unsigned long long)mutex, keyval, pred,
+            (unsigned long long)t_cur->cpu.x[30]);
+    }
     klock();
     KThread *t = t_cur;
     // The key says "a thread waits" before the mutex is let go, as the real kernel orders it: a signaller takes
     // the mutex in user mode the moment it is free and skips svcSignalProcessWideKey when the key reads 0. Released
     // first, the wakeup could be lost and both sides wait for good (BOTW 1.8.2's job queues hung that way).
     __atomic_store_n(u32p(key), 1, __ATOMIC_SEQ_CST);
+    kernel_trace_context();
+    trace_wait("condvar");
     t->wait_kind = WAIT_CONDVAR;
     t->wait_addr = key;
     t->wait_mutex = mutex;
@@ -769,6 +873,14 @@ static uint32_t svc_wait_process_wide_key(uint64_t mutex, uint64_t key, uint32_t
 }
 
 static void svc_signal_process_wide_key(uint64_t key, int32_t count) {
+    uint64_t trace_key = condvar_trace_key();
+    if (trace_key && key == trace_key && t_cur) {
+        uint32_t keyval = guest_mapped(key, 4) ? __atomic_load_n(u32p(key), __ATOMIC_SEQ_CST) : 0xffffffffu;
+        uint64_t pred_addr = key - 0x20ull + 0x14ull;
+        uint32_t pred = guest_mapped(pred_addr, 4) ? __atomic_load_n(u32p(pred_addr), __ATOMIC_SEQ_CST) : 0xffffffffu;
+        LOG("[cv] signal h=%x key=%llx count=%d keyval=%x pred=%x lr=%llx\n", t_cur->handle,
+            (unsigned long long)key, count, keyval, pred, (unsigned long long)t_cur->cpu.x[30]);
+    }
     klock();
     int woken = 0;
     bool any_left = false;
@@ -813,6 +925,8 @@ static uint32_t svc_wait_for_address(uint64_t addr, uint32_t type, int32_t value
     else { kunlock(); return R_INVALID_ENUM; }
     if (!wait) { kunlock(); return R_INVALID_STATE; }
     if (timeout == 0) { kunlock(); return R_TIMEOUT; }
+    kernel_trace_context();
+    trace_wait("arbiter");
     t_cur->wait_kind = WAIT_ARBITER;
     t_cur->wait_addr = addr;
     uint32_t r = block_current(timeout);
@@ -861,6 +975,8 @@ static uint32_t svc_signal_to_address(uint64_t addr, uint32_t type, int32_t valu
 
 // ------------------------------------------------------------------ wait synchronization
 static uint32_t svc_wait_synchronization(uint64_t handles_ptr, int32_t count, int64_t timeout, int32_t *index) {
+    kernel_trace_context();
+    trace_wait("event");
     klock();
     struct timespec ts;
     if (timeout > 0) deadline(&ts, timeout);
@@ -880,6 +996,11 @@ static uint32_t svc_wait_synchronization(uint64_t handles_ptr, int32_t count, in
     }
     for (;;) {
         for (int i = 0; i < count; i++) {
+            if (hs[i] == 0 && ENV("SAVAGEWIND_ZERO_HANDLE_OK")) {
+                *index = i;
+                r = R_OK;
+                goto out;
+            }
             KObject *o = handle_get(hs[i]);
             if (!o) {
                 static int reported;  // (a game that polls an unknown handle repeats this every frame)
@@ -924,7 +1045,7 @@ static void debug_string(uint64_t p, uint64_t len) {
 }
 
 // ------------------------------------------------------------------ SVC dispatch
-static int trace_svc = -1;
+static int svc_trace_on = -1;
 
 static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc);
 
@@ -934,13 +1055,19 @@ static int prof_svc = -1;
 static void svc_entry(Cpu *c, uint32_t imm, uint64_t pc);
 void rt_svc(Cpu *c, uint32_t imm, uint64_t pc) {
     rt_unwind_point();
+    if (t_cur && t_cur->pause_requested) t_cur->cpu.pc = pc;  // context dump: the SVC it stopped at
+    rt_thread_pause_point();
     // ArbitrateUnlock and SignalProcessWideKey give the core up after they let go, not before: a thread that yielded
     // first kept its waiters waiting until it got its core back (the game's audio thread held the audio renderer's
     // mutex up to 40 ms that way).
     bool release = imm == 0x1B || imm == 0x1D;
     if (!release) core_preempt_point(t_cur);
     svc_entry(c, imm, pc);
+    kernel_trace_context();
+    trace_svc(imm, c->x[0], false);
     if (release) core_preempt_point(t_cur);
+    if (t_cur && t_cur->pause_requested) t_cur->cpu.pc = pc;
+    rt_thread_pause_point();
     rt_unwind_point();
 }
 
@@ -978,8 +1105,8 @@ static void svc_entry(Cpu *c, uint32_t imm, uint64_t pc) {
         }
         return;
     }
-    if (trace_svc < 0) trace_svc = getenv("SAVAGEWIND_TRACE_SVC") != NULL;
-    if (!trace_svc) return svc_impl(c, imm, pc);
+    if (svc_trace_on < 0) svc_trace_on = getenv("SAVAGEWIND_TRACE_SVC") != NULL;
+    if (!svc_trace_on) return svc_impl(c, imm, pc);
     uint64_t in[4] = {c->x[0], c->x[1], c->x[2], c->x[3]};
     svc_impl(c, imm, pc);
     LOG("[svc] %02x(%llx, %llx, %llx, %llx) -> %llx %llx %llx  @%llx\n", imm, in[0], in[1], in[2], in[3], c->x[0],
@@ -1020,6 +1147,8 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         }
         LOG("[kernel] SetHeapSize accepted: %llu MB at %llx\n",
             (unsigned long long)(size >> 20), (unsigned long long)HEAP_BASE);
+        kernel_trace_context();
+        trace_mem(HEAP_BASE, size, "SetHeapSize");
         x[0] = R_OK;
         x[1] = HEAP_BASE;
         break;
@@ -1027,6 +1156,8 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
     case 0x02: case 0x03: x[0] = R_OK; break;  // SetMemoryPermission / SetMemoryAttribute
     case 0x04:  // MapMemory(dst, src, size): src is inaccessible while mapped, so copying is equivalent
         kernel_watch_write("MapMemory", x[0], x[2]);
+        kernel_trace_context();
+        trace_mem(x[0], x[2], "MapMemory");
         memcpy((void *)x[0], (void *)x[1], x[2]);
         region_add(x[0], x[2], 0xB, 3);
         x[0] = R_OK;
@@ -1162,6 +1293,9 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
     case 0x19: {  // CancelSynchronization
         klock();
         KObject *o = handle_get((uint32_t)x[0]);
+        if (ENV("SAVAGEWIND_CANCEL_TRACE"))
+            LOG("[svc] CancelSynchronization from=%x target=%llx type=%d lr=%llx\n", t_cur->handle,
+                (unsigned long long)x[0], o ? (int)o->type : -1, (unsigned long long)t_cur->cpu.x[30]);
         if (o && o->type == KOBJ_THREAD) {
             ((KThread *)o)->cancel = true;
             wake((KThread *)o);
@@ -1216,7 +1350,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         case 7: case 22: v = heap_size + 0x4000000; break;
         case 8: v = 0; break;
         case 9: v = 0; break;
-        case 11: v = ((uint64_t)arc4random() << 32) | arc4random(); break;
+        case 11: v = probe_random(); break;
         case 12: v = GUEST_LO; break;
         case 13: v = GUEST_HI - GUEST_LO; break;
         case 14: v = STACK_BASE; break;
@@ -1243,6 +1377,72 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         region_remove(x[0]);
         x[0] = R_OK;
         break;
+    case 0x32: {  // SetThreadActivity(handle, activity): 0 runnable, 1 paused
+        uint32_t h = (uint32_t)x[0] == PSEUDO_THREAD ? kernel_current_thread_handle() : (uint32_t)x[0];
+        KObject *o = handle_get(h);
+        if (!o || o->type != KOBJ_THREAD) { x[0] = R_INVALID_HANDLE; break; }
+        if (x[1] > 1) { x[0] = R_INVALID_ENUM; break; }
+        KThread *target = (KThread *)o;
+        klock();
+        if (ENV("SAVAGEWIND_CANCEL_TRACE"))
+            LOG("[svc] SetThreadActivity from=%x target=%x activity=%llx lr=%llx\n", t_cur->handle, target->handle,
+                (unsigned long long)x[1], (unsigned long long)t_cur->cpu.x[30]);
+        if (x[1]) {
+            if (target->started && !target->finished && !target->pause_requested) {
+                target->pause_requested = true;
+                target->pause_waiter = target == t_cur ? NULL : t_cur;
+                if (target == t_cur || target->wait_kind == WAIT_NONE) {
+                    // A running thread stops at its next guest dispatch/SVC. A thread in a kernel wait stays in it:
+                    // Horizon leaves the wait intact across suspend/resume, and cancelling it makes the SDK abort.
+                    wake(target);
+                } else {
+                    // It is already stopped in the kernel; its Cpu state is what GetThreadContext3 reads.
+                    target->paused = true;
+                    if (target->pause_waiter) { wake(target->pause_waiter); target->pause_waiter = NULL; }
+                }
+                // Horizon returns once the target is stopped; GetThreadContext3 runs immediately after this SVC.
+                if (target != t_cur)
+                    while (!target->paused && !target->finished && !g_rt_unwind) kwait(-1, NULL);
+            }
+        } else {
+            target->pause_requested = false;
+            target->paused = false;
+            wake(target);
+        }
+        kunlock();
+        x[0] = R_OK;
+        break;
+    }
+    case 0x33: {  // GetThreadContext3(out, handle): nn::os::SuspendThread reads this straight after the pause
+        uint32_t h = (uint32_t)x[1] == PSEUDO_THREAD ? kernel_current_thread_handle() : (uint32_t)x[1];
+        KObject *o = handle_get(h);
+        if (!o || o->type != KOBJ_THREAD) { x[0] = R_INVALID_HANDLE; break; }
+        KThread *target = (KThread *)o;
+        uint64_t out = x[0];
+        if (out < GUEST_LO || out > GUEST_HI - 0x320ull) { x[0] = R_INVALID_ADDRESS; break; }
+        klock();
+        while (target->pause_requested && !target->paused && !target->finished && !g_rt_unwind)
+            kwait(-1, NULL);
+        if (!target->paused) { x[0] = R_INVALID_STATE; kunlock(); break; }
+        // nn::svc::ThreadContext: x0..x28, fp/lr/sp/pc, psr, 32 NEON regs, fpcr/fpsr, tpidr.
+        uint8_t *ctx = (uint8_t *)(uintptr_t)out;
+        memset(ctx, 0, 0x320);
+        for (int i = 0; i < 29; i++) memcpy(ctx + 8 * i, &target->cpu.x[i], 8);
+        memcpy(ctx + 0xe8, &target->cpu.x[29], 8);
+        memcpy(ctx + 0xf0, &target->cpu.x[30], 8);
+        memcpy(ctx + 0xf8, &target->cpu.sp, 8);
+        memcpy(ctx + 0x100, &target->cpu.pc, 8);
+        uint32_t psr = (uint32_t)(target->cpu.nzcv & 0xF0000000ull);
+        memcpy(ctx + 0x108, &psr, 4);
+        for (int i = 0; i < 32; i++) memcpy(ctx + 0x110 + 16 * i, &target->cpu.v[i], 16);
+        uint32_t fpcr = (uint32_t)target->cpu.fpcr, fpsr = (uint32_t)target->cpu.fpsr;
+        memcpy(ctx + 0x310, &fpcr, 4);
+        memcpy(ctx + 0x314, &fpsr, 4);
+        memcpy(ctx + 0x318, &target->cpu.tpidr, 8);
+        kunlock();
+        x[0] = R_OK;
+        break;
+    }
     case 0x34: x[0] = svc_wait_for_address(x[0], (uint32_t)x[1], (int32_t)x[2], (int64_t)x[3]); break;
     case 0x35: x[0] = svc_signal_to_address(x[0], (uint32_t)x[1], (int32_t)x[2], (int32_t)x[3]); break;
     case 0x45: {  // CreateEvent -> w1 writable, w2 readable
@@ -1255,6 +1455,8 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         break;
     }
     default:
+        kernel_trace_context();
+        trace_svc(imm, 0, true);
         FATAL("unimplemented svc 0x%x at %llx (x0=%llx x1=%llx x2=%llx)\n", imm, pc, x[0], x[1], x[2]);
     }
 }
@@ -1521,6 +1723,8 @@ KEvent *kernel_create_event_pair(uint32_t *w, uint32_t *r) {
 }
 
 KSharedMem *kernel_create_shared_memory(uint64_t size, void (*on_map)(KSharedMem *), uint32_t *handle) {
+    kernel_trace_context();
+    trace_mem(0, size, "CreateSharedMemory");
     KSharedMem *s = calloc(1, sizeof *s);
     s->obj.type = KOBJ_SHMEM;
     s->size = size;

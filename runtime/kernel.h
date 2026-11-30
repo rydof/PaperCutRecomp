@@ -28,6 +28,9 @@ struct KThread {
     int prio, core;
     int base_prio;  // the priority the game set; prio may be better while a better thread waits for its mutex (g_klock)
     bool cancel, in_sync_wait;
+    // svcSetThreadActivity: pause is cooperative at guest dispatch / SVC boundaries; resume wakes the parked thread
+    bool pause_requested, paused;
+    KThread *pause_waiter;  // the thread waiting for this one to reach its pause point
     // wait state (protected by g_klock)
     WaitKind wait_kind;
     uint64_t wait_addr, wait_mutex;
@@ -81,11 +84,13 @@ void kernel_host_work_end(void);
 // (profiling, runtime/prof_sampler.c) the host threads of the guest threads running now: up to max, with their handles
 // and entry points; returns how many
 int kernel_running_threads(pthread_t *host, uint32_t *handle, uint64_t *entry, int max);
+void kernel_dump_threads(void);  // (debug) one line per live guest thread
 void kernel_sample_host_thread(void);  // (profiling) the calling host thread is sampled too (handle 0xf000 + n)
 // A better thread waits for t's core: t lets it have it (dispatch.c, at indirect calls; g_core_best_wait: per core)
 typedef struct { volatile int v; char pad[60]; } __attribute__((aligned(64))) CoreBestWait;  // (one cache line per core)
 extern CoreBestWait g_core_best_wait[4];
 void kernel_preempt(KThread *t);
+void rt_thread_pause_point(void);  // parks the current thread while svcSetThreadActivity has paused it
 uint64_t kernel_heap_size(void);  // bytes from HEAP_BASE set by SetHeapSize
 void kernel_memory_setup(int mb);  // game_memory_mb (0: the game's own 3120 MB); once, at start, before the renderer
 uint64_t rt_game_heap_size(void);  // the heap the game asks for (tools/patches.py _game_heap_size)

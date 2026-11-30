@@ -99,6 +99,9 @@ typedef struct Service Service;
 int ipc_handle_request(Cpu *c, uint32_t handle);
 uint32_t ipc_connect_named_port(const char *name);
 
+// ---- services/audio.c
+void audout_pump(void);  // host timer: publish due audio buffers and wake the SDK's buffer-event wait
+
 // ---- in-place reboot (main.c): boot again or go back to the start screen without leaving the process
 enum { RT_REBOOT_NONE, RT_REBOOT_GAME, RT_REBOOT_TITLE };  // GAME: boot again at once; TITLE: start screen
 void rt_request_reboot(int kind);  // any thread; the window loop (ui_run) returns it and main() carries it out
@@ -111,8 +114,15 @@ void rt_unwind_point(void);        // guest threads: unwind to thread_main if a 
 extern volatile int g_opt_dispatch_fast;  // dispatch.c: the indirect-call dispatch with the per-thread table (dispatch_fast)
 extern volatile int g_opt_cb_unlink;      // nvn/cmdbuf.c: a command buffer leaves the registry in constant time
 
-// ---- ui (runtime/nvn/metal.m)
-int ui_run(void);  // window loop; returns the reboot kind requested (the window stays open)
+// ---- synthetic bring-up frame (runtime/frame.c, runtime/ui_synthetic.c)
+void frame_reset(unsigned width, unsigned height);
+const uint8_t *frame_next(uint64_t *seq);
+bool frame_write_ppm(const char *path);
+int frame_width(void);
+int frame_height(void);
+uint64_t frame_count(void);
+int ui_run(void);  // host window loop; returns the reboot kind requested
+
 
 // ---- helpers
 void guest_call(Cpu *c, uint64_t addr);   // call guest function at addr (saves/restores x30)

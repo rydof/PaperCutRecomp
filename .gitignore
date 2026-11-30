@@ -15,12 +15,23 @@ save/
 /save.lock
 /papercut.ini
 /launch-flags.txt
+# Probe output and transient test caches
+/out/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.pyc
 # Tools and Python environments (machine-specific)
 tools/venv/
 venv/
 __pycache__/
 .DS_Store
 .clangd
+# Local agent/tool state (machine-specific)
+.opencode/
+.superpowers/
 # Never track console dumps, keys or decrypted/extracted game data
 *.keys
 *.xci

@@ -11,6 +11,7 @@
 #include "kernel.h"
 #include "rt.h"
 #include "services/fs.h"
+#include "trace.h"
 
 static void run_array(Cpu *c, uint64_t arr, uint64_t size) {
     for (uint64_t i = 0; i < size / 8; i++) {
@@ -36,6 +37,30 @@ static void rtld_fini_main(Cpu *c) {
     LOG("nnMain returned\n");
 }
 
+// Synthetic bring-up UI: publish a deterministic host-owned frame while the guest boot is still being reconstructed.
+static void *ui_thread(void *arg) {
+    (void)arg;
+    ui_run();
+    return NULL;
+}
+
+// audout:u publishes completed buffers from host time. The guest's audio thread clears its event before it
+// waits, so the service must signal on a later tick rather than from inside the Append IPC reply.
+static void *audio_pump_thread(void *arg) {
+    (void)arg;
+    uint64_t next_dump = 0;
+    for (;;) {
+        uint64_t now = plat_now_ns();
+        if (ENV("SAVAGEWIND_THREAD_DUMP") && now >= next_dump) {
+            kernel_dump_threads();
+            next_dump = now + 5000000000ull;
+        }
+        plat_wait_until_ns(now + 1000000ull);
+        audout_pump();
+    }
+    return NULL;
+}
+
 // This SDK exposes the pieces nn::init::Start would call instead of Start itself.
 static void papercut_start(Cpu *c) {
     uint64_t f;
@@ -49,6 +74,7 @@ static void papercut_start(Cpu *c) {
 }
 
 int main(int argc, char **argv) {
+    trace_init();
     if (argc == 2 && !strcmp(argv[1], "--probe")) {
         puts("papercut --probe: layout-only mode");
         puts("main 0x7000000000 build 93a98177f8bc854f");
@@ -62,12 +88,24 @@ int main(int argc, char **argv) {
     snprintf(npdm_path, sizeof npdm_path, "%s/main.npdm", exefs);
 
     plat_init();
+
+    pthread_t ui;
+    if (pthread_create(&ui, NULL, ui_thread, NULL) == 0) pthread_detach(ui);
+    else LOG("[frame] failed to start synthetic UI thread\n");
+
     if (!plat_reserve_guest(GUEST_LO, GUEST_HI)) FATAL("cannot reserve guest address range\n");
     if (!gamelib_load(NULL, why, sizeof why)) FATAL("%s\n", why);
     if (!fs_service_init(romfs, why, sizeof why)) FATAL("cannot open %s: %s\n", romfs, why);
     loader_load(exefs);
+    trace_set_symbolizer(loader_symbol_at);
+    trace_milestone("loader_done");
     dispatch_init(gamelib_tables());
+    binder_hle_init();
     kernel_init();
+
+    pthread_t audio_pump;
+    if (pthread_create(&audio_pump, NULL, audio_pump_thread, NULL) == 0) pthread_detach(audio_pump);
+    else LOG("[audio] failed to start host buffer pump\n");
 
     uint32_t stack_size = 0x100000;
     int prio = 44;
@@ -96,9 +134,11 @@ int main(int argc, char **argv) {
     uint64_t init_sdk = hle_register("<rtld_init_sdk>", rtld_init_sdk);
     uint64_t init_main = hle_register("<rtld_init_main>", rtld_init_main);
     uint64_t fini_main = has_fini ? hle_register("<rtld_fini_main>", rtld_fini_main) : 0;
+    trace_milestone("main_entered");
     KThread *t = kernel_create_main_thread(start, stack_size, prio);
     kernel_run_main(t, t->handle, 0, init_sdk, init_main, fini_main);
     pthread_join(t->host, NULL);
     LOG("furthest milestone: main thread ended\n");
+    trace_dump_to_path();
     return 0;
 }

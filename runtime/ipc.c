@@ -5,6 +5,7 @@
 
 #include "hle.h"
 #include "ipc.h"
+#include "trace.h"
 
 #ifdef __APPLE__
 extern const ServiceDef __start_services[] __asm__("section$start$__DATA$__services");
@@ -57,9 +58,55 @@ size_t ipc_format_nvdrv_stub_trace(char *out, size_t out_size, const IpcReq *req
     return used;
 }
 
+// TEMPORARY LOCAL-ONLY DIAGNOSTIC (reverted before commit): bounded descriptor dump for nvdrv bring-up.
+static void nvdrv_dump_buf(const char *label, const IpcBuf *b) {
+    if (!b || !b->size || b->addr < GUEST_LO || b->addr >= GUEST_HI || b->size > GUEST_HI - b->addr) return;
+    const uint8_t *p = (const uint8_t *)(uintptr_t)b->addr;
+    size_t n = b->size < 0xb0 ? (size_t)b->size : 0xb0;
+    fprintf(stderr, "[nvdbg] %s addr=%llx size=%llx words:\n", label, (unsigned long long)b->addr,
+            (unsigned long long)b->size);
+    for (size_t i = 0; i < n; i += 8) {
+        fprintf(stderr, "  +%03zx:", i);
+        for (size_t j = i; j < i + 8 && j < n; j += 4) {
+            uint32_t w;
+            memcpy(&w, p + j, 4);
+            fprintf(stderr, " %08x", w);
+        }
+        fprintf(stderr, "\n");
+    }
+}
+
+// One IPC observation per completed request, with the service's stub bit and the guest caller's PC.
+static uint32_t finish_ipc(Service *s, uint32_t cmd, uint32_t result) {
+    KThread *t = kernel_current_thread();
+    trace_set_context(t ? t->id : 0, t ? t->cpu.pc : 0, NULL);
+    trace_ipc(s ? s->name : "?", cmd, result, s && s->stub);
+    return result;
+}
+
 static void stub_handler(Service *s, IpcReq *req, IpcResp *resp) {
     resp->result = 0;
     resp_size(resp, 0x40);  // zeroed outputs
+    if (!strcmp(s->name, "nvdrv") && getenv("PAPERCUT_NVDRV_DUMP")) {
+        LOG("[nvdbg] cmd=%u scalar:", req->cmd);
+        for (uint32_t i = 0; i < req->data_size && i < 32; i++) LOG(" %02x", req->data[i]);
+        LOG("\n");
+        for (int i = 0; i < req->nx; i++) nvdrv_dump_buf("x", &req->x[i]);
+        for (int i = 0; i < req->na; i++) nvdrv_dump_buf("a", &req->a[i]);
+        for (int i = 0; i < req->nb; i++) nvdrv_dump_buf("b", &req->b[i]);
+        for (int i = 0; i < req->nc; i++) nvdrv_dump_buf("c", &req->c[i]);
+        for (int i = 0; i < req->nc; i++) {
+            if (req->c[i].size < 8 || req->c[i].addr < GUEST_LO || req->c[i].addr >= GUEST_HI) continue;
+            uint64_t inner;
+            memcpy(&inner, (const void *)(uintptr_t)req->c[i].addr, 8);  // word0 is a size, word2 the pointer
+            uint64_t ptr;
+            if (req->c[i].size >= 16) memcpy(&ptr, (const void *)(uintptr_t)(req->c[i].addr + 8), 8);
+            if (ptr >= GUEST_LO && ptr < GUEST_HI) {
+                IpcBuf b = {.addr = ptr, .size = 0xa0};
+                nvdrv_dump_buf("inner", &b);
+            }
+        }
+    }
     if (!strcmp(s->name, "nvdrv")) {
         char trace[512];
         ipc_format_nvdrv_stub_trace(trace, sizeof trace, req, resp);
@@ -84,7 +131,9 @@ Service *service_lookup(const char *name) {
     for (const ServiceDef *d = start; d < stop; d++)
         if (d->name && !strcmp(d->name, name)) return service_new(name, d->handler, NULL);
     LOG("[ipc] no HLE implementation for service '%s', using logging stub\n", name);
-    return service_new(name, stub_handler, NULL);
+    Service *s = service_new(name, stub_handler, NULL);
+    s->stub = true;
+    return s;
 }
 
 void ipc_return_object(IpcResp *resp, Service *s) { resp->objects[resp->nobjects++] = s; }
@@ -126,6 +175,7 @@ SERVICE("sm:", sm_handler) {
         char name[9] = {0};
         memcpy(name, req->data, 8);
         LOG("[sm] GetService %s\n", name);
+        trace_milestone("first_service_connect");
         ipc_return_object(resp, service_lookup(name));
         break;
     }
@@ -164,7 +214,7 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
     KObject *o = handle_get(handle);
     if (!o || o->type != KOBJ_SESSION) {
         LOG("[ipc] SendSyncRequest on bad handle %x\n", handle);
-        return 0xE401;
+        return finish_ipc(NULL, 0, 0xE401);
     }
     KSession *sess = (KSession *)o;
     uint32_t *msg = (uint32_t *)(uintptr_t)c->tpidrro;
@@ -219,14 +269,16 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
             pthread_mutex_unlock(&g_domain_lock);
             if (last) last->on_close(last);
         }
-        return 0;
+        return finish_ipc(sess->svc, req.cmd, 0);
     }
     if (req.type >= 16) {  // TIPC: the command is in the type, the raw words are the arguments
+        uint32_t r;
         req.cmd = req.type - 16;
         req.data = (const uint8_t *)raw;
         req.data_size = raw_words * 4;
         sess->svc->handler(sess->svc, &req, &resp);
-        return tipc_write_response(msg, req.type, &resp);
+        r = tipc_write_response(msg, req.type, &resp);
+        return finish_ipc(sess->svc, req.cmd, r);
     }
     uint8_t *payload = (uint8_t *)aligned;
     bool dom = false;  // response is domain-wrapped
@@ -267,10 +319,17 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
             pthread_mutex_unlock(&g_domain_lock);
             if (!target) {
                 LOG("[ipc] domain object %u missing on %s (cmd %u)\n", req.domain_obj, sess->svc->name, req.cmd);
-                return 0xE401;
+                return finish_ipc(sess->svc, req.cmd, 0xE401);
             }
         }
+        if (!strcmp(sess->svc->name, "nvdrv") && req.cmd == 4)
+            LOG("[QIPC] QueryEvent lr=%llx fd=%u id=%u nmove=%u\n", (unsigned long long)c->x[30],
+                req.data_size >= 4 ? *(const uint32_t *)req.data : 0,
+                req.data_size >= 8 ? *(const uint32_t *)(req.data + 4) : 0, resp.nmove);
         target->handler(target, &req, &resp);
+        if (!strcmp(sess->svc->name, "nvdrv") && req.cmd == 4)
+            LOG("[QIPC] QueryEvent done handle=%x data0=%x\n", resp.nmove ? resp.move_handles[0] : 0,
+                resp.data_size >= 4 ? *(const uint32_t *)resp.data : 0);
     } else if (req.type == 5 || req.type == 7) {  // control
         req.cmd = *(uint32_t *)(payload + 8);
         LOG("[ipc] control %u on %s (handle %x)\n", req.cmd, sess->svc->name, handle);
@@ -342,5 +401,5 @@ write_response:;
     memcpy(out + 4, resp.data, resp.data_size);
     if (dom)
         for (int i = 0; i < ndomain_out; i++) out[4 + (resp.data_size + 3) / 4 + i] = domain_out[i];
-    return 0;
+    return finish_ipc(sess->svc, req.cmd, 0);
 }

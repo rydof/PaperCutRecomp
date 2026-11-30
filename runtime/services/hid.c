@@ -43,6 +43,9 @@ static void hid_impl(Service *s, IpcReq *req, IpcResp *resp) {
         LOG("[hid] ActivateNpad accepted (no host input backend)\n");
         return;
     }
+    if (req->cmd == 120) {  // SetNpadJoyHoldType: accept the host's default; there is no controller backend.
+        return;
+    }
     LOG("[hid] cmd %u unsupported\n", req->cmd);
     resp->result = HID_INVALID_COMMAND;
 }

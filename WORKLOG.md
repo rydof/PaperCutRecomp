@@ -1,0 +1,16 @@
+# Worklog
+
+Format: iteration, fingerprint, deepest_stage, distinct_services, change & reason, result (max 5 lines/entry).
+
+## Iteration 1
+- fingerprint `6e12566c3c0f`; exit `GUEST_FAULT`; deepest_stage `first_command_submit`; distinct_services 14.
+- Baseline `./probe.py`; no code change. Fault at `0x700241304c` (`nvgr_inc_write_count+0`), bad access `0x91`, x8=`0x51`, last IPC `nvdrv` cmd 1.
+- Hypothesis under investigation: an invalid small value occupies a guest pointer field (`x0+0x148`) after HLE replies, rather than a lifter fault.
+- Delegated static backward trace (fault object) and Ryujinx reference comparison; no fix applied yet.
+- Result: reproducible blocker; next step is the first root-cause-supported minimal fix.
+
+## Iteration 2
+- fingerprint `6e12566c3c0f` -> `8fd59e504555` -> `221b3275f6da` -> `c2cc9ca9b8c9`; deepest_stage still `first_command_submit`.
+- Fixed REQUEST_BUFFER to call the guest's lazy `GraphicBufferAllocator` accessor and member allocator with the guest-owned NV native handle; the earlier fabricated 10-int handle caused the `nvgr_inc_write_count` fault.
+- Result: ipc_calls 176 -> 2297, distinct_functions 1979 -> 3711, distinct_services 11 -> 14; new fault is guest `Break` after NVDRV ioctl cmd 1.
+- Next: diagnose the NVDRV reply/caller at the Break; do not touch probe schema or tracing.

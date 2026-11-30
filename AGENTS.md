@@ -1,100 +1,69 @@
-Paper Cut Recomp
+---
+name: using-superpowers
+description: Use when starting any conversation - establishes how to find and use skills, requiring skill invocation before ANY response including clarifying questions
+---
 
-Read CONTRIBUTING.md before making changes.
+<SUBAGENT-STOP>
+If you were dispatched as a subagent to execute a specific task, ignore this skill.
+</SUBAGENT-STOP>
 
-━━ Project map
+<EXTREMELY-IMPORTANT>
+If you think there is even a 1% chance a skill might apply to what you are doing, you ABSOLUTELY MUST invoke the skill.
 
-Paper Cut statically recompiles Switch Snipperclips (Unity 5.5 IL2CPP) into a locally
-generated pcgame library loaded by the host runtime. Linux/Vulkan is the maintained
-target; Windows is kept compiling, macOS is not a target.
+IF A SKILL APPLIES TO YOUR TASK, YOU DO NOT HAVE A CHOICE. YOU MUST USE IT.
 
-• tools/: NSO loading, module layout, code generation, instruction lifting, imports
-  reporting, and guest patches.
-• runtime/: host OS replacement, HLE, Horizon services, NVN→Vulkan, platform code.
-• runtime/nvn/: graphics objects, Maxwell shader translation, and Vulkan rendering.
-• tools/test_*, tests/, and Makefile test-* targets: subsystem tests.
-• docs/STATUS.md: the single source of truth for progress. docs/architecture.md: the
-  pipeline. docs/PAPERCUT-RECOMP.md: debugging details.
+This is not negotiable. You cannot rationalize your way out of this.
+</EXTREMELY-IMPORTANT>
 
-━━ Code and data rules
+## The Rule
 
-• Never commit or upload Nintendo files, keys, firmware, game assets/fonts, extracted
-  files, generated game code, or disassembly/decompilation output. Never commit saves;
-  players may attach their own to issues. Do not copy from decompilation projects. Use
-  synthetic test fixtures.
+**Invoke relevant or requested skills BEFORE any response or action** — including clarifying questions, exploring the codebase, or checking files. If it turns out wrong for the situation, you don't have to use it.
 
-• Preserve unrelated edits and the user's local game files, settings, and saves. If
-  unsure whether an operation could overwrite, delete, or expose game data, keys, or
-  extracted files, stop and ask before proceeding. Keep machine-specific paths and
-  secrets out of commits.
+**Before entering plan mode:** if you haven't already brainstormed, invoke the brainstorming skill first.
 
-• Follow the nearest function's indentation, naming, and error handling.
+Then announce "Using [skill] to [purpose]" and follow the skill exactly. If it has a checklist, create a todo per item.
 
-• Keep changes focused; fix generator/patch sources rather than editing generated/.
+## Skill Priority
 
-• When adapting upstream code, verify its license, preserve its copyright/license
-  notices, and record the actual component in docs/third-party.md. Do not imply code is
-  present before it has been integrated.
+When multiple skills apply, process skills come first — they set the approach, then implementation skills (frontend-design, etc.) carry it out. Brainstorming and systematic-debugging are Superpowers' most common process skills, but the rule holds for any of them.
 
-• Add version-aware patterns in tools/game_sites.py and assert replaced instructions in
-  tools/patches.py. Primary target: Snipperclips 1.0.0, main build 93a98177f8bc854f.
+- "Let's build X" → superpowers:brainstorming first, then implementation skills.
+- "Fix this bug" → superpowers:systematic-debugging first, then domain skills.
 
-• Preserve guest FP/SIMD semantics and calling conventions. Do not change optimization
-  or floating-point flags incidentally.
+## Red Flags
 
-• Reset per-boot state with RT_ON_RESET (runtime/hle.h); do not retain guest pointers
-  across reboots.
+These thoughts mean STOP—you're rationalizing:
 
-• Timing fixes must use the appropriate time step. Distinguish game updates, presented
-  frames, and generated frames.
+| Thought | Reality |
+|---------|---------|
+| "This is just a simple question" | Questions are tasks. Check for skills. |
+| "I need more context first" | Skill check comes BEFORE clarifying questions. |
+| "Let me explore the codebase first" | Skills tell you HOW to explore. Check first. |
+| "I can check git/files quickly" | Files lack conversation context. Check for skills. |
+| "Let me gather information first" | Skills tell you HOW to gather information. |
+| "This doesn't need a formal skill" | If a skill exists, use it. |
+| "I remember this skill" | Skills evolve. Read current version. |
+| "This doesn't count as a task" | Action = task. Check for skills. |
+| "The skill is overkill" | Simple things become complex. Use it. |
+| "I'll just do this one thing first" | Check BEFORE doing anything. |
+| "This feels productive" | Undisciplined action wastes time. Skills prevent this. |
+| "I know what that means" | Knowing the concept ≠ using the skill. Invoke it. |
 
-• For Vulkan changes, read the synchronization model in runtime/nvn/vulkan/vk.h.
-  Deferred destruction is implemented in runtime/nvn/vulkan/textures.c. Use
-  vk_defer_image/vk_defer_view for in-flight resources; do not destroy them while
-  submissions can reference them.
+## Platform Adaptation
 
-━━ Build and verify
+If your harness appears here, read its reference file for special instructions:
 
-Use the existing Python environment when available (tools/venv needs lz4, capstone,
-and unicorn). From the repository root:
+- Claude Code: `references/claude-code-tools.md`
+- Codex: `references/codex-tools.md`
+- Pi: `references/pi-tools.md`
+- Antigravity: `references/antigravity-tools.md`
+- Hermes Agent: `references/hermes-tools.md`
+- Muse: `references/muse-tools.md`
 
-    make -j8             # if OOM-killed, retry with make -j4
-    make runtime-objs    # compile runtime/backend/UI objects without linking
-    make gen             # regenerate from the user's own extracted files
+## User Instructions
 
-After generator, lifter, patch, or site changes, regenerate and rebuild before testing
-gameplay. Without generated sources, make builds only the app.
+User instructions (CLAUDE.md, AGENTS.md, GEMINI.md, etc, direct requests) take precedence over skills, which in turn override default behavior. Only skip skill workflows or instructions when your human partner has explicitly told you to.
 
-Run checks relevant to the change:
-
-    tools/venv/bin/python tools/test_layout.py          # generator/layout
-    tools/venv/bin/python tools/imports.py <exefs>      # import/HLE coverage
-    python3 tools/status_bars.py                        # progress bars
-
-Record the game version, build id, milestone reached, and observed result. Separate
-hypotheses, synthetic checks, builds, and verified boot.
-
-For documentation-only changes, check paths and links, run `git diff --check`, and skip
-the build.
-
-━━ Commits and PRs
-
-• Base focused topic branches and PRs on current `test`; `main` is for releases.
-
-• Review the staged diff before publishing. Keep unrelated work out and preserve
-  attribution.
-
-• Describe the change and actual validation. Link resolved issues with Fixes #N.
-
-• Keep each PR to one change. For performance or memory changes, include before/after
-  numbers. Anything that changes behaviour for every player goes behind an option, off
-  by default.
-
-• Opening a PR does not authorize merging it, closing PRs or issues, or publishing a
-  release.
-
-━━ Status honesty
-
-A boot that stops at a named blocker is a result; a stub that returns 0 is not a
-feature. Update docs/STATUS.md with evidence (log line, probe output, commit) and never
-mark playability before a human has played it.
+## Shell & Context Efficiency
+- Do not prefix shell commands with `cd /home/vlad/Programming/VibeCoded_Projects/PaperCutRecomp &&`; the shell already runs in the repository root.
+- Prefer `Read` for inspecting file line ranges instead of `sed -n`, and avoid chained `&&` / `|` shell pipelines when a single command suffices.

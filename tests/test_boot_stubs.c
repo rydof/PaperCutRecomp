@@ -29,8 +29,12 @@ int main(void) {
     }
     close(fds[1]);
     char output[2048] = {0};
-    ssize_t size = read(fds[0], output, sizeof output - 1);
-    assert(size > 0);
+    // Drain until EOF; closing the read end early makes the child die from SIGPIPE instead of SIGABRT.
+    size_t used = 0;
+    ssize_t size = 0;
+    while (used < sizeof output - 1 && (size = read(fds[0], output + used, sizeof output - 1 - used)) > 0)
+        used += (size_t)size;
+    assert(size == 0);
     close(fds[0]);
     int status;
     assert(waitpid(child, &status, 0) == child);

@@ -25,6 +25,8 @@ typedef struct { const char *name; HostFn fn; } HleImplEntry;
         HLE_CAT(hle_entry_, __LINE__) = {sym, fn};                                          \
     static void fn(Cpu *c)
 
+void binder_hle_init(void);  // install the host BpBinder::transact address override
+
 // Per-boot host state. RT_ON_RESET(fn) { ... } runs when the game is torn down for an in-place reboot (back to the
 // start screen: runtime/main.c), after every guest thread has stopped and before
 // guest memory is wiped: drop guest pointers, kernel handles and lazily-initialised state, so the next

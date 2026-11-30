@@ -1,5 +1,6 @@
 #include "hle.h"
 #include "ipc.h"
+#include "trace.h"
 
 #define VI_INVALID_ARGUMENT MAKE_RESULT(2, 6001)
 
@@ -63,6 +64,11 @@ static void vi_display_handler(Service *s, IpcReq *req, IpcResp *resp) {
             .binder_service = {'d', 'i', 's', 'p', 'd', 'r', 'v', '\0'},
         };
         const uint32_t object_offset = 0;
+#if PAPERCUT_TRACE
+        KThread *t = kernel_current_thread();
+        trace_set_context(t ? t->id : 0, t ? t->cpu.pc : 0, NULL);
+        trace_milestone("first_gpu_init");
+#endif
         uint8_t *dst = (uint8_t *)(uintptr_t)out->addr;
         memcpy(dst, &header, sizeof header);
         memcpy(dst + header.data_offset, &window, sizeof window);

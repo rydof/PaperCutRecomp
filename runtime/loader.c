@@ -208,6 +208,12 @@ static void relocate(Module *m) {
         for (uint64_t i = 0; i < n; i++) {
             uint64_t *where = (uint64_t *)(m->base + r[i].off);
             uint32_t type = (uint32_t)r[i].info, si = r[i].info >> 32;
+            if (getenv("PAPERCUT_RELOC_TRACE") && !strcmp(m->name, "sdk") && r[i].off == 0x6b7fe0ull) {
+                Elf64Sym *s = sym(m, si);
+                fprintf(stderr, "[reloc] sdk+%llx type=%u sym=%u '%s' shndx=%u value=%llx addend=%lld\n",
+                        (unsigned long long)r[i].off, type, si, symname(m, s), s->shndx,
+                        (unsigned long long)s->value, (long long)r[i].addend);
+            }
             switch (type) {
             case R_RELATIVE: *where = m->base + r[i].addend; break;
             case R_ABS64:

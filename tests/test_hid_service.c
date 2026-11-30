@@ -63,6 +63,13 @@ int main(void) {
     hid->handler(hid, &req, &resp);
     assert(resp.result == 0 && resp.nobjects == 0);
 
+    // SetNpadJoyHoldType (cmd 120) must succeed: nn::hid aborts if this setup call returns an error.
+    uint8_t hold_args[16] = {0};
+    req = (IpcReq){.cmd = 120, .data = hold_args, .data_size = sizeof hold_args};
+    resp = (IpcResp){0};
+    hid->handler(hid, &req, &resp);
+    assert(resp.result == 0 && resp.nobjects == 0);
+
     req = (IpcReq){.cmd = 0};
     resp = (IpcResp){0};
     hid->handler(hid, &req, &resp);

@@ -5,6 +5,7 @@
 #include "runtime/dispatch.h"
 
 static void synthetic_function(Cpu *c) { c->x[0] = 0x1234; }
+static void overriding_function(Cpu *c) { c->x[0] = 0x5678; }
 
 int main(void) {
     const uint64_t addrs[] = {0x7000001000ull, 0x7000002000ull};
@@ -30,6 +31,12 @@ int main(void) {
     assert(dispatch_lookup(0x7000001000ull) == synthetic_function);
     assert(dispatch_lookup(0x7000002000ull) == synthetic_function);
     assert(dispatch_lookup(0x7000003000ull) == NULL);
+
+    // A host HLE replacement must win over the generated function at a known guest address; internal calls
+    // to functions such as BpBinder::transact are direct and never pass through an imported HLE slot.
+    dispatch_override(0x7000001000ull, overriding_function);
+    assert(dispatch_lookup(0x7000001000ull) == overriding_function);
+    assert(dispatch_lookup(0x7000002000ull) == synthetic_function);
 
     puts("test_dispatch: OK");
     return 0;
