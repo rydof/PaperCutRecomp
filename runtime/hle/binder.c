@@ -4,11 +4,14 @@
 // installs this host function as an address override instead. It answers DEQUEUE_BUFFER and REQUEST_BUFFER with
 // replies built through the guest's own Parcel and flattenable helpers.
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "dispatch.h"
 #include "hle.h"
 #include "rt.h"
+#include "trace.h"
 
 #define BINDER_TRANSACT_ADDR          0x7002422e9cull  // android::BpBinder::transact(uint32_t, Parcel const&, Parcel*, uint32_t)
 #define PARCEL_WRITE_I32_ADDR         0x700249b294ull  // android::Parcel::writeInt32(int) PLT thunk
@@ -25,6 +28,7 @@
 #define ALLOCATOR_GET_INSTANCE        0x7002455eb8ull  // lazy Singleton<GraphicBufferAllocator> accessor
 #define REQUEST_BUFFER                1u
 #define DEQUEUE_BUFFER                3u
+#define QUEUE_BUFFER                  7u
 #define DEAD_OBJECT                   ((uint32_t)0xffffffe0u)
 
 // GraphicBuffer field offsets used by GraphicBuffer::flatten.
@@ -40,8 +44,7 @@ static struct {
     int have;
 } g_buffer_request;
 
-// Last GraphicBuffer handed to the guest for the dequeue slot, used only by the queue-time diagnostic below.
-static uint64_t g_slot_buffer;
+// Native handle from the last GraphicBuffer handed to the guest; the queue-time capture reads its mapping pointer.
 static uint64_t g_slot_handle;
 
 static uint64_t call_guest1(Cpu *c, uint64_t addr, uint64_t a0) {
@@ -147,7 +150,6 @@ static int write_reply_graphic_buffer(Cpu *c, uint64_t reply) {
         (unsigned long long)alloc_status, (unsigned long long)handle);
     if ((uint32_t)alloc_status != 0 || !handle || handle == (uint64_t)-1) return -1;
     *(volatile uint64_t *)(uintptr_t)(buffer + GB_HANDLE_OFF) = handle;
-    g_slot_buffer = buffer;
     g_slot_handle = handle;
 
     uint64_t helper[2];
@@ -167,26 +169,53 @@ static uint64_t slot_pixel_addr(void) {
     return (uint64_t)lo | ((uint64_t)hi << 32);
 }
 
-static void diagnose_queued_pixels(Cpu *c, uint64_t data) {
-    int32_t slot = (int32_t)call_guest2(c, PARCEL_READ_I32_ADDR, data, 0);
+static void ensure_frame_dir(const char *path) {
+    char buf[512];
+    size_t n = 0;
+    for (const char *p = path; *p && n + 1 < sizeof buf; p++) {
+        if (*p == '/' && n) {
+            buf[n] = '\0';
+            mkdir(buf, 0755);
+        }
+        buf[n++] = *p;
+    }
+    buf[n] = '\0';
+    if (n) mkdir(buf, 0755);
+}
+
+static void publish_queued_frame(void) {
+    static int present_reached;
+    static unsigned captured;
     uint64_t pixels = slot_pixel_addr();
-    LOG("[frameq] slot=%d gb=%llx handle=%llx pixels=%llx\n", slot,
-        (unsigned long long)g_slot_buffer, (unsigned long long)g_slot_handle,
-        (unsigned long long)pixels);
-    if (!pixels) return;
+    if (!pixels || pixels < GUEST_LO || pixels >= GUEST_HI) return;
     const uint8_t *p = (const uint8_t *)(uintptr_t)pixels;
     uint32_t w = g_buffer_request.have ? g_buffer_request.width : 1280;
     uint32_t h = g_buffer_request.have ? g_buffer_request.height : 720;
-    uint64_t nonzero = 0, min = 0xff, max = 0;
+    if (!w || !h || (uint64_t)w * h > (GUEST_HI - pixels) / 4u) return;
+
+    // A clear-colour buffer is not a game frame. Require at least two distinct sampled bytes before publishing.
+    uint8_t min = 0xff, max = 0;
     for (uint64_t i = 0; i < (uint64_t)w * h * 4u; i += 64u) {
-        uint8_t v = p[i];
-        if (v) nonzero++;
-        if (v < min) min = v;
-        if (v > max) max = v;
+        if (p[i] < min) min = p[i];
+        if (p[i] > max) max = p[i];
     }
-    LOG("[frameq] sampled %llu bytes, nonzero=%llu min=%llu max=%llu\n",
-        (unsigned long long)((uint64_t)w * h * 4u / 64u), (unsigned long long)nonzero,
-        (unsigned long long)min, (unsigned long long)max);
+    if (min == max) return;
+    if (!present_reached) {
+        trace_milestone("first_present");
+        present_reached = 1;
+    }
+
+    const char *count_env = getenv("PAPERCUT_FRAME_COUNT");
+    unsigned limit = count_env && *count_env ? (unsigned)strtoul(count_env, NULL, 0) : 1u;
+    if (captured >= limit) return;
+    const char *dir = getenv("PAPERCUT_FRAME_DIR");
+    if (!dir || !*dir) dir = getenv("PAPERCUT_PROBE") ? "out/frames" : NULL;
+    if (!dir) return;
+    ensure_frame_dir(dir);
+    char path[600];
+    snprintf(path, sizeof path, "%s/frame_%u.png", dir, ++captured);
+    if (real_frame_write_png(path, p, w, h)) LOG("[frame] captured guest frame %s\n", path);
+    else LOG("[frame] failed to capture guest frame %s\n", path);
 }
 
 void hle_binder_transact(Cpu *c) {
@@ -208,8 +237,8 @@ void hle_binder_transact(Cpu *c) {
         if (getenv("PAPERCUT_BINDER_TRACE")) LOG("[binder] dequeue stage fence err=%d\n", err);
         if (!err) err = write_reply_int(c, reply, 0);       // status (NO_ERROR)
         if (getenv("PAPERCUT_BINDER_TRACE")) LOG("[binder] dequeue stage status err=%d\n", err);
-    } else if (code == 7 && getenv("PAPERCUT_BINDER_TRACE")) {  // IGraphicBufferProducer::QUEUE_BUFFER
-        diagnose_queued_pixels(c, data);
+    } else if (code == QUEUE_BUFFER) {  // IGraphicBufferProducer::QUEUE_BUFFER
+        publish_queued_frame();
     } else if (code == REQUEST_BUFFER) {
         err = write_reply_int(c, reply, 1);                 // hasGraphicBuffer
         if (getenv("PAPERCUT_BINDER_TRACE")) LOG("[binder] request stage hasGB err=%d\n", err);

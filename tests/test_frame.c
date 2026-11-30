@@ -55,6 +55,30 @@ int main(void) {
     assert(b[offset(4, 1, w) + 1] == 255);
     assert(b[offset(4, 1, w) + 2] == 255);
 
+    // A queued GraphicBuffer is captured as RGBA and written as a self-contained PNG (no new link dependency).
+    uint8_t rgba[8 * 4 * 4];
+    for (int i = 0; i < 8 * 4 * 4; i += 4) {
+        rgba[i + 0] = (uint8_t)i;
+        rgba[i + 1] = (uint8_t)(255 - i);
+        rgba[i + 2] = (uint8_t)(i * 3u);
+        rgba[i + 3] = 255;
+    }
+    const char *png_path = "/tmp/opencode/test_frame.png";
+    assert(real_frame_write_png(png_path, rgba, (unsigned)w, (unsigned)h));
+    f = fopen(png_path, "rb");
+    assert(f != NULL);
+    uint8_t png[64] = {0};
+    size_t got = fread(png, 1, sizeof png, f);
+    fclose(f);
+    assert(got >= 33);
+    static const uint8_t sig[8] = {137, 80, 78, 71, 13, 10, 26, 10};
+    assert(memcmp(png, sig, sizeof sig) == 0);
+    assert(memcmp(png + 12, "IHDR", 4) == 0);
+    assert(png[16] == 0 && png[17] == 0 && png[18] == 0 && png[19] == 8);  // width
+    assert(png[20] == 0 && png[21] == 0 && png[22] == 0 && png[23] == 4);  // height
+    assert(png[24] == 8 && png[25] == 6 && png[26] == 0 && png[27] == 0);  // depth/colour
+    assert(png[26] == 0 && png[27] == 0 && png[28] == 0);  // compression/filter/interlace
+
     puts("test_frame: OK");
     return 0;
 }

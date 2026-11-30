@@ -32,3 +32,9 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - The repeated `0x4808` ioctls are `SUBMIT_GPFIFO`, whose in/out fence was echoed as zero; the SDK then waits on a syncpoint that never advances.
 - Added a TDD regression and a runtime channel-syncpoint reply (id/value/flags) for GPFIFO submits.
 - Result: ipc_calls 12535 -> 14133, no fault; boot now ends in `WaitSynchronization`. Next: trace that wait.
+
+## Iteration 6
+- fingerprint `07a7766f4493` -> `16444aaa5e0c`; exit `TIMEOUT`, deepest_stage `first_present`.
+- Guest `QUEUE_BUFFER` (code 7) now captures the GraphicBuffer mapping directly as RGBA PNG and raises `first_present` only for nonuniform pixels; the synthetic gate was removed.
+- Two clean 60s probes agree: fingerprint `16444aaa5e0c`, deepest_stage `first_present`, no fault, no new/resolved unimplemented services; `ipc_calls` 27735 -> 59995.
+- Captured buffer is mostly unwritten with noisy bands, so this is not yet a verifiable in-game frame; frame hashes vary between runs. Next: execute the guest GPFIFO/NVN render path.

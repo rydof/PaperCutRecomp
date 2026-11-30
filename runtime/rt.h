@@ -123,6 +123,9 @@ int frame_height(void);
 uint64_t frame_count(void);
 int ui_run(void);  // host window loop; returns the reboot kind requested
 
+// A guest-owned GraphicBuffer queued through Binder is captured directly as RGBA; no synthetic pixels are involved.
+bool real_frame_write_png(const char *path, const uint8_t *rgba, unsigned width, unsigned height);
+
 
 // ---- helpers
 void guest_call(Cpu *c, uint64_t addr);   // call guest function at addr (saves/restores x30)

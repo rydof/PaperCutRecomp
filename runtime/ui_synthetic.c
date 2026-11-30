@@ -58,7 +58,6 @@ int ui_run(void) {
             SDL_RenderTexture(renderer, texture, NULL, NULL);
             SDL_RenderPresent(renderer);
         }
-        if (trace_stage_reached("first_command_submit")) trace_milestone("first_present");
         LOG("[frame] present #%llu %ux%u (%s)\n", (unsigned long long)seq, width, height,
             texture ? "offscreen" : "pixel-buffer only");
         if (limit && seq >= limit) break;

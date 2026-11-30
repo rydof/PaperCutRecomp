@@ -11,7 +11,7 @@ RUNTIME_SOURCES = runtime/main.c runtime/loader.c runtime/dispatch.c runtime/gam
 	runtime/kernel.c runtime/ksync.c runtime/ipc.c runtime/prof_stub.c runtime/boot_stubs.c \
 	runtime/hle/setjmp.c runtime/services/vi.c runtime/services/am.c runtime/services/fs.c \
 	runtime/services/hid.c runtime/services/nvdrv.c runtime/services/audio.c runtime/services/set.c \
-	runtime/frame.c runtime/ui_synthetic.c runtime/romfs_image.c runtime/platform/linux.c \
+	runtime/frame.c runtime/real_frame.c runtime/ui_synthetic.c runtime/romfs_image.c runtime/platform/linux.c \
 	runtime/hle/binder.c runtime/trace.c
 RUNTIME_LIBS = -ldl -lpthread -lm $(SDL3_LIBS)
 GAME_C_SOURCES := $(shell find $(GEN) -type f -name '*.c' 2>/dev/null | sort)
@@ -68,7 +68,7 @@ test-boot-stubs:
 
 test-frame:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -o build/test/test_frame tests/test_frame.c runtime/frame.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -o build/test/test_frame tests/test_frame.c runtime/frame.c runtime/real_frame.c
 	build/test/test_frame
 
 test-trace:
@@ -135,7 +135,7 @@ gen-objs: gen
 
 test-binder-hle:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_binder_hle tests/test_binder_hle.c runtime/hle/binder.c runtime/dispatch.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_binder_hle tests/test_binder_hle.c runtime/hle/binder.c runtime/dispatch.c runtime/real_frame.c
 	build/test/test_binder_hle
 
 test-kernel:
