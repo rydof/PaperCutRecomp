@@ -235,6 +235,8 @@ void rt_brk(Cpu *c, uint32_t imm, uint64_t pc) {
 
 volatile int g_fnprof;
 void fnprof_hit(uint64_t addr, uint64_t lr, uint64_t x0) {
-    LOG("[FN] enter=%llx lr=%llx x0=%llx\n", (unsigned long long)addr, (unsigned long long)lr,
-        (unsigned long long)x0);
+    uint64_t off = 0;
+    const char *sym = loader_symbol_at(addr, &off);
+    LOG("[FN] enter=%llx lr=%llx x0=%llx %s+0x%llx\n", (unsigned long long)addr, (unsigned long long)lr,
+        (unsigned long long)x0, sym ? sym : "?", (unsigned long long)off);
 }

@@ -11,6 +11,9 @@
 #include "../ipc.h"
 #include "../trace.h"
 
+// Optional runtime diagnostic hook; the focused service test does not link the kernel.
+extern void kernel_log_guest_chain(void) __attribute__((weak));
+
 #define NVDRV_IOCTL_GET_CHARACTERISTICS 0xc0b04705u
 #define NVDRV_CHARACTERISTICS_SIZE 0xa0u
 #define NVDRV_WRAPPER_HEADER_SIZE 0x10u
@@ -238,6 +241,24 @@ static void handle_ioctl(IpcReq *req, IpcResp *resp) {
     IpcBuf *in = req->nx > 0 ? &req->x[0] : NULL;
     IpcBuf *out = req->nc > 0 ? &req->c[0] : NULL;
     if (req->nb > 0 && (!out || out->size == 0)) out = &req->b[0];
+    if (ioctl_id == 0xc0104817u) {
+        char detail[192];
+        size_t used = 0;
+        detail[0] = 0;
+        if (in && guest_range_ok(in->addr, 32)) {
+            for (int i = 0; i < 8; i++) {
+                int n = snprintf(detail + used, sizeof detail - used, i ? " %08x" : "%08x",
+                                 get32((const uint8_t *)(uintptr_t)in->addr, (size_t)i * 4));
+                if (n <= 0) break;
+                used += (size_t)n;
+            }
+        }
+        trace_note("nvdrv-ioctl-c0104817", ((uint64_t)(in ? in->size : 0) << 32) | (out ? out->size : 0),
+                   in ? in->addr : 0, detail);
+        static unsigned chain_count;
+        if (getenv("PAPERCUT_NVDRV_CHAIN") && kernel_log_guest_chain && chain_count++ < 3)
+            kernel_log_guest_chain();
+    }
 
     if (getenv("PAPERCUT_NVDRV_TRACE")) {
         LOG("[nvdrv] ioctl fd=%u id=%08x x=%llu/%llx c=%llu/%llx\n",

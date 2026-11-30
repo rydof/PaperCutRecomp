@@ -1517,6 +1517,8 @@ bool kernel_guest_readable(uint64_t addr, uint64_t len) { return guest_mapped(ad
 
 // The current guest thread's lr and frame-record chain as of its last call boundary (dispatch.c, SAVAGEWIND_WATCH:
 // who called the memcpy that wrote a watched range).
+extern const char *loader_symbol_at(uint64_t addr, uint64_t *offset) __attribute__((weak));
+
 void kernel_log_guest_chain(void) {
     KThread *t = t_cur;
     if (!t) return;
@@ -1525,7 +1527,10 @@ void kernel_log_guest_chain(void) {
     for (int i = 0; i < 10 && fp && !(fp & 7) && guest_mapped(fp, 16); i++) {
         const uint64_t *rec = (const uint64_t *)(uintptr_t)fp;
         if (!rec[1]) break;
-        fprintf(stderr, " %llx", (unsigned long long)rec[1]);
+        uint64_t off = 0;
+        const char *sym = loader_symbol_at ? loader_symbol_at(rec[1], &off) : NULL;
+        fprintf(stderr, " %llx(%s+0x%llx)", (unsigned long long)rec[1], sym ? sym : "?",
+                (unsigned long long)off);
         if (rec[0] <= fp) break;
         fp = rec[0];
     }
