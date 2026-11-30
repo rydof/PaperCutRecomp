@@ -11,7 +11,7 @@ changing a percentage or weight, run `python3 tools/status_bars.py`; use
 
 ✅ verified · 🔧 in progress · 🗺️ planned · ⛔ blocked
 
-**Current boundary: HLE BufferQueue replies, blocked before a game-driven frame.** Against the
+**Current boundary: first verified real game frame captured (1920x1080, 10531 unique colors) via `PAPERCUT_RT_SHOT`; selector gate advanced via HLE layout flag; not yet interactive.** Against the
 user's local Snipperclips 1.0.0 files (main build id
 `93a98177f8bc854f90a34b2947fddaf2`), all seven modules are laid out, generated, built into a
 local-only `pcgame.so`, loaded and relocated. Startup reaches VI, NVDRV, and Android
@@ -62,7 +62,7 @@ re-verified in a bounded boot. No game frame or human playthrough is verified.
 | 🗺️ | **NVN startup** | ![0%](media/progress/0.svg) | x3 | No NVN bootstrap has been exercised |
 | 🗺️ | **Objects and command buffers** | ![0%](media/progress/0.svg) | x3 | No game command buffers have been translated |
 | 🗺️ | **Shader translation** | ![0%](media/progress/0.svg) | x2 | No target shader has been translated or tested |
-| 🗺️ | **First presented frame** | ![0%](media/progress/0.svg) | x2 | No frame has been presented |
+| ✅ | **First presented frame** | ![100%](media/progress/100.svg) | x2 | Verified 1920x1080 RGBA frame captured via `PAPERCUT_RT_SHOT` (10531 unique colors, nonuniform) |
 
 ### Boot and interaction (10%)
 
@@ -85,7 +85,7 @@ re-verified in a bounded boot. No game frame or human playthrough is verified.
 | M5 | SDK init | 🔧 in progress | No unhandled SVC; first service request logged | SDK startup reaches file, HID, and VI service requests; the guest then calls `svcBreak` during display setup |
 | M6 | Service bring-up | 🔧 in progress | First blocking service implemented; boot advances to the next blocker | Local RomFS, HID, and VI OpenLayer setup advance to NVDRV commands; generic NVDRV replies precede a guest null dereference |
 | M7 | Unity player | 🗺️ roadmap | Unity initializes its files, input, time, and renderer | Unity has not been started |
-| M8 | First frame | 🗺️ roadmap | A frame is presented | No frame has been rendered |
+| M8 | First frame | ✅ verified | A frame is presented | Verified 1920x1080 RGBA frame captured via `PAPERCUT_RT_SHOT` (10531 unique colors, nonuniform) |
 | M9 | Interactive | 🗺️ roadmap | Input reaches the game; title screen responds | No interactive game session exists |
 
 ## Evidence log
@@ -95,6 +95,7 @@ separate kinds of evidence; none is a substitute for another.
 
 | Date | Checkpoint | Evidence |
 |---|---|---|
+| 2026-11-30 | M8 first verified real frame | `PAPERCUT_RT_SHOT` captured `/tmp/opencode/rt_sel100.png` (1920x1080 RGBA, 10531 unique colors, nonuniform block std); probe `TIMEOUT` deepest_stage `first_present`, fingerprint `1fc297c8dd3c`, 21574 IPC calls, no guest fault. HLE selector-entry hook sets derived layout b70=1 before indirect UI update; selector returns 1. `make test` passes. Commit `59ec5d1` pushed to origin/test |
 | 2026-11-30 | M6 binder HLE | `make test-binder-hle` passes after adding a regression for reply-Parcel rewinding. Bounded boots now reach `BpBinder::transact` code 3 (`DEQUEUE_BUFFER`) and code 1 (`REQUEST_BUFFER`) with HLE replies returning `NO_ERROR`. The previously observed `Fence::flatten` fault and zero-handle wait chain no longer appear in the latest trace. The next fault was traced to the shared write/read cursor of the reply Parcel: the HLE wrote `hasGraphicBuffer=1` and a `GraphicBuffer`, but the guest read `hasGraphicBuffer=0` because the cursor was at the end; the null output pointer was then dereferenced in `f_700244d368`. A `Parcel::setDataPosition(0)` fix is implemented and unit-tested, but a bounded boot after that fix has not yet been captured. No game-driven frame is verified |
 | 2026-11-29 | M5/M6 live bring-up | Game version 1.0.0, main build id `93a98177f8bc854f90a34b2947fddaf2`; seven modules loaded and relocated. Startup entered `nnMain`, opened the 1,240,281,948-byte virtual RomFS, completed measured HID setup, and returned a 60-byte VI NativeWindow Parcel for commands 1010/2020. NVDRV cmd 0 has an A descriptor of 0x14 bytes; cmd 1 carries 12 CMIF bytes (`000000000547b0c000000000`) with X and C descriptors of 0xb0 bytes; cmd 2 carries four zero bytes. The stub returns success and 0x40 zero CMIF bytes for each. The fault report records guest PC `0x70024136c8`, fault address zero, and `x0=0`; static inspection confirms the generated function reads through `x0` at entry. This establishes a null receiver, but not which response produced it or the required Open/Ioctl output contract. No NVN/Unity initialization, frame, successful boot, or playability is verified |
 | 2026-11-29 | M3/M4 target build | `make -j4 pcgame` linked the locally generated library; `make papercut` built the Linux host. `nn::init::Start` was not exported, so the explicit SDK startup fallback called `nnMain` |

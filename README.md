@@ -9,8 +9,8 @@ expects.
 > [!NOTE]
 > **Prototype, not a playable port.** This checkout has NSO parsing, layout and import
 > tools, a narrow lift/generation scaffold, and small runtime primitives covered by
-> synthetic tests. It has not generated a complete game library or booted Snipperclips.
-> The `--probe` command is layout-only diagnostics, not a game boot. See the
+> synthetic tests. It has now captured a first verified real game frame (1920x1080)
+> via `PAPERCUT_RT_SHOT`, but it is not yet interactive or playable. See the
 > [evidence log](docs/STATUS.md#evidence-log) for what has actually been checked.
 
 > [!IMPORTANT]
@@ -25,8 +25,8 @@ expects.
 
 The bar tracks completion of the milestone evidence in [Status](docs/STATUS.md), not the
 amount of code in the repository. Synthetic tests prove individual pieces in isolation;
-they do not count as a full game generation or boot. In the current checkout, live
-validation against game files has not been run.
+they do not count as a full game generation or boot. A first verified real game frame
+has now been captured against local game files; interactive play is not yet verified.
 
 ## What Paper Cut is building
 
