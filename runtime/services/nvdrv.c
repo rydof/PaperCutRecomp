@@ -259,6 +259,24 @@ static void handle_ioctl(IpcReq *req, IpcResp *resp) {
         if (getenv("PAPERCUT_NVDRV_CHAIN") && kernel_log_guest_chain && chain_count++ < 3)
             kernel_log_guest_chain();
     }
+    if ((ioctl_id == 0xc0404808u || ioctl_id == 0xc0304808u) && getenv("PAPERCUT_NVDRV_CHAIN")) {
+        char detail[384];
+        size_t used = 0;
+        detail[0] = 0;
+        if (in && guest_range_ok(in->addr, 64)) {
+            for (int i = 0; i < 16; i++) {
+                int n = snprintf(detail + used, sizeof detail - used, i ? " %08x" : "%08x",
+                                 get32((const uint8_t *)(uintptr_t)in->addr, (size_t)i * 4));
+                if (n <= 0) break;
+                used += (size_t)n;
+            }
+        }
+        trace_note("nvdrv-ioctl-wait", ((uint64_t)ioctl_id << 32) | (in ? in->size : 0),
+                   out ? out->addr : 0, detail);
+        static unsigned wait_chain_count;
+        if (getenv("PAPERCUT_NVDRV_CHAIN") && kernel_log_guest_chain && wait_chain_count++ < 3)
+            kernel_log_guest_chain();
+    }
 
     if (getenv("PAPERCUT_NVDRV_TRACE")) {
         LOG("[nvdrv] ioctl fd=%u id=%08x x=%llu/%llx c=%llu/%llx\n",
