@@ -275,6 +275,10 @@ static void handle_ioctl(IpcReq *req, IpcResp *resp) {
         if (n && in->addr != out->addr)
             memmove((void *)(uintptr_t)out->addr, (const void *)(uintptr_t)in->addr, (size_t)n);
     }
+    // _IOWR('H', 0x17, 0x10) is NvRmGpuChannelGetErrorNotification. The SDK reads the u16 at offset 0xE;
+    // zero leaves its error handler inactive and its syncpoint wait never advances.
+    if (ioctl_id == 0xc0104817u && out && out->size >= 0x10 && guest_range_ok(out->addr, out->size))
+        put32((uint8_t *)(uintptr_t)out->addr, 0xc, 0x00010000u);
     if (handle_raw_ioctl(ioctl_id, in, out)) {
         resp->result = 0;
         resp_size(resp, 4);

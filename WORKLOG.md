@@ -20,3 +20,9 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Runtime PC-watch dump proved the SDK expects a copy handle (descriptor bit 0) but QueryEvent returned a move handle, so the guest read handle 0 from data word 0 and aborted in WaitSynchronization.
 - Fixed QueryEvent to return a copy handle; added TDD regression and updated the trace note.
 - Result: ipc_calls 2535 -> 9838, no guest fault; GPU setup now loops until the probe timeout. Next: diagnose that loop.
+
+## Iteration 4
+- fingerprint `d2829f128541` -> `1fc297c8dd3c`; exit `TIMEOUT`, deepest_stage `first_command_submit`.
+- Static chain proved `_IOWR('H',0x17,0x10)` is `NvRmGpuChannelGetErrorNotification`; the SDK reads a u16 at reply offset 0xE, and our zero echo left its syncpoint handler inactive.
+- Fixed the runtime ioctl reply to set that u16; added a TDD regression that failed before the fix.
+- Result: ipc_calls 10479 -> 11315, distinct_functions 3704 -> 3816, ioctl 0xc0104817 loop gone. Next: diagnose the new 0x0404808 wait loop.

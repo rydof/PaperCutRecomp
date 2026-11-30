@@ -88,6 +88,26 @@ int main(void) {
     assert(resp.result == 0);
     assert(get32(out + 0x20) == 0x12345678u);
 
+    // NvRmGpuChannelGetErrorNotification issues _IOWR('H', 0x17, 0x10). The guest reads a u16 at reply offset
+    // 0xE; leaving it zero means its error handler never advances the syncpoint that the SDK waits on.
+    uint8_t *notification = mem + 0x200;
+    memset(notification, 0, 16);
+    put32(scalar + 4, 0xc0104817u);
+    req = (IpcReq){0};
+    req.cmd = 1;
+    req.data = scalar;
+    req.data_size = sizeof scalar;
+    req.nx = 1;
+    req.x[0] = (IpcBuf){.addr = WRAPPER_ADDR + 0x200, .size = 16};
+    req.nc = 1;
+    req.c[0] = (IpcBuf){.addr = WRAPPER_ADDR + 0x200, .size = 16};
+    resp = (IpcResp){0};
+    nv->handler(nv, &req, &resp);
+    assert(resp.result == 0);
+    uint16_t error_code;
+    memcpy(&error_code, notification + 0xe, sizeof error_code);
+    assert(error_code != 0);
+
     // QueryEvent must return a kernel event handle. Without it the guest's InterProcessEvent holds zero and
     // WaitSynchronization aborts during GPU setup.
     uint8_t query[8] = {0};
