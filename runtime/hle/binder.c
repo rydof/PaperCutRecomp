@@ -40,6 +40,10 @@ static struct {
     int have;
 } g_buffer_request;
 
+// Last GraphicBuffer handed to the guest for the dequeue slot, used only by the queue-time diagnostic below.
+static uint64_t g_slot_buffer;
+static uint64_t g_slot_handle;
+
 static uint64_t call_guest1(Cpu *c, uint64_t addr, uint64_t a0) {
     GuestFn fn = dispatch_lookup(addr);
     if (!fn) return (uint64_t)-1;
@@ -143,6 +147,8 @@ static int write_reply_graphic_buffer(Cpu *c, uint64_t reply) {
         (unsigned long long)alloc_status, (unsigned long long)handle);
     if ((uint32_t)alloc_status != 0 || !handle || handle == (uint64_t)-1) return -1;
     *(volatile uint64_t *)(uintptr_t)(buffer + GB_HANDLE_OFF) = handle;
+    g_slot_buffer = buffer;
+    g_slot_handle = handle;
 
     uint64_t helper[2];
     memcpy(&helper[0], (const void *)(uintptr_t)GRAPHIC_BUFFER_VTABLE_GOT, 8);
@@ -152,6 +158,35 @@ static int write_reply_graphic_buffer(Cpu *c, uint64_t reply) {
     if (getenv("PAPERCUT_BINDER_TRACE")) LOG("[binder] GB write flat err=%d handle=%llx\n", flat_err,
         (unsigned long long)handle);
     return flat_err;
+}
+
+static uint64_t slot_pixel_addr(void) {
+    if (!g_slot_handle) return 0;
+    uint32_t lo = *(const volatile uint32_t *)(uintptr_t)(g_slot_handle + 0x148);
+    uint32_t hi = *(const volatile uint32_t *)(uintptr_t)(g_slot_handle + 0x14c);
+    return (uint64_t)lo | ((uint64_t)hi << 32);
+}
+
+static void diagnose_queued_pixels(Cpu *c, uint64_t data) {
+    int32_t slot = (int32_t)call_guest2(c, PARCEL_READ_I32_ADDR, data, 0);
+    uint64_t pixels = slot_pixel_addr();
+    LOG("[frameq] slot=%d gb=%llx handle=%llx pixels=%llx\n", slot,
+        (unsigned long long)g_slot_buffer, (unsigned long long)g_slot_handle,
+        (unsigned long long)pixels);
+    if (!pixels) return;
+    const uint8_t *p = (const uint8_t *)(uintptr_t)pixels;
+    uint32_t w = g_buffer_request.have ? g_buffer_request.width : 1280;
+    uint32_t h = g_buffer_request.have ? g_buffer_request.height : 720;
+    uint64_t nonzero = 0, min = 0xff, max = 0;
+    for (uint64_t i = 0; i < (uint64_t)w * h * 4u; i += 64u) {
+        uint8_t v = p[i];
+        if (v) nonzero++;
+        if (v < min) min = v;
+        if (v > max) max = v;
+    }
+    LOG("[frameq] sampled %llu bytes, nonzero=%llu min=%llu max=%llu\n",
+        (unsigned long long)((uint64_t)w * h * 4u / 64u), (unsigned long long)nonzero,
+        (unsigned long long)min, (unsigned long long)max);
 }
 
 void hle_binder_transact(Cpu *c) {
@@ -173,6 +208,8 @@ void hle_binder_transact(Cpu *c) {
         if (getenv("PAPERCUT_BINDER_TRACE")) LOG("[binder] dequeue stage fence err=%d\n", err);
         if (!err) err = write_reply_int(c, reply, 0);       // status (NO_ERROR)
         if (getenv("PAPERCUT_BINDER_TRACE")) LOG("[binder] dequeue stage status err=%d\n", err);
+    } else if (code == 7 && getenv("PAPERCUT_BINDER_TRACE")) {  // IGraphicBufferProducer::QUEUE_BUFFER
+        diagnose_queued_pixels(c, data);
     } else if (code == REQUEST_BUFFER) {
         err = write_reply_int(c, reply, 1);                 // hasGraphicBuffer
         if (getenv("PAPERCUT_BINDER_TRACE")) LOG("[binder] request stage hasGB err=%d\n", err);

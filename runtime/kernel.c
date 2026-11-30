@@ -73,6 +73,8 @@ uint32_t kernel_new_handle(KObject *o) {
     klock();
     uint32_t h = handle_alloc(o);
     kunlock();
+    if (getenv("PAPERCUT_WAIT_TRACE") && o && o->type == KOBJ_EVENT)
+        trace_note("kernel-event-created", h, t_cur ? t_cur->cpu.x[30] : 0, NULL);
     return h;
 }
 
@@ -970,6 +972,21 @@ static uint32_t svc_wait_synchronization(uint64_t handles_ptr, int32_t count, in
                     (unsigned long long)(t ? t->cpu.x[30] : 0));
                 plat_print_backtrace();
             }
+    }
+    if (getenv("PAPERCUT_WAIT_TRACE")) {
+        uint64_t packed = 0;
+        char detail[128];
+        size_t used = 0;
+        detail[0] = 0;
+        for (int i = 0; i < count && i < 4; i++) {
+            KObject *o = handle_get(hs[i]);
+            packed = (packed << 16) | (hs[i] & 0xffffu);
+            int n = snprintf(detail + used, sizeof detail - used, i ? " %x:%u/%u" : "%x:%u/%u",
+                             hs[i], o ? (unsigned)o->type : 0u, o && o->signaled ? 1u : 0u);
+            if (n <= 0) break;
+            used += (size_t)n;
+        }
+        trace_note("kernel-wait-handles", packed, (uint64_t)(uint32_t)timeout, detail);
     }
     for (;;) {
         for (int i = 0; i < count; i++) {
