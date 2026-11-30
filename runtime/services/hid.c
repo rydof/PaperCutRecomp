@@ -1,5 +1,6 @@
 // Minimal HID setup needed to initialize the guest's Npad service.
 #include <string.h>
+#include <stdlib.h>
 
 #include "../hle.h"
 #include "../ipc.h"
@@ -35,6 +36,23 @@ int hid_inject_enabled(void) {
 }
 
 uint64_t hid_inject_buttons(uint64_t now_ms) {
+    const char *delay = getenv("PAPERCUT_HID_DELAY_MS");
+    if (delay && *delay) {
+        unsigned long long d = strtoull(delay, NULL, 0);
+        if (now_ms < d) return 0;
+    }
+    const char *dur = getenv("PAPERCUT_HID_DURATION_MS");
+    if (dur && *dur) {
+        unsigned long long d0 = delay && *delay ? strtoull(delay, NULL, 0) : 0;
+        unsigned long long d1 = strtoull(dur, NULL, 0);
+        if (now_ms > d0 + d1) return 0;
+    }
+    const char *btns = getenv("PAPERCUT_HID_BUTTONS");
+    if (btns && *btns) {
+        char *end = NULL;
+        unsigned long long v = strtoull(btns, &end, 0);
+        if (end && *end == 0) return (uint64_t)v;
+    }
     const char *hold = getenv("PAPERCUT_HID_INJECT_HOLD");
     if (hold && *hold && strcmp(hold, "0") && strcmp(hold, "off"))
         return HID_BUTTON_A | HID_BUTTON_PLUS | HID_BUTTON_DOWN;
@@ -58,6 +76,16 @@ int hid_inject_npad_state(uint64_t id, uint64_t sample, uint64_t now_ms, void *s
     memcpy(s + 0x00, &sval, sizeof sval);
     uint64_t buttons = hid_inject_buttons(now_ms);
     memcpy(s + 0x08, &buttons, sizeof buttons);
+    int32_t lx = 0, ly = 0, rx = 0, ry = 0;
+    const char *ev;
+    if ((ev = getenv("PAPERCUT_HID_LX"))) lx = atoi(ev);
+    if ((ev = getenv("PAPERCUT_HID_LY"))) ly = atoi(ev);
+    if ((ev = getenv("PAPERCUT_HID_RX"))) rx = atoi(ev);
+    if ((ev = getenv("PAPERCUT_HID_RY"))) ry = atoi(ev);
+    memcpy(s + 0x10, &lx, sizeof lx);
+    memcpy(s + 0x14, &ly, sizeof ly);
+    memcpy(s + 0x18, &rx, sizeof rx);
+    memcpy(s + 0x1c, &ry, sizeof ry);
     uint32_t attributes = HID_ATTR_CONNECTED;
     memcpy(s + 0x20, &attributes, sizeof attributes);
     return 1;
@@ -71,15 +99,16 @@ static void hid_inject_log(const char *what, uint32_t id, uint64_t buttons, uint
     static int on = -1;
     static unsigned seen;
     if (on < 0) on = getenv("PAPERCUT_HID_INJECT_LOG") != NULL;
-    if (on && seen++ < 16) LOG("[hid] inject %s id=%u buttons=%llx lr=%llx\n", what, id,
-                               (unsigned long long)buttons, (unsigned long long)lr);
+    seen++;
+    if (on && (seen <= 16 || seen % 500 == 0)) LOG("[hid] inject %s id=%u buttons=%llx lr=%llx (n=%u)\n", what, id,
+                               (unsigned long long)buttons, (unsigned long long)lr, seen);
 }
 
 static void hid_call_real(Cpu *c, const char *name) {
     uint64_t addr = loader_find_symbol_in("sdk", name);
     if (!addr) addr = loader_find_symbol(name);
     if (addr) guest_call(c, addr);
-    else c->x[0] = 0;
+    else { LOG("[hid] missing SDK symbol %s\n", name); c->x[0] = 0; }
 }
 
 static void applet_resource_handler(Service *s, IpcReq *req, IpcResp *resp) {
@@ -106,6 +135,7 @@ static void hid_impl(Service *s, IpcReq *req, IpcResp *resp) {
         return;
     }
     if (req->cmd == 100 || req->cmd == 102) {  // Set Npad style/id types; host input remains disabled.
+        LOG("[hid] cmd %u (style/id types) accepted\n", req->cmd);
         return;
     }
     if (req->cmd == 103) {  // ActivateNpad: initialization succeeds; input state remains empty.
