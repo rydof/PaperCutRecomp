@@ -285,6 +285,9 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
             }
         }
         target->handler(target, &req, &resp);
+        if (!strcmp(sess->svc->name, "nvdrv") && req.cmd == 4)
+            trace_note("nvdrv-query-event-reply", resp.nmove ? resp.move_handles[0] : 0,
+                       resp.data_size >= 4 ? *(const uint32_t *)resp.data : 0, NULL);
     } else if (req.type == 5 || req.type == 7) {  // control
         req.cmd = *(uint32_t *)(payload + 8);
         LOG("[ipc] control %u on %s (handle %x)\n", req.cmd, sess->svc->name, handle);

@@ -30,6 +30,9 @@ void trace_wait(const char *kind);     // mutex / event / condvar / arbiter
 void trace_mem(uint64_t addr, uint64_t size, const char *what);
 void trace_fault(const char *type, uint64_t addr, const uint64_t *regs, size_t nregs,
                  const char *code_context);
+// Structured runtime-layer diagnostic note. Use this instead of temporary prints in generated code: the probe
+// report carries it in last_events, and the event never changes failure identity (fingerprint).
+void trace_note(const char *name, uint64_t v0, uint64_t v1, const char *detail);
 void trace_function(uint64_t pc);      // distinct-function counter only (no ring event)
 void trace_dump_json(FILE *out);       // compact, stable field order
 void trace_dump_to_path(void);         // PAPERCUT_TRACE_OUT, if set
@@ -52,6 +55,9 @@ static inline void trace_wait(const char *k) { (void)k; }
 static inline void trace_mem(uint64_t a, uint64_t s, const char *w) { (void)a; (void)s; (void)w; }
 static inline void trace_fault(const char *t, uint64_t a, const uint64_t *r, size_t n, const char *c) {
     (void)t; (void)a; (void)r; (void)n; (void)c;
+}
+static inline void trace_note(const char *n, uint64_t a, uint64_t b, const char *d) {
+    (void)n; (void)a; (void)b; (void)d;
 }
 static inline void trace_function(uint64_t p) { (void)p; }
 static inline void trace_dump_json(FILE *f) { fputs("{\"enabled\":false,\"events\":[]}", f); }

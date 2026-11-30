@@ -232,6 +232,9 @@ static void fill_gpu_characteristics(uint8_t *p) {
 // u8 payload[0xa0]}. The guest reads its result from the inline payload area at +0x10.
 static void handle_ioctl(IpcReq *req, IpcResp *resp) {
     uint32_t ioctl_id = req->data_size >= 8 ? *(const uint32_t *)(req->data + 4) : 0;
+    uint32_t fd = req->data_size >= 4 ? *(const uint32_t *)(req->data + 0) : 0;
+    // `first_command_submit` is raised after every NVDRV Ioctl, so record which ioctl actually crossed it.
+    trace_note("nvdrv-ioctl", ((uint64_t)fd << 32) | ioctl_id, 0, NULL);
     IpcBuf *in = req->nx > 0 ? &req->x[0] : NULL;
     IpcBuf *out = req->nc > 0 ? &req->c[0] : NULL;
     if (req->nb > 0 && (!out || out->size == 0)) out = &req->b[0];
@@ -306,6 +309,7 @@ void nvdrv_impl(Service *s, IpcReq *req, IpcResp *resp) {
         // accepted. Signalling the event here prevents the guest's post-submit wait from timing out and aborting.
         ev->signaled = 1;
         uint32_t event_handle = kernel_new_handle(ev);
+        trace_note("nvdrv-query-event", ((uint64_t)fd << 32) | event_id, event_handle, "signaled");
         resp->move_handles[resp->nmove++] = event_handle;
         resp->result = 0;
         resp_size(resp, 4);

@@ -17,7 +17,8 @@
 #define MAX_FN_SLOTS 8192
 #define MAX_RING 4096
 
-typedef enum { EV_MILESTONE = 1, EV_IPC, EV_SVC, EV_THREAD, EV_WAIT, EV_MEM, EV_FAULT, EV_STUB } EventKind;
+typedef enum { EV_MILESTONE = 1, EV_IPC, EV_SVC, EV_THREAD, EV_WAIT, EV_MEM, EV_FAULT, EV_STUB,
+               EV_NOTE } EventKind;
 
 typedef struct {
     uint64_t seq, tid, pc, v0, v1;
@@ -287,6 +288,13 @@ void trace_fault(const char *type, uint64_t addr, const uint64_t *regs, size_t n
     heartbeat(g_seq, true);
 }
 
+void trace_note(const char *name, uint64_t v0, uint64_t v1, const char *detail) {
+    if (!g_enabled || !name) return;
+    pthread_mutex_lock(&g_lock);
+    record(EV_NOTE, name, v0, v1, detail, false, false);
+    pthread_mutex_unlock(&g_lock);
+}
+
 void trace_function(uint64_t pc) {
     if (!g_enabled) return;
     pthread_mutex_lock(&g_lock);
@@ -323,7 +331,7 @@ static void dump_event(FILE *out, const TraceEvent *e) {
     const char *kind = e->kind == EV_MILESTONE ? "milestone" : e->kind == EV_IPC ? "ipc" :
         e->kind == EV_SVC ? "svc" : e->kind == EV_THREAD ? "thread" :
         e->kind == EV_WAIT ? "wait" : e->kind == EV_MEM ? "mem" :
-        e->kind == EV_STUB ? "stub" : "fault";
+        e->kind == EV_STUB ? "stub" : e->kind == EV_NOTE ? "note" : "fault";
     fputs(kind, out);
     fputs("\",\"symbol_or_offset\":", out);
     json_str(out, e->symbol);
@@ -352,6 +360,11 @@ static void dump_event(FILE *out, const TraceEvent *e) {
         fputs(",\"name\":", out); json_str(out, e->name);
         fputs(",\"subsystem\":", out); json_str(out, e->extra);
         fputs(",\"stub\":true", out);
+    } else if (e->kind == EV_NOTE) {
+        fputs(",\"name\":", out); json_str(out, e->name);
+        fprintf(out, ",\"v0\":\"0x%llx\",\"v1\":\"0x%llx\"",
+                (unsigned long long)e->v0, (unsigned long long)e->v1);
+        fputs(",\"detail\":", out); json_str(out, e->extra);
     } else {
         fputs(",\"milestone\":", out); json_str(out, e->name);
     }
