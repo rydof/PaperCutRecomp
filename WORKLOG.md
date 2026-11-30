@@ -14,3 +14,9 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Fixed REQUEST_BUFFER to call the guest's lazy `GraphicBufferAllocator` accessor and member allocator with the guest-owned NV native handle; the earlier fabricated 10-int handle caused the `nvgr_inc_write_count` fault.
 - Result: ipc_calls 176 -> 2297, distinct_functions 1979 -> 3711, distinct_services 11 -> 14; new fault is guest `Break` after NVDRV ioctl cmd 1.
 - Next: diagnose the NVDRV reply/caller at the Break; do not touch probe schema or tracing.
+
+## Iteration 3
+- fingerprint `c2cc9ca9b8c9` -> `d2829f128541`; exit `GUEST_FAULT` -> `TIMEOUT`; deepest_stage `first_command_submit`.
+- Runtime PC-watch dump proved the SDK expects a copy handle (descriptor bit 0) but QueryEvent returned a move handle, so the guest read handle 0 from data word 0 and aborted in WaitSynchronization.
+- Fixed QueryEvent to return a copy handle; added TDD regression and updated the trace note.
+- Result: ipc_calls 2535 -> 9838, no guest fault; GPU setup now loops until the probe timeout. Next: diagnose that loop.

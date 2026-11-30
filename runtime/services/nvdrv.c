@@ -310,7 +310,10 @@ void nvdrv_impl(Service *s, IpcReq *req, IpcResp *resp) {
         ev->signaled = 1;
         uint32_t event_handle = kernel_new_handle(ev);
         trace_note("nvdrv-query-event", ((uint64_t)fd << 32) | event_id, event_handle, "signaled");
-        resp->move_handles[resp->nmove++] = event_handle;
+        // The SDK's QueryEvent reply descriptor is a copy handle (descriptor bit 0).  Returning a move handle
+        // shifts the guest's data/handle offsets: it then reads handle 0 from data word 0 and aborts in
+        // WaitSynchronization.  A copy also matches the service keeping ownership of its own event object.
+        resp->copy_handles[resp->ncopy++] = event_handle;
         resp->result = 0;
         resp_size(resp, 4);
         // NvOsDrvQueryEvent reads the event handle from CMIF data word 0; the capability descriptor alone is not

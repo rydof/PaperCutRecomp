@@ -97,12 +97,13 @@ int main(void) {
     resp = (IpcResp){0};
     nv->handler(nv, &req, &resp);
     assert(resp.result == 0);
-    assert(resp.nmove == 1);
-    // The guest reads the event handle from CMIF data word 0 (the kernel capability descriptor is not used by
-    // NvOsDrvQueryEvent). Writing only a move handle leaves the SDK's SystemEvent with handle 0 and it aborts.
+    // The SDK asks for a copy handle (its handle descriptor bit 0 is set).  A move handle changes the HIPC
+    // special-header count and makes the guest read data word 0 instead of w[3], leaving its SystemEvent with
+    // handle 0 and aborting at WaitSynchronization.
+    assert(resp.ncopy == 1 && resp.nmove == 0);
     assert(resp.data_size >= 4);
-    assert(*(const uint32_t *)resp.data == resp.move_handles[0]);
-    KObject *event = handle_get(resp.move_handles[0]);
+    assert(*(const uint32_t *)resp.data == resp.copy_handles[0]);
+    KObject *event = handle_get(resp.copy_handles[0]);
     assert(event && event->type == KOBJ_EVENT);
     // The GPU thread submits a command buffer, then waits on this event. An unsignaled event returns R_TIMEOUT
     // and the SDK aborts instead of reaching the next present stage.
