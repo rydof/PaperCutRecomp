@@ -55,6 +55,20 @@ static bool write_chunk(FILE *f, const char *type, const uint8_t *data, size_t n
            fwrite(tail, 1, sizeof tail, f) == sizeof tail;
 }
 
+bool real_frame_nonuniform(const uint8_t *rgba, unsigned width, unsigned height) {
+    if (!rgba || !width || !height) return false;
+    uint64_t pixels = (uint64_t)width * height;
+    if (pixels > (UINT64_MAX - 63u) / 4u) return false;
+    uint64_t bytes = pixels * 4u;
+    uint8_t min = 0xff, max = 0;
+    for (uint64_t i = 0; i < bytes; i += 64u) {
+        uint8_t v = rgba[i];
+        if (v < min) min = v;
+        if (v > max) max = v;
+    }
+    return min != max;
+}
+
 bool real_frame_write_png(const char *path, const uint8_t *rgba, unsigned width, unsigned height) {
     if (!path || !*path || !rgba || !width || !height) return false;
     size_t stride = (size_t)width * 4u;

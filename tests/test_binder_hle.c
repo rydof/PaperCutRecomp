@@ -2,11 +2,13 @@
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 
 #include "runtime/dispatch.h"
 #include "runtime/hle.h"
+#include "runtime/trace.h"
 
 #define BINDER_TRANSACT_ADDR       0x7002422e9cull
 #define PARCEL_WRITE_I32_ADDR      0x700249b294ull
@@ -22,6 +24,9 @@
 #define GRAPHIC_BUFFER_VTABLE_GOT  0x7002564748ull
 #define FAKE_GB_ADDR               0x7240004000ull
 #define FAKE_HANDLE_ADDR           0x7240006000ull
+#define FAKE_SURFACE_ADDR          0x724000a000ull
+#define FAKE_OBJECT_ADDR           0x724000c000ull
+#define FAKE_PIXEL_ADDR            0x7240010000ull
 #define FAKE_ALLOCATOR_ADDR        0x7240009000ull
 #define FAKE_GB_VTABLE             0x7002550000ull
 #define HANDLE_NUM_FDS             0u
@@ -80,6 +85,22 @@ static void fake_allocator_alloc(Cpu *c) {
     h[2] = HANDLE_NUM_INTS;
     h[3] = 1280;
     h[4] = 720;
+    // NV gralloc: data[79] (+0x148) is a surface descriptor, not the CPU pixel pointer.
+    // GraphicBufferMapper::lock stores the mapped CPU address at surface + 0x48.
+    h[82] = (uint32_t)FAKE_SURFACE_ADDR;
+    h[83] = (uint32_t)(FAKE_SURFACE_ADDR >> 32);
+
+    uint32_t *surf = (uint32_t *)(uintptr_t)FAKE_SURFACE_ADDR;
+    memset(surf, 0, 0x1000);
+    surf[0] = 0x00000004;  // descriptor-like header
+    *(uint64_t *)(uintptr_t)(FAKE_SURFACE_ADDR + 0x40) = FAKE_OBJECT_ADDR;
+    *(uint64_t *)(uintptr_t)(FAKE_SURFACE_ADDR + 0x48) = FAKE_PIXEL_ADDR;
+
+    uint32_t *obj = (uint32_t *)(uintptr_t)FAKE_OBJECT_ADDR;
+    memset(obj, 0, 0x1000);
+    obj[0] = 0xb00bd00du;
+    obj[1] = 1u;  // nonzero write-count / state
+
     g_alloc_count++;
     c->x[0] = 0;  // NO_ERROR
 }
@@ -101,6 +122,11 @@ static void fake_write_flat(Cpu *c) {
 }
 
 int main(void) {
+    setenv("PAPERCUT_TRACE", "1", 1);
+    setenv("PAPERCUT_TRACE_RING", "16", 1);
+    setenv("PAPERCUT_TRACE_NO_ATEXIT", "1", 1);
+    trace_init();
+
     void *got = mmap((void *)(uintptr_t)0x7002564000ull, 0x1000, PROT_READ | PROT_WRITE,
                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
     assert(got != MAP_FAILED);
@@ -115,6 +141,19 @@ int main(void) {
                         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
     assert(handle != MAP_FAILED);
     memset(handle, 0, 0x1000);
+    void *surface = mmap((void *)(uintptr_t)FAKE_SURFACE_ADDR, 0x1000, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    assert(surface != MAP_FAILED);
+    memset(surface, 0, 0x1000);
+    void *object = mmap((void *)(uintptr_t)FAKE_OBJECT_ADDR, 0x1000, PROT_READ | PROT_WRITE,
+                        MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    assert(object != MAP_FAILED);
+    memset(object, 0, 0x1000);
+    size_t pixel_bytes = (size_t)1280 * 720 * 4;
+    void *pixels = mmap((void *)(uintptr_t)FAKE_PIXEL_ADDR, pixel_bytes, PROT_READ | PROT_WRITE,
+                        MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    assert(pixels != MAP_FAILED);
+    memset(pixels, 0xa5, pixel_bytes);
 
     // Internal guest calls go directly to the generated function, so the host replacement must be address-based.
     dispatch_override(BINDER_TRANSACT_ADDR, hle_binder_transact);
@@ -185,6 +224,32 @@ int main(void) {
     assert(*(uint32_t *)(uintptr_t)(FAKE_HANDLE_ADDR + 0xc) == 1280);  // first int: width
     assert(*(uint32_t *)(uintptr_t)(FAKE_HANDLE_ADDR + 0x10) == 720);  // second int: height
     assert(*(uint64_t *)(uintptr_t)(FAKE_GB_ADDR + 0x70) == FAKE_HANDLE_ADDR);
+    // A freshly allocated GraphicBuffer must start zeroed so frame hashes do not depend on stale host memory.
+    // Zero-fill must target the mapped CPU pixel span (surface+0x48), not the nvgr surface descriptor at data[79].
+    assert(*(uint32_t *)(uintptr_t)(FAKE_SURFACE_ADDR + 0x00) == 0x00000004);
+    assert(*(uint64_t *)(uintptr_t)(FAKE_SURFACE_ADDR + 0x40) == FAKE_OBJECT_ADDR);
+    assert(*(uint64_t *)(uintptr_t)(FAKE_SURFACE_ADDR + 0x48) == FAKE_PIXEL_ADDR);
+    assert(*(uint32_t *)(uintptr_t)(FAKE_OBJECT_ADDR + 0x00) == 0xb00bd00du);
+    assert(*(uint32_t *)(uintptr_t)(FAKE_OBJECT_ADDR + 0x04) == 1u);
+    const uint8_t *p = (const uint8_t *)(uintptr_t)FAKE_PIXEL_ADDR;
+    for (size_t i = 0; i < pixel_bytes; i += 4096u) assert(p[i] == 0);
+
+    // CODE 7 (QUEUE_BUFFER) is first_present even when pixels are uniform; real_frame needs a rendered image.
+    assert(!trace_stage_reached("first_present"));
+    assert(!trace_stage_reached("real_frame"));
+    Cpu queued = {0};
+    queued.x[1] = 7;
+    queued.x[2] = 0x7240001000;
+    queued.x[3] = 0x7240002000;
+    queued.x[30] = 0x7002442c9c;
+    dispatch_lookup(BINDER_TRANSACT_ADDR)(&queued);
+    assert(trace_stage_reached("first_present"));
+    assert(!trace_stage_reached("real_frame"));
+
+    ((uint8_t *)(uintptr_t)FAKE_PIXEL_ADDR)[4096] = 0x5a;
+    dispatch_lookup(BINDER_TRANSACT_ADDR)(&queued);
+    // Guest memory written by the CPU is still not a GPU-rendered frame.
+    assert(!trace_stage_reached("real_frame"));
 
     Cpu unknown = {0};
     unknown.x[1] = 99;

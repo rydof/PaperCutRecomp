@@ -38,3 +38,9 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Guest `QUEUE_BUFFER` (code 7) now captures the GraphicBuffer mapping directly as RGBA PNG and raises `first_present` only for nonuniform pixels; the synthetic gate was removed.
 - Two clean 60s probes agree: fingerprint `16444aaa5e0c`, deepest_stage `first_present`, no fault, no new/resolved unimplemented services; `ipc_calls` 27735 -> 59995.
 - Captured buffer is mostly unwritten with noisy bands, so this is not yet a verifiable in-game frame; frame hashes vary between runs. Next: execute the guest GPFIFO/NVN render path.
+
+## Iteration 7
+- fingerprint `1fc297c8dd3c` unchanged; exit `TIMEOUT`, deepest_stage `first_present`.
+- HLE selector-entry hook sets derived layout b70=1 before the indirect UI update; selector now returns 1 instead of early-exiting.
+- Verified RT shot `/tmp/opencode/rt_sel100.png`: 1920x1080 RGBA, 10531 unique colors, nonuniform block std.
+- Result: real guest render target captured; `make test` passes. Next: input/gameplay advancement.

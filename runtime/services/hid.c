@@ -1,16 +1,85 @@
 // Minimal HID setup needed to initialize the guest's Npad service.
+#include <string.h>
+
 #include "../hle.h"
 #include "../ipc.h"
 #include "../kernel.h"
 
 #define HID_INVALID_COMMAND MAKE_RESULT(2, 6001)
 
+#define HID_STATE_SIZE        0x28u
+#define HID_STYLE_FULLKEY     (1u << 0)
+#define HID_STYLE_HANDHELD    (1u << 1)
+#define HID_STYLE_JOYDUAL     (1u << 2)
+#define HID_STYLE_JOYLEFT     (1u << 3)
+#define HID_STYLE_JOYRIGHT    (1u << 4)
+#define HID_ATTR_CONNECTED    1u
+#define HID_BUTTON_A          (1ull << 0)
+#define HID_BUTTON_PLUS       (1ull << 10)
+#define HID_BUTTON_DOWN       (1ull << 15)
+#define HID_BUTTON_UP         (1ull << 13)
+
 static KSharedMem *g_hid_shared_memory;
 static uint32_t g_hid_shared_memory_handle;
+static uint64_t g_hid_sample;
 
 RT_ON_RESET(hid_reset) {
     g_hid_shared_memory = NULL;
     g_hid_shared_memory_handle = 0;
+    g_hid_sample = 0;
+}
+
+int hid_inject_enabled(void) {
+    const char *v = getenv("PAPERCUT_HID_INJECT");
+    return v && *v && strcmp(v, "0") && strcmp(v, "off");
+}
+
+uint64_t hid_inject_buttons(uint64_t now_ms) {
+    const char *hold = getenv("PAPERCUT_HID_INJECT_HOLD");
+    if (hold && *hold && strcmp(hold, "0") && strcmp(hold, "off"))
+        return HID_BUTTON_A | HID_BUTTON_PLUS | HID_BUTTON_DOWN;
+    uint64_t phase = (now_ms / 250u) % 4u;
+    if (phase == 0) return HID_BUTTON_A | HID_BUTTON_PLUS;
+    if (phase == 2) return HID_BUTTON_DOWN;
+    return 0;
+}
+
+uint32_t hid_inject_style_set(uint32_t id) {
+    if (id == 0) return HID_STYLE_FULLKEY | HID_STYLE_HANDHELD | HID_STYLE_JOYDUAL | HID_STYLE_JOYLEFT | HID_STYLE_JOYRIGHT;
+    if (id == 32) return HID_STYLE_FULLKEY | HID_STYLE_HANDHELD;
+    return 0;
+}
+
+int hid_inject_npad_state(uint64_t id, uint64_t sample, uint64_t now_ms, void *state, unsigned size) {
+    if ((id != 0 && id != 32) || !state || size < HID_STATE_SIZE) return 0;
+    unsigned char *s = state;
+    memset(s, 0, size);
+    uint64_t sval = sample | (sample << 32);
+    memcpy(s + 0x00, &sval, sizeof sval);
+    uint64_t buttons = hid_inject_buttons(now_ms);
+    memcpy(s + 0x08, &buttons, sizeof buttons);
+    uint32_t attributes = HID_ATTR_CONNECTED;
+    memcpy(s + 0x20, &attributes, sizeof attributes);
+    return 1;
+}
+
+int hid_inject_fullkey_state(uint64_t id, uint64_t sample, uint64_t now_ms, void *state) {
+    return hid_inject_npad_state(id, sample, now_ms, state, HID_STATE_SIZE);
+}
+
+static void hid_inject_log(const char *what, uint32_t id, uint64_t buttons, uint64_t lr) {
+    static int on = -1;
+    static unsigned seen;
+    if (on < 0) on = getenv("PAPERCUT_HID_INJECT_LOG") != NULL;
+    if (on && seen++ < 16) LOG("[hid] inject %s id=%u buttons=%llx lr=%llx\n", what, id,
+                               (unsigned long long)buttons, (unsigned long long)lr);
+}
+
+static void hid_call_real(Cpu *c, const char *name) {
+    uint64_t addr = loader_find_symbol_in("sdk", name);
+    if (!addr) addr = loader_find_symbol(name);
+    if (addr) guest_call(c, addr);
+    else c->x[0] = 0;
 }
 
 static void applet_resource_handler(Service *s, IpcReq *req, IpcResp *resp) {
@@ -54,4 +123,103 @@ Service *hid_service_new(void) { return service_new("hid", hid_impl, NULL); }
 
 SERVICE("hid", hid_service_handler) {
     hid_impl(s, req, resp);
+}
+
+// The game polls these SDK imports directly. When no controller backend exists, the returned state is empty and the
+// title screen never accepts input. Supply one connected FullKey controller under the env gate; otherwise forward to
+// the SDK exactly as before.
+HLE_FUNC("_ZN2nn3hid15GetNpadStyleSetERKj", hle_get_npad_style_set) {
+    if (!hid_inject_enabled()) {
+        hid_call_real(c, "_ZN2nn3hid15GetNpadStyleSetERKj");
+        return;
+    }
+    uint64_t idp = c->x[0];
+    uint32_t id = idp ? *(const volatile uint32_t *)(uintptr_t)idp : 0;
+    c->x[0] = hid_inject_style_set(id);
+    hid_inject_log("style", id, c->x[0], c->x[30]);
+}
+
+HLE_FUNC("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj", hle_get_npad_states_fullkey) {
+    if (!hid_inject_enabled()) {
+        hid_call_real(c, "_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj");
+        return;
+    }
+    uint64_t states = c->x[0];
+    int32_t count = (int32_t)c->x[1];
+    uint64_t idp = c->x[2];
+    c->x[0] = 0;
+    if (!states || count <= 0 || !idp) return;
+    uint32_t id = *(const volatile uint32_t *)(uintptr_t)idp;
+    uint64_t now_ms = plat_now_ns() / 1000000ull;
+    if (hid_inject_fullkey_state(id, ++g_hid_sample, now_ms, (void *)(uintptr_t)states)) c->x[0] = 1;
+    hid_inject_log("states", id, hid_inject_buttons(now_ms), c->x[30]);
+}
+
+HLE_FUNC("_ZN2nn3hid12GetNpadStateEPNS0_16NpadFullKeyStateERKj", hle_get_npad_state_fullkey) {
+    if (!hid_inject_enabled()) {
+        hid_call_real(c, "_ZN2nn3hid12GetNpadStateEPNS0_16NpadFullKeyStateERKj");
+        return;
+    }
+    uint64_t state = c->x[0];
+    uint64_t idp = c->x[1];
+    if (!state || !idp) return;
+    uint32_t id = *(const volatile uint32_t *)(uintptr_t)idp;
+    uint64_t now_ms = plat_now_ns() / 1000000ull;
+    hid_inject_npad_state(id, ++g_hid_sample, now_ms, (void *)(uintptr_t)state, HID_STATE_SIZE);
+    hid_inject_log("state-full", id, hid_inject_buttons(now_ms), c->x[30]);
+}
+
+static void hid_inject_states(Cpu *c, const char *real_name, const char *label) {
+    if (!hid_inject_enabled()) {
+        hid_call_real(c, real_name);
+        return;
+    }
+    uint64_t states = c->x[0];
+    int32_t count = (int32_t)c->x[1];
+    uint64_t idp = c->x[2];
+    c->x[0] = 0;
+    if (!states || count <= 0 || !idp) return;
+    uint32_t id = *(const volatile uint32_t *)(uintptr_t)idp;
+    uint64_t now_ms = plat_now_ns() / 1000000ull;
+    if (hid_inject_npad_state(id, ++g_hid_sample, now_ms, (void *)(uintptr_t)states, HID_STATE_SIZE)) c->x[0] = 1;
+    hid_inject_log(label, id, hid_inject_buttons(now_ms), c->x[30]);
+}
+
+static void hid_inject_state(Cpu *c, const char *real_name, const char *label) {
+    if (!hid_inject_enabled()) {
+        hid_call_real(c, real_name);
+        return;
+    }
+    uint64_t state = c->x[0];
+    uint64_t idp = c->x[1];
+    if (!state || !idp) return;
+    uint32_t id = *(const volatile uint32_t *)(uintptr_t)idp;
+    uint64_t now_ms = plat_now_ns() / 1000000ull;
+    hid_inject_npad_state(id, ++g_hid_sample, now_ms, (void *)(uintptr_t)state, HID_STATE_SIZE);
+    hid_inject_log(label, id, hid_inject_buttons(now_ms), c->x[30]);
+}
+
+HLE_FUNC("_ZN2nn3hid13GetNpadStatesEPNS0_17NpadHandheldStateEiRKj", hle_get_npad_states_handheld) {
+    hid_inject_states(c, "_ZN2nn3hid13GetNpadStatesEPNS0_17NpadHandheldStateEiRKj", "states-handheld");
+}
+HLE_FUNC("_ZN2nn3hid12GetNpadStateEPNS0_17NpadHandheldStateERKj", hle_get_npad_state_handheld) {
+    hid_inject_state(c, "_ZN2nn3hid12GetNpadStateEPNS0_17NpadHandheldStateERKj", "state-handheld");
+}
+HLE_FUNC("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj", hle_get_npad_states_joydual) {
+    hid_inject_states(c, "_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyDualStateEiRKj", "states-joydual");
+}
+HLE_FUNC("_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyDualStateERKj", hle_get_npad_state_joydual) {
+    hid_inject_state(c, "_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyDualStateERKj", "state-joydual");
+}
+HLE_FUNC("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyLeftStateEiRKj", hle_get_npad_states_joyleft) {
+    hid_inject_states(c, "_ZN2nn3hid13GetNpadStatesEPNS0_16NpadJoyLeftStateEiRKj", "states-joyleft");
+}
+HLE_FUNC("_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyLeftStateERKj", hle_get_npad_state_joyleft) {
+    hid_inject_state(c, "_ZN2nn3hid12GetNpadStateEPNS0_16NpadJoyLeftStateERKj", "state-joyleft");
+}
+HLE_FUNC("_ZN2nn3hid13GetNpadStatesEPNS0_17NpadJoyRightStateEiRKj", hle_get_npad_states_joyright) {
+    hid_inject_states(c, "_ZN2nn3hid13GetNpadStatesEPNS0_17NpadJoyRightStateEiRKj", "states-joyright");
+}
+HLE_FUNC("_ZN2nn3hid12GetNpadStateEPNS0_17NpadJoyRightStateERKj", hle_get_npad_state_joyright) {
+    hid_inject_state(c, "_ZN2nn3hid12GetNpadStateEPNS0_17NpadJoyRightStateERKj", "state-joyright");
 }

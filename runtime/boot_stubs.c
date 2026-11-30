@@ -45,8 +45,7 @@ void rt_fault_report(const char *what, uint64_t fault_addr, uint64_t host_pc, ui
 }
 void watch_retarget(uint64_t lo, uint64_t hi) { (void)lo; (void)hi; }
 void crash_handler_install(void) { plat_crash_handler_install(); }
-void backend_heap_set(uint64_t base, uint64_t size) { (void)base; (void)size; }
-void nvn_timeline(uint64_t v) { (void)v; }
+// The NVN backend provides both of these itself (objects.c / vulkan/exec.c).
 void vi_vsync_handle(uint32_t h) { (void)h; }
 void prof_register(const char *name) { (void)name; }
 void prof_put_gen(int gen) { (void)gen; }

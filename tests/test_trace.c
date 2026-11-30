@@ -62,8 +62,10 @@ static void scenario_counters(void) {
     trace_init();
     trace_set_context(0x50, 0x7000001000ull, "main+0x0");
     trace_milestone("first_present");
+    trace_milestone("real_frame");
     trace_milestone("loader_done");  // must not regress deepest_stage
     assert(trace_stage_reached("first_present"));
+    assert(trace_stage_reached("real_frame"));
     assert(trace_stage_reached("main_entered"));  // earlier stages are implied by the deepest one
     assert(!trace_stage_reached("not_a_stage"));
     trace_ipc("vi:", 1, 0, false);
@@ -77,7 +79,7 @@ static void scenario_counters(void) {
     assert(strstr(j, "\"distinct_services\":2"));
     assert(strstr(j, "\"distinct_unimplemented\":1"));
     assert(strstr(j, "\"distinct_functions\":2"));
-    assert(strstr(j, "\"deepest_stage\":\"first_present\""));
+    assert(strstr(j, "\"deepest_stage\":\"real_frame\""));
     assert(strstr(j, "\"nnvo\""));
     free(j);
 }

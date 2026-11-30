@@ -46,7 +46,7 @@ static FnSlot g_fns[MAX_FN_SLOTS];
 static int g_nfns;
 static const char *g_milestones[] = {
     "loader_done", "main_entered", "first_service_connect", "first_thread_spawned",
-    "first_gpu_init", "first_command_submit", "first_present",
+    "first_gpu_init", "first_command_submit", "first_present", "real_frame",
 };
 static int g_deepest = -1;
 

@@ -33,6 +33,12 @@ static const HleImpl __start_hle_impls[1], __stop_hle_impls[1];
 #endif
 
 HostFn hle_lookup_impl(const char *name) {
+    // The ported NVN bootstrap entries are host implementations only for the Vulkan UI. On the default bring-up
+    // path the game's imports must resolve directly to the guest SDK driver, as they did before the port: the
+    // forwarding bodies in nvn_boot.c are not equivalent to a direct binding and regressed boot.
+    if (name && !ui_backend_use_vulkan() &&
+        (!strcmp(name, "nvnBootstrapLoader") || !strcmp(name, "nvnDeviceGetProcAddress")))
+        return NULL;
     const HleImpl *start = __start_hle_impls, *stop = __stop_hle_impls;
     if (!start || !stop) return NULL;
     for (const HleImpl *p = start; p < stop; p++)

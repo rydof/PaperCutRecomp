@@ -11,13 +11,22 @@ RUNTIME_SOURCES = runtime/main.c runtime/loader.c runtime/dispatch.c runtime/gam
 	runtime/kernel.c runtime/ksync.c runtime/ipc.c runtime/prof_stub.c runtime/boot_stubs.c \
 	runtime/hle/setjmp.c runtime/services/vi.c runtime/services/am.c runtime/services/fs.c \
 	runtime/services/hid.c runtime/services/nvdrv.c runtime/services/audio.c runtime/services/set.c \
-	runtime/frame.c runtime/real_frame.c runtime/ui_synthetic.c runtime/romfs_image.c runtime/platform/linux.c \
-	runtime/hle/binder.c runtime/trace.c
-RUNTIME_LIBS = -ldl -lpthread -lm $(SDL3_LIBS)
+	runtime/frame.c runtime/real_frame.c runtime/ui_synthetic.c runtime/ui_backend.c runtime/romfs_image.c runtime/platform/linux.c \
+	runtime/hle/binder.c runtime/trace.c runtime/compat/stubs.c
+# NVN HLE + Vulkan backend, ported from SavageWindsRecomp. BOTW-only features are stubbed in runtime/compat.
+NVN_SOURCES = runtime/nvn/nvn_boot.c runtime/nvn/astc.c runtime/nvn/cmdbuf.c runtime/nvn/formats.c \
+	runtime/nvn/objects.c runtime/nvn/program_bind.c runtime/nvn/tegra.c runtime/nvn/maxwell/translate.c \
+	runtime/nvn/vulkan/device.c runtime/nvn/vulkan/exec.c runtime/nvn/vulkan/exec_copy.c \
+	runtime/nvn/vulkan/exec_feedback.c runtime/nvn/vulkan/record.c runtime/nvn/vulkan/shaders.c \
+	runtime/nvn/vulkan/spirv.c runtime/nvn/vulkan/textures.c runtime/nvn/vulkan/tex_geometry.c runtime/nvn/vulkan/vram.c \
+	runtime/nvn/vulkan/vma.cpp
+NVN_INCLUDES = -Iruntime/compat -Iruntime/nvn/vulkan
+NVN_CFLAGS = -std=gnu11 -DSW_PROF_DISABLE -Dui_run=nvn_vk_ui_run $(NVN_INCLUDES)
+RUNTIME_LIBS = -ldl -lpthread -lm $(SDL3_LIBS) -lvulkan -lshaderc_shared -lz -lstdc++
 GAME_C_SOURCES := $(shell find $(GEN) -type f -name '*.c' 2>/dev/null | sort)
 GAME_OBJECTS := $(patsubst $(GEN)/%.c,build/pcgame/%.o,$(GAME_C_SOURCES)) build/pcgame/gamelib_entry.o
 
-.PHONY: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-frame test-fs-service test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-kernel test-trace test-probe probe-scenarios test test runtime-objs papercut pcgame probe gen gen-objs
+.PHONY: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe probe-scenarios test test runtime-objs papercut pcgame probe gen gen-objs
 
 test-layout:
 	$(PYTHON) -m unittest tools.test_nso tools.test_layout -v
@@ -35,6 +44,16 @@ test-fs-service:
 	@mkdir -p build/test
 	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -o build/test/test_fs_service tests/test_fs_service.c runtime/services/fs.c runtime/romfs_image.c
 	build/test/test_fs_service
+
+test-fs-cmd22:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -o build/test/test_fs_cmd22 tests/test_fs_cmd22.c runtime/services/fs.c runtime/romfs_image.c
+	build/test/test_fs_cmd22
+
+test-fs-cmd51:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -o build/test/test_fs_cmd51 tests/test_fs_cmd51.c runtime/services/fs.c runtime/romfs_image.c
+	build/test/test_fs_cmd51
 
 test-hid-service:
 	@mkdir -p build/test
@@ -66,10 +85,25 @@ test-boot-stubs:
 	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -o build/test/test_boot_stubs tests/test_boot_stubs.c runtime/boot_stubs.c
 	build/test/test_boot_stubs
 
+test-ui-backend:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -o build/test/test_ui_backend tests/test_ui_backend.c runtime/ui_backend.c
+	build/test/test_ui_backend
+
 test-frame:
 	@mkdir -p build/test
 	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -o build/test/test_frame tests/test_frame.c runtime/frame.c runtime/real_frame.c
 	build/test/test_frame
+
+test-rt-save-png:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_rt_save_png tests/test_rt_save_png.c runtime/compat/stubs.c runtime/real_frame.c
+	build/test/test_rt_save_png
+
+test-output-scale:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_output_scale tests/test_output_scale.c runtime/compat/stubs.c runtime/real_frame.c
+	build/test/test_output_scale
 
 test-trace:
 	@mkdir -p build/test
@@ -86,7 +120,7 @@ test-probe:
 
 test-runtime:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_dispatch tests/test_dispatch.c runtime/dispatch.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_dispatch tests/test_dispatch.c runtime/dispatch.c runtime/ui_backend.c
 	build/test/test_dispatch
 	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_loader tests/test_loader.c runtime/loader.c
 	build/test/test_loader
@@ -107,9 +141,19 @@ runtime-objs:
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c runtime/services/set.c -o build/obj/set.o
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c runtime/hle/binder.c -o build/obj/binder.o
 
-papercut: $(RUNTIME_SOURCES)
+build/nvn/%.o: runtime/nvn/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(NVN_CFLAGS) -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c $< -o $@
+
+build/nvn/vulkan/vma.o: runtime/nvn/vulkan/vma.cpp
+	@mkdir -p $(dir $@)
+	clang++ -std=c++17 -Wno-nullability-completeness $(NVN_INCLUDES) -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c $< -o $@
+
+NVN_OBJECTS := $(patsubst runtime/nvn/%.c,build/nvn/%.o,$(filter %.c,$(NVN_SOURCES))) build/nvn/vulkan/vma.o
+
+papercut: $(RUNTIME_SOURCES) $(NVN_OBJECTS)
 	@mkdir -p build
-	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -rdynamic $(SDL3_CFLAGS) -I. -Iruntime -o build/papercut $(RUNTIME_SOURCES) $(RUNTIME_LIBS)
+	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -rdynamic $(SDL3_CFLAGS) -I. -Iruntime -o build/papercut $(RUNTIME_SOURCES) $(NVN_OBJECTS) $(RUNTIME_LIBS)
 
 pcgame: build/pcgame.so
 
@@ -135,8 +179,23 @@ gen-objs: gen
 
 test-binder-hle:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_binder_hle tests/test_binder_hle.c runtime/hle/binder.c runtime/dispatch.c runtime/real_frame.c
+	$(CC) -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_binder_hle tests/test_binder_hle.c runtime/hle/binder.c runtime/dispatch.c runtime/ui_backend.c runtime/real_frame.c runtime/trace.c
 	build/test/test_binder_hle
+
+test-hle-binding:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_hle_binding tests/test_hle_binding.c runtime/dispatch.c runtime/ui_backend.c
+	build/test/test_hle_binding
+
+test-nvn-program-bind:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -o build/test/test_nvn_program_bind tests/test_nvn_program_bind.c runtime/nvn/program_bind.c
+	build/test/test_nvn_program_bind
+
+test-tex-geometry:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -Iruntime/compat -Iruntime/nvn/vulkan $(shell pkg-config --cflags sdl3 2>/dev/null) -o build/test/test_tex_geometry tests/test_tex_geometry.c runtime/nvn/vulkan/tex_geometry.c
+	build/test/test_tex_geometry
 
 test-kernel:
 	@mkdir -p build/test
@@ -145,4 +204,4 @@ test-kernel:
 	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_ipc tests/test_ipc.c runtime/ipc.c
 	build/test/test_ipc
 
-test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-frame test-fs-service test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-kernel test-trace test-probe
+test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-frame test-rt-save-png test-output-scale test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe

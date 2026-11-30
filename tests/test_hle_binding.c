@@ -1,0 +1,39 @@
+// The NVN bootstrap imports must resolve straight to the guest driver on the default bring-up path. Only the
+// Vulkan UI may bind them to host implementations, even though the ported HLE entries are always compiled in.
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "runtime/hle.h"
+#include "runtime/rt.h"
+
+// Local entries stand in for runtime/nvn/nvn_boot.c so this test covers the lookup gate alone.
+HLE_FUNC("nvnBootstrapLoader", test_bootstrap_loader) { (void)c; }
+HLE_FUNC("nvnDeviceGetProcAddress", test_device_get_proc_address) { (void)c; }
+HLE_FUNC("hle_binding_control", test_control) { (void)c; }
+
+static void expect_impl(const char *name, int present) {
+    HostFn fn = hle_lookup_impl(name);
+    if (present) assert(fn != NULL);
+    else assert(fn == NULL);
+}
+
+static void expect_nvn(int present) {
+    expect_impl("nvnBootstrapLoader", present);
+    expect_impl("nvnDeviceGetProcAddress", present);
+    expect_impl("hle_binding_control", 1);  // the gate must not disable the whole HLE section
+}
+
+int main(void) {
+    unsetenv("PAPERCUT_NVN_UI");
+    expect_nvn(0);
+    setenv("PAPERCUT_NVN_UI", "0", 1);
+    expect_nvn(0);
+    setenv("PAPERCUT_NVN_UI", "1", 1);
+    expect_nvn(1);
+    setenv("PAPERCUT_NVN_UI", "vulkan", 1);
+    expect_nvn(1);
+
+    puts("test_hle_binding: OK");
+    return 0;
+}

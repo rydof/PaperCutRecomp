@@ -122,9 +122,15 @@ int frame_width(void);
 int frame_height(void);
 uint64_t frame_count(void);
 int ui_run(void);  // host window loop; returns the reboot kind requested
+int nvn_vk_ui_run(void);  // ported NVN/Vulkan host loop (runtime/nvn/vulkan/device.c)
+bool ui_backend_use_vulkan(void);  // PAPERCUT_NVN_UI selects the real backend; default is the bring-up loop
+bool ui_backend_headless_vulkan(void);  // PAPERCUT_VK_HEADLESS: no SDL window/surface, render into an offscreen target
+const char *rt_version(void);  // release string used in the Vulkan application/engine name
 
 // A guest-owned GraphicBuffer queued through Binder is captured directly as RGBA; no synthetic pixels are involved.
 bool real_frame_write_png(const char *path, const uint8_t *rgba, unsigned width, unsigned height);
+// True when sampled pixels from a GPU readback are nonuniform (not a solid clear/boot colour).
+bool real_frame_nonuniform(const uint8_t *rgba, unsigned width, unsigned height);
 
 
 // ---- helpers

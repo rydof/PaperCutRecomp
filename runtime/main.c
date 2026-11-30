@@ -40,7 +40,8 @@ static void rtld_fini_main(Cpu *c) {
 // Synthetic bring-up UI: publish a deterministic host-owned frame while the guest boot is still being reconstructed.
 static void *ui_thread(void *arg) {
     (void)arg;
-    ui_run();
+    if (ui_backend_use_vulkan()) nvn_vk_ui_run();
+    else ui_run();
     return NULL;
 }
 

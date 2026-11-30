@@ -17,7 +17,7 @@ from pathlib import Path
 
 MILESTONES = [
     "none", "loader_done", "main_entered", "first_service_connect", "first_thread_spawned",
-    "first_gpu_init", "first_command_submit", "first_present",
+    "first_gpu_init", "first_command_submit", "first_present", "real_frame",
 ]
 REPORT_FIELDS = [
     "exit_reason", "duration_s", "last_ipc", "last_svc", "last_guest_pc", "fault",
