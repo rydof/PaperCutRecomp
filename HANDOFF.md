@@ -1,29 +1,29 @@
-# Handoff: Snipperclips Plus static recompilation — Interactive Window Rendering
+# Handoff: Snipperclips Plus static recompilation — Smooth 60 FPS Real-Time Performance
 
 ## 1. Repository state
-- Branch: `test` (committed and pushed to `origin/test`; user visually confirmed interactive window, keyboard, and Xbox controller)
+- Branch: `test`
 - `make test`: PASSES (rc=0)
-- `./probe.py`: `TIMEOUT` (30.057s), `deepest_stage=first_present`, `distinct_services=14`, `ipc_calls=24739`, `distinct_functions=3830`, `fault=null`
+- `./probe.py`: `TIMEOUT` (30.049s), `deepest_stage=first_present`, `distinct_services=14`, `ipc_calls=34515`, `distinct_functions=3827`, `fault=null`, `fingerprint=dec6c35383cc`
 
-## 2. Implemented Interactive Window & Real-Time Fixes
-1. **Default GPU, VSync, Window Size, and Aspect Scaling (`runtime/compat/stubs.c`, `tests/test_output_scale.c`)**:
-   - `settings_load()` / `g_settings`: `gpu = -1` (automatic discrete-first -> GPU 1 `Quadro T1000`), `vsync = VSYNC_DEFAULT` (`VSYNC_FAST` / `MAILBOX`/`IMMEDIATE`), `hdr = HDR_OFF`.
-   - `winsize_effective()`: defaults to `1280x720`.
-   - `output_scale()`: centered 16:9 letterboxing/pillarboxing for arbitrary window sizes.
-2. **Main-Thread SDL3/Vulkan Loop (`runtime/main.c`)**:
-   - When `PAPERCUT_NVN_UI=1`, `nvn_vk_ui_run()` runs directly on the OS main thread while guest main runs on its pthread.
-3. **Internal Display Placement & Window Polish (`runtime/nvn/vulkan/device.c`, `Makefile`)**:
-   - `pick_internal_display()` + `SDL_HINT_VIDEO_DRIVER=x11` (when `DISPLAY` is set) places the window on `eDP-1 15" (1920,0 1920x1080)`, never the external Dell monitor.
-   - Window title/metadata set to `"Paper Cut"`; `F11` or `Alt+Enter` toggles fullscreen; `PAPERCUT_NO_FOCUS=1` adds `SDL_WINDOW_NOT_FOCUSABLE`.
-   - `make run` builds and launches `PAPERCUT_NVN_UI=1 build/papercut`.
-4. **Real-Time Stability (`runtime/kernel.c`, `runtime/services/audio.c`, `runtime/main.c`)**:
-   - `SAVAGEWIND_ONE_CORE` and `SAVAGEWIND_NO_PREEMPT` default to `1` (opt-out with `=0`) to prevent multi-core Unity JobQueue livelock.
-   - `AUDOUT_RELEASE_DELAY_NS` set to 10ms and `audio_pump_thread` paced to 16.67ms (60 Hz) so the prio-29 audio thread never starves prio-44 game threads.
+## 2. Implemented Real-Time Performance & Pacing Optimizations
+1. **Eliminated `hid_call_real` Symbol-Table Scans (`runtime/dispatch.c`, `runtime/services/hid.c`, `tests/test_hle_binding.c`)**:
+   - Gated `nn::hid::GetNpadStyleSet`, `GetNpadState*`, and `GetNpadStates*` in `hle_lookup_impl()` behind `PAPERCUT_HID_HLE` so normal runs bind directly to the guest SDK without bouncing through HLE stubs.
+   - Added a 16-entry static symbol cache in `hid_call_real()` as defense-in-depth.
+2. **Lock-Free Per-Thread `rt_dispatch` Cache (`runtime/dispatch.c`, `tests/test_dispatch.c`)**:
+   - Added an 8192-entry TLS direct-mapped cache (`((pc >> 2) ^ (pc >> 15)) & 8191`) with atomic generation invalidation on `dispatch_init()` and `dispatch_override()`.
+3. **Optimized `pcgame.so` Compiler Flags (`Makefile`)**:
+   - Added `GAME_CFLAGS ?= -O2 -march=native -fPIC -fno-strict-aliasing -fwrapv` for `build/pcgame/%.o` and `build/pcgame/gamelib_entry.o`.
 
-## 3. Verified Metrics
-- **Real-time hidden windowed run (20s, `SAVAGEWIND_HIDDEN=1`)**: reached frame 1057 in 18.96s (~56–60 fps) with no freeze or crash.
-- **Windowed Title Screen (`out/frames/window_title.png`, frame 3250)**: `1280x720`, `unique_colors=43301`, `flat_frac=0.864`, `edge_density=0.0187`.
-- **Windowed Playable Level (`out/frames/window_playable.png`, frame 4700)**: `1280x720`, `unique_colors=42774`, `flat_frac=0.874`, `edge_density=0.0060`.
+## 3. Verified Before / After Metrics (95s Real-Time Playable-Level Benchmark)
+- **Baseline** (`build/papercut` + `pcgame.so` at `-O1`):
+  - Playable level (frames 4200..4700): **31.9 fps** (avg `31.34 ms`, p50 `31.82 ms`, p95 `40.83 ms`, p99 `51.91 ms`, max `67.84 ms`)
+  - CPU: `89.50s` user (`96.4%` CPU), `13` hitches (>50ms)
+- **After Optimizations**:
+  - Playable level (frames 4200..4700): **60.0 fps** (avg `16.68 ms`, p50 `16.67 ms`, p95 `22.81 ms`, p99 `24.93 ms`, max `31.91 ms`)
+  - Playable level steady (frames 5000..5500): **60.0 fps** (avg `16.67 ms`, p50 `16.66 ms`, p95 `22.25 ms`, p99 `24.57 ms`, max `26.07 ms`)
+  - CPU: `61.32s` user (`67.2%` CPU), `4` hitches (>50ms, all during loading/transitions)
+- **Visible Windowed Check on `eDP-1` (25s, `PAPERCUT_NVN_UI=1 PAPERCUT_NO_FOCUS=1`)**:
+  - `avg=16.73 ms` (**59.8 fps**), `p50=16.65 ms`, `p95=20.74 ms`, `p99=22.39 ms`
 
 ## 4. Exact Launch & Verification Commands
 ```bash
@@ -32,13 +32,7 @@ make run
 # or:
 PAPERCUT_NVN_UI=1 build/papercut
 
-# Controls:
-# - Left Stick: W/A/S/D | D-Pad: Arrow keys
-# - A: Z / Return / Space | B: X / Backspace | X: C | Y: V
-# - L/R: Q/E | ZL/ZR: 1/3 | PLUS: Esc/Tab | MINUS: M
-# - Fullscreen toggle: F11 or Alt+Enter
-# - Gamepad: SDL3 hotplug supported automatically
+# Full test suite and deterministic probe:
+make test
+./probe.py
 ```
-
-## 5. Next Milestone
-- Profile and optimize real-time FPS / frame-time pacing (user noted it feels a bit laggy in live play).
