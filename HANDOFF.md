@@ -66,3 +66,15 @@ condition (LIFO layout attribute bits / game-state gate) is unverified.
 - `runtime/boot_stubs.c`: `rt_fault_watch` made `__attribute__((weak))` (read-watch removed).
 - VERIFIED layout against generated `f_7002784748`: LIFO `bufcount@+8`,`tail@+0x10`,`count@+0x18`, entries `@+0x20`, stride `0x30`, `sampling@entry+0`, `NpadFullKeyState(0x28)@entry+8`, `x[25]=lifo-0x28`. `hid_shmem_write_lifo` matches. NOTE: `f_70028785a4` is memcpy, not a button test (earlier inference corrected).
 - INPUT STILL NOT VERIFIED: `python3 tools/input_response_check.py --frame 60 --timeout 90` → `response_detected=false`, `mean_abs_diff=6.698` (threshold 15.0), `correlation=0.901`, `max_pixel_diff=109`. Shared-memory buttons provably written (`buttons=1` w/ inject vs `0` baseline); exact rendered-output trigger unconfirmed. Suspected blocker = render noise + flaky `first_present`, NOT layout. Needs architecture discussion (see systematic-debugging); NOT claiming `response_detected=true`.
+
+## Ordered-investigation update (user decision; not a completion claim)
+
+**Step 1 (what screen / blocker):** Captured frames at 30/60/120/300/600 + `PAPERCUT_TRACE=1`. (partial run shown)
+- frame30 `inspect_frame`: `unique=6818 flat=0.937 dominant=0.725`, centered logo + bottom elements.
+- frame60 `inspect_frame`: `unique=5825 flat=0.941 dominant=0.740`, mostly flat.
+- `inspect_frame.py f30 f60 compare`: `mean_abs_diff=13.9793 pixels_gt_30_ratio=0.1411 changed_bbox=full-screen`.
+- Not clearly "Loading..."; per-run variation. Full 30/60/120/300/600 series + `WaitSynchronization` last-handle/service report still INCOMPLETE (capture ran long; `svc_wait_synchronization` in runtime/kernel.c:956, `invalid handle %x` log; thread `wait_kind`/`wait_addr`/`in_sync_wait`, kinds `kernel.c:1576`).
+**Step 2 (read-watch HID shmem): NOT DONE.** (earlier temp read-watch removed; would need re-add temporary, non-committed instrumentation; constraint forbids committed temp diagnostics.)
+**Step 3 (remove noise scoped): NOT DONE.** Falsified `PAPERCUT_AUDIO_OFF`; audio pump always-on; no safe deterministic-rendering change made. Currently per-run noise ~6.5. `first_present` still flaky. `make test` rc=0; `git diff` clean vs pushed.
+**Step 4 (A/B on input-accepting screen): NOT REACHED.** `response_detected=false`; no reaction. 
+**Not claiming `response_detected=true`.** `make test` rc=0; `make -j4 papercut`; pushed `wip/sharedmem-input`. No `generated/` changes; no committed temp diagnostics.
