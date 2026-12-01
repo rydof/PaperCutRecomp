@@ -16,7 +16,19 @@ namespace PaperColors {
     constexpr ImVec4 HoverCream   = ImVec4(0.925f, 0.898f, 0.835f, 1.00f);
 }
 
+struct PaperFonts {
+    ImFont *regular = nullptr;
+    ImFont *bold    = nullptr;
+    ImFont *title   = nullptr;
+    ImFont *small   = nullptr;
+    ImFont *mono    = nullptr;
+};
+
+const PaperFonts &paper_fonts(void);
 void paper_theme_apply(float scale);
 void paper_draw_graph_bg(ImDrawList *dl, ImVec2 p0, ImVec2 p1, float grid_step);
 void paper_draw_dashed_line(ImDrawList *dl, ImVec2 p0, ImVec2 p1, ImU32 col, float thickness);
 void paper_draw_cutout_chars(ImDrawList *dl, ImVec2 center, float size);
+void paper_draw_card_shadow(ImDrawList *dl, ImVec2 p0, ImVec2 p1, float rounding);
+bool paper_pill_tab(const char *label, bool active, ImVec4 accent);
+bool paper_button_auto(const char *label, float min_w = 0.0f, float height = 0.0f);

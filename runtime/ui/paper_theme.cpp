@@ -10,29 +10,45 @@ static bool file_exists(const char *path) {
     return true;
 }
 
+static PaperFonts g_paper_fonts;
+
+const PaperFonts &paper_fonts(void) {
+    return g_paper_fonts;
+}
+
+static ImFont *load_first_font(ImGuiIO &io, const char *const *paths, size_t count, float size_px) {
+    for (size_t i = 0; i < count; i++) {
+        if (file_exists(paths[i])) {
+            ImFont *f = io.Fonts->AddFontFromFileTTF(paths[i], size_px);
+            if (f) return f;
+        }
+    }
+    return nullptr;
+}
+
 void paper_theme_apply(float scale) {
     if (scale <= 0.0f) scale = 1.0f;
 
     ImGuiStyle &s = ImGui::GetStyle();
     s = ImGuiStyle();
 
-    // Rounded cutout panels & tactile paper-craft spacing
+    // Rounded cutout panels & modern tactile paper-craft spacing
     s.WindowRounding    = 14.0f;
-    s.ChildRounding     = 12.0f;
-    s.FrameRounding     = 8.0f;
+    s.ChildRounding     = 14.0f;
+    s.FrameRounding     = 10.0f;
     s.PopupRounding     = 10.0f;
     s.ScrollbarRounding = 8.0f;
     s.GrabRounding      = 8.0f;
-    s.TabRounding       = 8.0f;
+    s.TabRounding       = 10.0f;
 
-    s.WindowBorderSize  = 2.0f;
-    s.ChildBorderSize   = 1.5f;
-    s.FrameBorderSize   = 1.5f;
-    s.PopupBorderSize   = 1.5f;
+    s.WindowBorderSize  = 1.0f;
+    s.ChildBorderSize   = 1.0f;
+    s.FrameBorderSize   = 1.0f;
+    s.PopupBorderSize   = 1.0f;
 
-    s.WindowPadding     = ImVec2(18.0f, 16.0f);
-    s.FramePadding      = ImVec2(12.0f, 7.0f);
-    s.ItemSpacing       = ImVec2(10.0f, 8.0f);
+    s.WindowPadding     = ImVec2(22.0f, 18.0f);
+    s.FramePadding      = ImVec2(14.0f, 9.0f);
+    s.ItemSpacing       = ImVec2(12.0f, 10.0f);
     s.ItemInnerSpacing  = ImVec2(8.0f, 6.0f);
     s.ScrollbarSize     = 12.0f;
     s.GrabMinSize       = 14.0f;
@@ -43,7 +59,7 @@ void paper_theme_apply(float scale) {
     c[ImGuiCol_WindowBg]              = PaperColors::CreamPaper;
     c[ImGuiCol_ChildBg]               = PaperColors::CardSurface;
     c[ImGuiCol_PopupBg]               = PaperColors::CardSurface;
-    c[ImGuiCol_Border]                = PaperColors::KraftBorder;
+    c[ImGuiCol_Border]                = ImVec4(0.76f, 0.70f, 0.60f, 0.55f);
     c[ImGuiCol_BorderShadow]          = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
 
     c[ImGuiCol_FrameBg]               = PaperColors::SoftCream;
@@ -98,27 +114,43 @@ void paper_theme_apply(float scale) {
 
     ImGuiIO &io = ImGui::GetIO();
     io.Fonts->Clear();
-    const float font_px = 18.0f * scale;
-    const char *candidates[] = {
-        "/usr/share/fonts/truetype/noto/NotoSans-Medium.ttf",
+    const float font_px = 17.5f * scale;
+    const char *regular_paths[] = {
         "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/TTF/DejaVuSans.ttf",
     };
-    bool loaded = false;
-    for (const char *path : candidates) {
-        if (file_exists(path)) {
-            if (io.Fonts->AddFontFromFileTTF(path, font_px) != nullptr) {
-                loaded = true;
-                break;
-            }
-        }
-    }
-    if (!loaded) {
+    const char *bold_paths[] = {
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+    };
+    const char *mono_paths[] = {
+        "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+        "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansMono-Regular.ttf",
+    };
+
+    g_paper_fonts.regular = load_first_font(io, regular_paths, sizeof(regular_paths) / sizeof(regular_paths[0]), font_px);
+    if (!g_paper_fonts.regular) {
         ImFontConfig cfg;
         cfg.SizePixels = font_px;
-        io.Fonts->AddFontDefault(&cfg);
+        g_paper_fonts.regular = io.Fonts->AddFontDefault(&cfg);
     }
+
+    g_paper_fonts.bold = load_first_font(io, bold_paths, sizeof(bold_paths) / sizeof(bold_paths[0]), font_px);
+    if (!g_paper_fonts.bold) g_paper_fonts.bold = g_paper_fonts.regular;
+
+    g_paper_fonts.title = load_first_font(io, bold_paths, sizeof(bold_paths) / sizeof(bold_paths[0]), 26.0f * scale);
+    if (!g_paper_fonts.title) g_paper_fonts.title = g_paper_fonts.bold;
+
+    g_paper_fonts.small = load_first_font(io, regular_paths, sizeof(regular_paths) / sizeof(regular_paths[0]), 14.5f * scale);
+    if (!g_paper_fonts.small) g_paper_fonts.small = g_paper_fonts.regular;
+
+    g_paper_fonts.mono = load_first_font(io, mono_paths, sizeof(mono_paths) / sizeof(mono_paths[0]), 14.5f * scale);
+    if (!g_paper_fonts.mono) g_paper_fonts.mono = g_paper_fonts.small;
 }
 
 void paper_draw_graph_bg(ImDrawList *dl, ImVec2 p0, ImVec2 p1, float grid_step) {
@@ -197,4 +229,57 @@ void paper_draw_cutout_chars(ImDrawList *dl, ImVec2 center, float size) {
     dl->AddCircleFilled(ImVec2(cx + size * 0.14f, cy), er, white);
     dl->AddCircleFilled(ImVec2(cx - size * 0.15f, cy), er * 0.5f, ink);
     dl->AddCircleFilled(ImVec2(cx + size * 0.13f, cy), er * 0.5f, ink);
+}
+
+void paper_draw_card_shadow(ImDrawList *dl, ImVec2 p0, ImVec2 p1, float rounding) {
+    if (!dl) return;
+    dl->AddRectFilled(ImVec2(p0.x + 1.0f, p0.y + 2.0f), ImVec2(p1.x + 1.0f, p1.y + 3.0f),
+                      IM_COL32(38, 41, 56, 12), rounding);
+    dl->AddRectFilled(ImVec2(p0.x + 2.0f, p0.y + 4.0f), ImVec2(p1.x + 2.0f, p1.y + 6.0f),
+                      IM_COL32(38, 41, 56, 18), rounding);
+    dl->AddRectFilled(ImVec2(p0.x + 3.0f, p0.y + 7.0f), ImVec2(p1.x + 3.0f, p1.y + 10.0f),
+                      IM_COL32(38, 41, 56, 10), rounding);
+}
+
+bool paper_pill_tab(const char *label, bool active, ImVec4 accent) {
+    ImGui::PushID(label);
+    ImVec2 text_sz = ImGui::CalcTextSize(label, nullptr, true);
+    const float w = text_sz.x + 32.0f;
+    const float h = text_sz.y + 16.0f;
+    bool pressed = ImGui::InvisibleButton("##pill_tab", ImVec2(w, h));
+    bool hovered = ImGui::IsItemHovered();
+
+    ImVec2 p0 = ImGui::GetItemRectMin();
+    ImVec2 p1 = ImGui::GetItemRectMax();
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    float rounding = h * 0.5f;
+
+    ImVec4 bg = active ? PaperColors::CardSurface
+                       : (hovered ? PaperColors::HoverCream : PaperColors::SoftCream);
+    dl->AddRectFilled(p0, p1, ImGui::GetColorU32(bg), rounding);
+    if (active) {
+        dl->AddRect(p0, p1, ImGui::GetColorU32(accent), rounding, 0, 1.5f);
+        float bar_w = w * 0.52f;
+        float bar_x0 = (p0.x + p1.x - bar_w) * 0.5f;
+        dl->AddRectFilled(ImVec2(bar_x0, p1.y - 4.0f), ImVec2(bar_x0 + bar_w, p1.y - 1.0f),
+                          ImGui::GetColorU32(accent), 2.0f);
+    } else {
+        dl->AddRect(p0, p1, ImGui::GetColorU32(ImVec4(0.76f, 0.70f, 0.60f, hovered ? 0.85f : 0.45f)),
+                    rounding, 0, 1.0f);
+    }
+
+    ImVec2 text_pos(p0.x + (w - text_sz.x) * 0.5f, p0.y + (h - text_sz.y) * 0.5f);
+    ImU32 text_col = ImGui::GetColorU32(active ? PaperColors::InkText : PaperColors::MutedInk);
+    dl->AddText(text_pos, text_col, label);
+    ImGui::PopID();
+    return pressed;
+}
+
+bool paper_button_auto(const char *label, float min_w, float height) {
+    const ImGuiStyle &s = ImGui::GetStyle();
+    ImVec2 text_sz = ImGui::CalcTextSize(label, nullptr, true);
+    float w = text_sz.x + s.FramePadding.x * 2.0f + 12.0f;
+    if (w < min_w) w = min_w;
+    float h = height > 0.0f ? height : (text_sz.y + s.FramePadding.y * 2.0f);
+    return ImGui::Button(label, ImVec2(w, h));
 }

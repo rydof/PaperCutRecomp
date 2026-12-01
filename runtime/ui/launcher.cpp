@@ -17,11 +17,23 @@ extern "C" {
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 #include <sys/stat.h>
 
+extern "C" {
+#include "save_editor.h"
+}
+
 namespace {
+
+struct GpuInfo {
+    std::string name;
+    VkPhysicalDeviceType type = VK_PHYSICAL_DEVICE_TYPE_OTHER;
+    uint32_t index = 0;
+};
 
 struct LauncherVk {
     VkInstance instance = VK_NULL_HANDLE;
@@ -34,9 +46,11 @@ struct LauncherVk {
     VkCommandPool cmd_pool = VK_NULL_HANDLE;
     VkRenderPass render_pass = VK_NULL_HANDLE;
 
+    std::vector<GpuInfo> gpus;
+
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
     VkFormat format = VK_FORMAT_B8G8R8A8_UNORM;
-    VkExtent2D extent = {980, 640};
+    VkExtent2D extent = {1080, 720};
     std::vector<VkImage> images;
     std::vector<VkImageView> views;
     std::vector<VkFramebuffer> framebuffers;
@@ -187,6 +201,17 @@ static bool init_vk(LauncherVk &vk, SDL_Window *win) {
     if (gpu_count == 0) return false;
     std::vector<VkPhysicalDevice> gpus(gpu_count);
     vkEnumeratePhysicalDevices(vk.instance, &gpu_count, gpus.data());
+
+    vk.gpus.clear();
+    for (uint32_t gi = 0; gi < gpu_count; gi++) {
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(gpus[gi], &props);
+        GpuInfo info;
+        info.name = props.deviceName;
+        info.type = props.deviceType;
+        info.index = gi;
+        vk.gpus.push_back(info);
+    }
 
     for (auto gpu : gpus) {
         uint32_t qcount = 0;
@@ -352,6 +377,100 @@ struct FolderPickerState {
     bool updated = false;
 };
 
+struct BuildState {
+    std::mutex mtx;
+    bool running = false;
+    bool cancel_requested = false;
+    bool finished = false;
+    int exit_code = 0;
+    std::vector<std::string> lines;
+    std::thread worker;
+
+    void append_line(const std::string &line) {
+        std::lock_guard<std::mutex> lk(mtx);
+        if (lines.size() >= 500) {
+            lines.erase(lines.begin());
+        }
+        lines.push_back(line);
+    }
+
+    void start(const std::string &game_root) {
+        if (running) return;
+        if (worker.joinable()) worker.join();
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            lines.clear();
+            cancel_requested = false;
+            finished = false;
+            exit_code = 0;
+            running = true;
+        }
+        std::string cmd = "python3 tools/gen.py all \"" + game_root +
+                          "/exefs\" generated --no-sites --simd c 2>&1 && make -j$(nproc) pcgame 2>&1";
+        append_line("$ " + cmd);
+        worker = std::thread([this, cmd]() {
+            FILE *fp = popen(cmd.c_str(), "r");
+            if (!fp) {
+                append_line("ERROR: failed to start build process");
+                std::lock_guard<std::mutex> lk(mtx);
+                exit_code = -1;
+                running = false;
+                finished = true;
+                return;
+            }
+            char buf[512];
+            while (fgets(buf, sizeof(buf), fp)) {
+                size_t len = strlen(buf);
+                while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r')) {
+                    buf[--len] = '\0';
+                }
+                append_line(buf);
+                std::lock_guard<std::mutex> lk(mtx);
+                if (cancel_requested) {
+                    append_line("--- Build cancelled by user ---");
+                    break;
+                }
+            }
+            int rc = pclose(fp);
+            std::lock_guard<std::mutex> lk(mtx);
+            exit_code = rc;
+            running = false;
+            finished = true;
+        });
+    }
+
+    ~BuildState() {
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            cancel_requested = true;
+        }
+        if (worker.joinable()) worker.join();
+    }
+};
+
+struct SaveEditorUiState {
+    bool loaded = false;
+    bool dirty = false;
+    bool file_present = false;
+    int selected_world_pos = 0;
+    std::string dir;
+    std::string toast_msg;
+    double toast_until = 0.0;
+    SnipperSaveData data{};
+
+    void load_from_disk() {
+        char buf[512];
+        save_editor_resolve_dir(buf, sizeof(buf));
+        dir = buf;
+        file_present = save_editor_load(dir.c_str(), &data);
+        if (!file_present) {
+            save_editor_init_default(&data);
+        }
+        loaded = true;
+        dirty = false;
+    }
+};
+
 static void SDLCALL on_folder_picked(void *userdata, const char *const *filelist, int filter) {
     (void)filter;
     auto *st = static_cast<FolderPickerState *>(userdata);
@@ -385,19 +504,20 @@ static void draw_corner_motifs(ImDrawList *dl, ImVec2 p0, ImVec2 p1) {
 
 } // namespace
 
-LauncherAction launcher_run(const char *root_dir) {
+LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out_game_dir_cap) {
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         return LAUNCHER_PLAY;
     }
 
     SDL_Window *win = SDL_CreateWindow(
         "PaperCut Launcher",
-        980, 640,
+        1080, 720,
         SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!win) {
         SDL_Quit();
         return LAUNCHER_PLAY;
     }
+    SDL_SetWindowMinimumSize(win, 920, 620);
 
     LauncherVk vk;
     if (!init_vk(vk, win)) {
@@ -431,9 +551,21 @@ LauncherAction launcher_run(const char *root_dir) {
     ImGui_ImplVulkan_Init(&ii);
 
     std::string game_root = (root_dir && root_dir[0]) ? root_dir : "extracted";
-    FolderPickerState picker;
+    FolderPickerState game_picker;
+    FolderPickerState save_picker;
+    BuildState build_state;
+    SaveEditorUiState save_ui;
     int active_tab = 0;
-    const char *tab_names[4] = { "Play", "Display & Audio", "Co-op & Controls", "Game Files" };
+    const char *tab_names[5] = {
+        "Play", "Display & Audio", "Save Editor", "Co-op & Controls", "Game Files"
+    };
+    const ImVec4 tab_accents[5] = {
+        PaperColors::SnipCoral,
+        PaperColors::PaperTeal,
+        PaperColors::ClipGold,
+        PaperColors::PaperTeal,
+        PaperColors::SnipCoral
+    };
 
     LauncherAction result = LAUNCHER_QUIT;
     bool running = true;
@@ -520,9 +652,17 @@ LauncherAction launcher_run(const char *root_dir) {
             continue;
         }
 
-        if (picker.updated) {
-            game_root = picker.chosen;
-            picker.updated = false;
+        if (game_picker.updated) {
+            game_root = game_picker.chosen;
+            snprintf(g_settings.game_dir, sizeof(g_settings.game_dir), "%s", game_root.c_str());
+            settings_save();
+            game_picker.updated = false;
+        }
+        if (save_picker.updated) {
+            snprintf(g_settings.save_dir, sizeof(g_settings.save_dir), "%s", save_picker.chosen.c_str());
+            settings_save();
+            save_ui.loaded = false;
+            save_picker.updated = false;
         }
 
         ImGui_ImplVulkan_NewFrame();
@@ -540,21 +680,16 @@ LauncherAction launcher_run(const char *root_dir) {
         paper_draw_graph_bg(bg_dl, wp0, wp1, 24.0f);
         draw_corner_motifs(bg_dl, wp0, wp1);
 
-        // Top Notebook Tab Strip
+        // Top Notebook Pill Tab Strip (auto-sized, zero clipping)
         ImGui::SetCursorPos(ImVec2(24, 16));
         ImGui::BeginGroup();
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             if (i > 0) ImGui::SameLine(0, 10);
-            bool sel = (active_tab == i);
-            ImGui::PushStyleColor(ImGuiCol_Button, sel ? PaperColors::SnipCoral : PaperColors::CardSurface);
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, sel ? PaperColors::SnipCoral : PaperColors::HoverCream);
-            ImGui::PushStyleColor(ImGuiCol_Text, sel ? ImVec4(1, 1, 1, 1) : PaperColors::InkText);
-            if (ImGui::Button(tab_names[i], ImVec2(148, 36))) {
+            if (paper_pill_tab(tab_names[i], active_tab == i, tab_accents[i])) {
                 active_tab = i;
             }
-            ImGui::PopStyleColor(3);
         }
-        ImGui::SameLine(0, 24);
+        ImGui::SameLine(0, 20);
         if (ImGui::Checkbox("Show launcher on startup", &g_settings.show_launcher)) {
             settings_save();
         }
@@ -573,85 +708,161 @@ LauncherAction launcher_run(const char *root_dir) {
         int gp_count = 0;
         SDL_JoystickID *gps = SDL_GetGamepads(&gp_count);
 
+        const PaperFonts &fonts = paper_fonts();
+        bool has_layout = file_exists("generated/layout.c");
+        bool can_play = has_exefs && has_pcgame;
+
+        std::string dedicated_gpu = "None detected";
+        std::string integrated_gpu = "None detected";
+        std::string primary_gpu = "Default Vulkan GPU";
+        for (const auto &g : vk.gpus) {
+            if (g.type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && dedicated_gpu == "None detected") {
+                dedicated_gpu = g.name;
+            } else if (g.type == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU && integrated_gpu == "None detected") {
+                integrated_gpu = g.name;
+            }
+        }
+        if (!vk.gpus.empty()) {
+            primary_gpu = (dedicated_gpu != "None detected") ? dedicated_gpu : vk.gpus[0].name;
+        }
+
         if (active_tab == 0) {
             // PLAY TAB
             ImVec2 cp0 = ImGui::GetCursorScreenPos();
-            ImVec2 cp1 = ImVec2(cp0.x + ImGui::GetContentRegionAvail().x, cp0.y + 150);
+            float hero_w = ImGui::GetContentRegionAvail().x;
+            ImVec2 cp1 = ImVec2(cp0.x + hero_w, cp0.y + 158);
+            paper_draw_card_shadow(ImGui::GetWindowDrawList(), cp0, cp1, 14.0f);
             draw_cutout_card_frame(ImGui::GetWindowDrawList(), cp0, cp1, ImGui::GetColorU32(PaperColors::SnipCoral));
 
-            paper_draw_cutout_chars(ImGui::GetWindowDrawList(), ImVec2(cp0.x + 88, cp0.y + 75), 42.0f);
+            paper_draw_cutout_chars(ImGui::GetWindowDrawList(), ImVec2(cp0.x + 88, cp0.y + 79), 42.0f);
 
-            ImGui::SetCursorPos(ImVec2(180, 24));
+            ImGui::SetCursorPos(ImVec2(180, 20));
             ImGui::BeginGroup();
-            ImGui::PushStyleColor(ImGuiCol_Text, PaperColors::InkText);
-            ImGui::Text("PaperCut Launcher");
-            ImGui::PopStyleColor();
-            ImGui::PushStyleColor(ImGuiCol_Text, PaperColors::MutedInk);
-            ImGui::Text("Snipperclips - Cut it out, together! (Recompiled)");
-            ImGui::PopStyleColor();
+            if (fonts.title) ImGui::PushFont(fonts.title);
+            ImGui::TextColored(PaperColors::InkText, "PaperCut Launcher");
+            if (fonts.title) ImGui::PopFont();
+            ImGui::TextColored(PaperColors::MutedInk, "Snipperclips - Cut it out, together! (Recompiled)");
+
             ImGui::Spacing();
+            ImVec4 pill_col = can_play ? PaperColors::PaperTeal : PaperColors::ClipGold;
+            const char *pill_txt = can_play ? "Ready to Play" : "Build Required";
+            ImGui::PushStyleColor(ImGuiCol_Button, pill_col);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, pill_col);
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
+            paper_button_auto(pill_txt, 0.0f, 30.0f);
+            ImGui::PopStyleColor(3);
+
+            ImGui::SameLine(0, 14);
+            if (!can_play) ImGui::BeginDisabled();
             ImGui::PushStyleColor(ImGuiCol_Button, PaperColors::SnipCoral);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.95f, 0.43f, 0.39f, 1.0f));
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
-            if (ImGui::Button("Cut & Play!", ImVec2(210, 48))) {
+            if (paper_button_auto("Cut & Play!", 180.0f, 44.0f)) {
                 result = LAUNCHER_PLAY;
                 running = false;
             }
             ImGui::PopStyleColor(3);
+            if (!can_play) {
+                ImGui::EndDisabled();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                    ImGui::SetTooltip("Missing build/pcgame.so or <game_dir>/exefs/main. Open Game Files tab to configure & build.");
+                }
+            }
             ImGui::EndGroup();
 
-            ImGui::SetCursorPos(ImVec2(0, 168));
-            float col_w = (ImGui::GetContentRegionAvail().x - 16) * 0.5f;
+            ImGui::SetCursorPos(ImVec2(0, 174));
+            float col_w = ImGui::GetContentRegionAvail().x * 0.5f - 8.0f;
 
-            // Summary Card 1: Game Files & Players
-            ImGui::BeginChild("##HomeLeft", ImVec2(col_w, 220), true);
-            ImGui::Text("Game Files: %s", files_ok ? "Ready" : "Missing items");
-            ImGui::TextColored(PaperColors::MutedInk, "Root: %s", game_root.c_str());
+            // Left Card: Quick Status
+            ImGui::BeginChild("##HomeLeft", ImVec2(col_w, 0), true);
+            if (fonts.bold) ImGui::PushFont(fonts.bold);
+            ImGui::Text("Quick Status");
+            if (fonts.bold) ImGui::PopFont();
             ImGui::Separator();
-            ImGui::Text("Connected Players (P1-P4):");
-            for (int p = 0; p < 4; p++) {
-                if (p == 0 && gp_count == 0) {
-                    ImGui::Text("  P1: Keyboard");
-                } else if (p < gp_count) {
-                    const char *name = SDL_GetGamepadNameForID(gps[p]);
-                    ImGui::Text("  P%d: %s", p + 1, name ? name : "Controller");
-                } else {
-                    ImGui::TextColored(PaperColors::MutedInk, "  P%d: Not connected", p + 1);
+
+            char save_dir_buf[512];
+            save_editor_resolve_dir(save_dir_buf, sizeof(save_dir_buf));
+
+            ImGui::TextColored(PaperColors::MutedInk, "Game Root:");
+            ImGui::TextWrapped("%s", game_root.c_str());
+            ImGui::Spacing();
+            ImGui::TextColored(PaperColors::MutedInk, "Save Folder:");
+            ImGui::TextWrapped("%s", save_dir_buf);
+            ImGui::Spacing();
+            ImGui::TextColored(PaperColors::MutedInk, "Detected GPU:");
+            ImGui::TextWrapped("%s", primary_gpu.c_str());
+            ImGui::Spacing();
+            ImGui::TextColored(PaperColors::MutedInk, "Connected Controllers:");
+            if (gp_count == 0) {
+                ImGui::Text("  P1: Keyboard");
+            } else {
+                for (int p = 0; p < gp_count && p < 4; p++) {
+                    const char *gname = SDL_GetGamepadNameForID(gps[p]);
+                    ImGui::TextWrapped("  P%d: %s", p + 1, gname ? gname : "Controller");
                 }
             }
             ImGui::EndChild();
 
             ImGui::SameLine(0, 16);
 
-            // Summary Card 2: Quick Display & Audio Switcher
-            ImGui::BeginChild("##HomeRight", ImVec2(col_w, 220), true);
-            ImGui::Text("Quick Display & Audio");
+            // Right Card: Quick Settings
+            ImGui::BeginChild("##HomeRight", ImVec2(col_w, 0), true);
+            if (fonts.bold) ImGui::PushFont(fonts.bold);
+            ImGui::Text("Quick Settings");
+            if (fonts.bold) ImGui::PopFont();
             ImGui::Separator();
+
+            ImGui::Text("Display Mode");
+            ImGui::SetNextItemWidth(-1);
+            const char *disp_modes[] = { "Windowed", "Borderless Fullscreen", "Exclusive Fullscreen" };
             int disp_mode = !g_settings.fullscreen ? 0 : (g_settings.fullscreen_mode == FSMODE_EXCLUSIVE ? 2 : 1);
-            const char *disp_modes[] = { "Windowed", "Windowed Borderless", "Exclusive Fullscreen" };
-            if (ImGui::Combo("Display Mode", &disp_mode, disp_modes, 3)) {
-                if (disp_mode == 0) {
-                    g_settings.fullscreen = false;
-                } else {
+            if (ImGui::Combo("##QuickDispMode", &disp_mode, disp_modes, 3)) {
+                if (disp_mode == 0) g_settings.fullscreen = false;
+                else {
                     g_settings.fullscreen = true;
                     g_settings.fullscreen_mode = (disp_mode == 2) ? FSMODE_EXCLUSIVE : FSMODE_BORDERLESS;
                 }
                 settings_save();
             }
 
+            ImGui::Spacing();
+            ImGui::Text("GPU Mode");
+            ImGui::SetNextItemWidth(-1);
+            const char *gpu_modes[] = { "Auto (Prefer Dedicated)", "Dedicated GPU", "Integrated GPU" };
+            int gpu_pref = g_settings.gpu_preference;
+            if (gpu_pref < 0 || gpu_pref > 2) gpu_pref = 0;
+            if (ImGui::Combo("##QuickGpuMode", &gpu_pref, gpu_modes, 3)) {
+                g_settings.gpu_preference = gpu_pref;
+                settings_save();
+            }
+
+            ImGui::Spacing();
+            ImGui::Text("Performance Overlay");
+            ImGui::SetNextItemWidth(-1);
+            const char *perf_modes[] = { "Off", "FPS Only", "FPS + Stats (1% Low, CPU, RAM)" };
+            int perf_ov = g_settings.perf_overlay;
+            if (perf_ov < 0 || perf_ov > 2) perf_ov = 0;
+            if (ImGui::Combo("##QuickPerfOv", &perf_ov, perf_modes, 3)) {
+                g_settings.perf_overlay = perf_ov;
+                settings_save();
+            }
+
+            ImGui::Spacing();
+            ImGui::Text("Audio Device");
+            ImGui::SetNextItemWidth(-1);
             char audio_names[16][128];
             int acount = audio_devices_list(audio_names, 16);
             const char *cur_audio = audio_device_get();
             const char *preview = (cur_audio && cur_audio[0]) ? cur_audio : "System Default";
-            if (ImGui::BeginCombo("Audio Device", preview)) {
+            if (ImGui::BeginCombo("##QuickAudio", preview)) {
                 if (ImGui::Selectable("System Default", !cur_audio || !cur_audio[0])) {
-                    audio_device_set("");
-                    g_settings.audio_device[0] = '\0';
+                    audio_device_set(nullptr);
+                    g_settings.audio_device[0] = 0;
                     settings_save();
                 }
                 for (int i = 0; i < acount; i++) {
-                    bool is_sel = cur_audio && strcmp(cur_audio, audio_names[i]) == 0;
-                    if (ImGui::Selectable(audio_names[i], is_sel)) {
+                    bool sel = cur_audio && strcmp(cur_audio, audio_names[i]) == 0;
+                    if (ImGui::Selectable(audio_names[i], sel)) {
                         audio_device_set(audio_names[i]);
                         snprintf(g_settings.audio_device, sizeof(g_settings.audio_device), "%s", audio_names[i]);
                         settings_save();
@@ -659,18 +870,19 @@ LauncherAction launcher_run(const char *root_dir) {
                 }
                 ImGui::EndCombo();
             }
-            ImGui::TextColored(PaperColors::MutedInk, "Resolution: %dx%d",
-                               g_settings.window_w > 0 ? g_settings.window_w : 1280,
-                               g_settings.window_h > 0 ? g_settings.window_h : 720);
             ImGui::EndChild();
+
         } else if (active_tab == 1) {
             // DISPLAY & AUDIO TAB
-            ImGui::BeginChild("##DispAudioCard", ImVec2(0, 0), true);
-            ImGui::Text("Display Settings");
+            ImGui::BeginChild("##DisplayAudioCard", ImVec2(0, 0), true);
+            if (fonts.bold) ImGui::PushFont(fonts.bold);
+            ImGui::Text("Display & Graphics");
+            if (fonts.bold) ImGui::PopFont();
             ImGui::Separator();
 
+            const char *disp_modes[] = { "Windowed", "Borderless Fullscreen", "Exclusive Fullscreen" };
             int disp_mode = !g_settings.fullscreen ? 0 : (g_settings.fullscreen_mode == FSMODE_EXCLUSIVE ? 2 : 1);
-            const char *disp_modes[] = { "Windowed", "Windowed Borderless", "Exclusive Fullscreen" };
+            ImGui::SetNextItemWidth(320);
             if (ImGui::Combo("Display Mode", &disp_mode, disp_modes, 3)) {
                 if (disp_mode == 0) g_settings.fullscreen = false;
                 else {
@@ -680,52 +892,51 @@ LauncherAction launcher_run(const char *root_dir) {
                 settings_save();
             }
 
-            WinSize sizes[WINSIZE_MAX];
+            WinDisplay mons[16];
+            int mon_count = windisplay_list(mons);
+            std::vector<std::string> mon_labels;
+            mon_labels.push_back("Automatic");
+            for (int m = 0; m < mon_count; m++) {
+                char mbuf[128];
+                windisplay_name(&mons[m], m + 1, "Primary", mbuf, sizeof(mbuf));
+                mon_labels.push_back(mbuf);
+            }
+            std::vector<const char *> mon_ptrs;
+            for (const auto &s : mon_labels) mon_ptrs.push_back(s.c_str());
+            int cur_mon = windisplay_target();
+            if (cur_mon < 0 || cur_mon > mon_count) cur_mon = 0;
+            ImGui::SetNextItemWidth(320);
+            if (ImGui::Combo("Output Monitor", &cur_mon, mon_ptrs.data(), (int)mon_ptrs.size())) {
+                windisplay_set(cur_mon);
+                settings_save();
+            }
+
+            WinSize sizes[32];
             int scount = winsize_list(sizes, g_settings.fullscreen);
             WinSize eff = winsize_effective(g_settings.fullscreen);
-            char res_buf[64];
-            winsize_name(eff, nullptr, res_buf, sizeof(res_buf));
-            if (ImGui::BeginCombo("Resolution", res_buf)) {
-                for (int i = 0; i < scount; i++) {
-                    char item[64];
-                    winsize_name(sizes[i], nullptr, item, sizeof(item));
-                    bool sel = (sizes[i].w == eff.w && sizes[i].h == eff.h);
-                    if (ImGui::Selectable(item, sel)) {
-                        g_settings.window_w = sizes[i].w;
-                        g_settings.window_h = sizes[i].h;
-                        settings_save();
-                    }
-                }
-                ImGui::EndCombo();
+            std::vector<std::string> res_labels;
+            int cur_res = 0;
+            for (int i = 0; i < scount; i++) {
+                res_labels.push_back(std::to_string(sizes[i].w) + " x " + std::to_string(sizes[i].h));
+                if (sizes[i].w == eff.w && sizes[i].h == eff.h) cur_res = i;
             }
-
-            WinDisplay disps[WINDISPLAY_MAX];
-            int dcount = windisplay_list(disps);
-            int dtarget = windisplay_target();
-            char dpreview[96] = "Automatic";
-            if (dtarget > 0 && dtarget <= dcount) {
-                windisplay_name(&disps[dtarget - 1], dtarget, "primary", dpreview, sizeof(dpreview));
-            }
-            if (ImGui::BeginCombo("Output Monitor", dpreview)) {
-                if (ImGui::Selectable("Automatic", dtarget == 0)) {
-                    windisplay_set(0);
+            if (res_labels.empty()) res_labels.push_back("1280 x 720");
+            std::vector<const char *> res_ptrs;
+            for (const auto &s : res_labels) res_ptrs.push_back(s.c_str());
+            ImGui::SetNextItemWidth(320);
+            if (ImGui::Combo("Resolution", &cur_res, res_ptrs.data(), (int)res_ptrs.size())) {
+                if (cur_res < scount) {
+                    g_settings.window_w = sizes[cur_res].w;
+                    g_settings.window_h = sizes[cur_res].h;
                     settings_save();
                 }
-                for (int i = 0; i < dcount; i++) {
-                    char dname[96];
-                    windisplay_name(&disps[i], i + 1, "primary", dname, sizeof(dname));
-                    if (ImGui::Selectable(dname, dtarget == i + 1)) {
-                        windisplay_set(i + 1);
-                        settings_save();
-                    }
-                }
-                ImGui::EndCombo();
             }
 
-            const char *vsync_names[] = { "On", "Fast", "Adaptive", "Off" };
+            const char *vsync_modes[] = { "Default (FIFO)", "Off (Immediate)", "Adaptive / Mailbox" };
             int vs = g_settings.vsync;
-            if (vs < 0 || vs >= VSYNC_COUNT) vs = VSYNC_DEFAULT;
-            if (ImGui::Combo("VSync", &vs, vsync_names, VSYNC_COUNT)) {
+            if (vs < 0 || vs > 2) vs = 0;
+            ImGui::SetNextItemWidth(320);
+            if (ImGui::Combo("VSync", &vs, vsync_modes, 3)) {
                 g_settings.vsync = vs;
                 settings_save();
             }
@@ -734,23 +945,48 @@ LauncherAction launcher_run(const char *root_dir) {
                 settings_save();
             }
 
+            std::string gpu_opt0 = "Auto (Prefer Dedicated)";
+            std::string gpu_opt1 = "Dedicated GPU (" + dedicated_gpu + ")";
+            std::string gpu_opt2 = "Integrated GPU (" + integrated_gpu + ")";
+            const char *gpu_items[] = { gpu_opt0.c_str(), gpu_opt1.c_str(), gpu_opt2.c_str() };
+            int gpu_pref = g_settings.gpu_preference;
+            if (gpu_pref < 0 || gpu_pref > 2) gpu_pref = 0;
+            ImGui::SetNextItemWidth(420);
+            if (ImGui::Combo("GPU Preference", &gpu_pref, gpu_items, 3)) {
+                g_settings.gpu_preference = gpu_pref;
+                settings_save();
+            }
+
+            const char *perf_modes[] = { "Off", "FPS Only", "FPS + Stats (1% Low, CPU, RAM)" };
+            int perf_ov = g_settings.perf_overlay;
+            if (perf_ov < 0 || perf_ov > 2) perf_ov = 0;
+            ImGui::SetNextItemWidth(320);
+            if (ImGui::Combo("Performance Overlay", &perf_ov, perf_modes, 3)) {
+                g_settings.perf_overlay = perf_ov;
+                settings_save();
+            }
+
             ImGui::Spacing();
-            ImGui::Text("Audio Settings");
+            ImGui::Spacing();
+            if (fonts.bold) ImGui::PushFont(fonts.bold);
+            ImGui::Text("Audio");
+            if (fonts.bold) ImGui::PopFont();
             ImGui::Separator();
 
             char audio_names[16][128];
             int acount = audio_devices_list(audio_names, 16);
             const char *cur_audio = audio_device_get();
-            const char *apreview = (cur_audio && cur_audio[0]) ? cur_audio : "System Default";
-            if (ImGui::BeginCombo("Audio Output Device", apreview)) {
+            const char *preview = (cur_audio && cur_audio[0]) ? cur_audio : "System Default";
+            ImGui::SetNextItemWidth(320);
+            if (ImGui::BeginCombo("Audio Output Device", preview)) {
                 if (ImGui::Selectable("System Default", !cur_audio || !cur_audio[0])) {
-                    audio_device_set("");
-                    g_settings.audio_device[0] = '\0';
+                    audio_device_set(nullptr);
+                    g_settings.audio_device[0] = 0;
                     settings_save();
                 }
                 for (int i = 0; i < acount; i++) {
-                    bool is_sel = cur_audio && strcmp(cur_audio, audio_names[i]) == 0;
-                    if (ImGui::Selectable(audio_names[i], is_sel)) {
+                    bool sel = cur_audio && strcmp(cur_audio, audio_names[i]) == 0;
+                    if (ImGui::Selectable(audio_names[i], sel)) {
                         audio_device_set(audio_names[i]);
                         snprintf(g_settings.audio_device, sizeof(g_settings.audio_device), "%s", audio_names[i]);
                         settings_save();
@@ -758,74 +994,268 @@ LauncherAction launcher_run(const char *root_dir) {
                 }
                 ImGui::EndCombo();
             }
-
-            float vol = audio_volume_get();
-            if (ImGui::SliderFloat("Master Volume", &vol, 0.0f, 1.0f, "%.2f")) {
-                audio_volume_set(vol);
-                g_settings.volume = vol;
-                settings_save();
-            }
-            if (ImGui::Button("Test Sound")) {
+            ImGui::SameLine(0, 12);
+            if (paper_button_auto("Test Sound")) {
+                audio_volume_set(g_settings.volume);
                 audio_play_test_chime();
             }
+
+            int vol = g_settings.volume;
+            ImGui::SetNextItemWidth(320);
+            if (ImGui::SliderInt("Master Volume", &vol, 0, 100, "%d%%")) {
+                g_settings.volume = vol;
+                audio_volume_set(vol);
+                settings_save();
+            }
             ImGui::EndChild();
+
         } else if (active_tab == 2) {
-            // CO-OP & CONTROLS TAB
-            ImGui::BeginChild("##CoopCard", ImVec2(0, 0), true);
-            ImGui::Text("1-4 Player Co-op Readiness");
+            // SAVE EDITOR TAB
+            if (!save_ui.loaded) {
+                save_ui.load_from_disk();
+            }
+            ImGui::BeginChild("##SaveEditorCard", ImVec2(0, 0), true);
+
+            ImGui::TextWrapped("Save Path: %s (%s)",
+                               save_ui.dir.c_str(),
+                               save_ui.file_present ? "Loaded" : "New / Default");
+            if (save_ui.dirty) {
+                ImGui::SameLine(0, 12);
+                ImGui::TextColored(PaperColors::SnipCoral, "[Unsaved Changes]");
+            }
+            if (!save_ui.toast_msg.empty() && ImGui::GetTime() < save_ui.toast_until) {
+                ImGui::SameLine(0, 12);
+                ImGui::TextColored(PaperColors::PaperTeal, "%s", save_ui.toast_msg.c_str());
+            }
+
+            ImGui::Spacing();
+            if (paper_button_auto("Unlock All Worlds")) {
+                save_editor_unlock_all_worlds(&save_ui.data);
+                save_ui.dirty = true;
+            }
+            ImGui::SameLine(0, 8);
+            int cur_widx = save_editor_world_index_at(save_ui.selected_world_pos);
+            if (paper_button_auto("Complete World")) {
+                save_editor_set_world_complete(&save_ui.data, cur_widx, true, true);
+                save_ui.dirty = true;
+            }
+            ImGui::SameLine(0, 8);
+            if (paper_button_auto("Complete All")) {
+                save_editor_set_all_complete(&save_ui.data, true, true);
+                save_ui.dirty = true;
+            }
+            ImGui::SameLine(0, 8);
+            if (paper_button_auto("Reset Save")) {
+                save_editor_init_default(&save_ui.data);
+                save_ui.dirty = true;
+            }
+            ImGui::SameLine(0, 8);
+            if (paper_button_auto("Reload")) {
+                save_ui.load_from_disk();
+            }
+            ImGui::SameLine(0, 12);
+            ImGui::PushStyleColor(ImGuiCol_Button, PaperColors::SnipCoral);
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.95f, 0.43f, 0.39f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
+            if (paper_button_auto("Save Changes")) {
+                if (save_editor_save(save_ui.dir.c_str(), &save_ui.data)) {
+                    save_ui.dirty = false;
+                    save_ui.file_present = true;
+                    save_ui.toast_msg = "Saved!";
+                    save_ui.toast_until = ImGui::GetTime() + 3.0;
+                } else {
+                    save_ui.toast_msg = "Save failed!";
+                    save_ui.toast_until = ImGui::GetTime() + 4.0;
+                }
+            }
+            ImGui::PopStyleColor(3);
+
+            ImGui::Spacing();
+            if (ImGui::Checkbox("Played Tutorial", &save_ui.data.played_tutorial)) save_ui.dirty = true;
+            ImGui::SameLine(0, 16);
+            if (ImGui::Checkbox("Random Shape Mode", &save_ui.data.unlocked_random_shape)) save_ui.dirty = true;
+            for (int w = 0; w < 5; w++) {
+                ImGui::SameLine(0, 12);
+                char wlbl[16];
+                snprintf(wlbl, sizeof(wlbl), "W%d", w + 1);
+                if (ImGui::Checkbox(wlbl, &save_ui.data.world_unlocks[w])) save_ui.dirty = true;
+            }
+
             ImGui::Separator();
 
-            ImVec4 badge_cols[4] = {
-                PaperColors::SnipCoral,
-                PaperColors::ClipGold,
-                PaperColors::PaperTeal,
-                ImVec4(0.55f, 0.45f, 0.85f, 1.0f)
-            };
+            float sidebar_w = 220.0f;
+            ImGui::BeginChild("##SaveWorldList", ImVec2(sidebar_w, 0), true);
+            int wcount = save_editor_world_count();
+            for (int i = 0; i < wcount; i++) {
+                int widx = save_editor_world_index_at(i);
+                const char *wname = save_editor_world_name(widx);
+                if (ImGui::Selectable(wname ? wname : "World", save_ui.selected_world_pos == i)) {
+                    save_ui.selected_world_pos = i;
+                }
+            }
+            ImGui::EndChild();
+
+            ImGui::SameLine(0, 12);
+
+            ImGui::BeginChild("##SaveLevelGrid", ImVec2(0, 0), false);
+            int lcount = save_editor_level_count(cur_widx);
+            float grid_w = ImGui::GetContentRegionAvail().x;
+            float card_w = (grid_w - 24.0f) / 3.0f;
+            if (card_w < 160.0f) card_w = 160.0f;
+
+            for (int li = 0; li < lcount; li++) {
+                const SaveLevelMeta *meta = save_editor_get_level(cur_widx, li);
+                if (!meta) continue;
+                if (li % 3 != 0) ImGui::SameLine(0, 12);
+
+                ImGui::PushID(meta->slot_index);
+                ImGui::BeginChild("##LvlCard", ImVec2(card_w, 108), true);
+                if (fonts.bold) ImGui::PushFont(fonts.bold);
+                ImGui::Text("Level %d", li + 1);
+                if (fonts.bold) ImGui::PopFont();
+                ImGui::TextWrapped("%s", meta->name ? meta->name : "Level");
+
+                SaveLevelStatus &st = save_ui.data.levels[meta->slot_index];
+                if (ImGui::Checkbox("Complete", &st.complete)) save_ui.dirty = true;
+                ImGui::SameLine(0, 10);
+                if (ImGui::Checkbox("Bonus", &st.bonus_complete)) save_ui.dirty = true;
+                ImGui::EndChild();
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+
+            ImGui::EndChild();
+
+        } else if (active_tab == 3) {
+            // CO-OP & CONTROLS TAB
+            ImGui::BeginChild("##ControlsCard", ImVec2(0, 0), true);
+            if (fonts.bold) ImGui::PushFont(fonts.bold);
+            ImGui::Text("Co-op & Controls");
+            if (fonts.bold) ImGui::PopFont();
+            ImGui::Separator();
+
             for (int p = 0; p < 4; p++) {
-                ImGui::PushStyleColor(ImGuiCol_Button, badge_cols[p]);
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
-                char label[16];
-                snprintf(label, sizeof(label), "P%d", p + 1);
-                ImGui::Button(label, ImVec2(48, 32));
+                if (p > 0) ImGui::SameLine(0, 10);
+                bool active_p = (p == 0 && gp_count == 0) || (p < gp_count);
+                char pbuf[16];
+                snprintf(pbuf, sizeof(pbuf), "P%d", p + 1);
+                ImGui::PushStyleColor(ImGuiCol_Button, active_p ? PaperColors::PaperTeal : PaperColors::SoftCream);
+                ImGui::PushStyleColor(ImGuiCol_Text, active_p ? ImVec4(1, 1, 1, 1) : PaperColors::MutedInk);
+                paper_button_auto(pbuf, 54.0f, 34.0f);
                 ImGui::PopStyleColor(2);
-                ImGui::SameLine();
+            }
+            ImGui::Spacing();
+            for (int p = 0; p < 4; p++) {
                 if (p == 0 && gp_count == 0) {
-                    ImGui::Text("Keyboard (Default)");
+                    ImGui::TextWrapped("P1: Keyboard (Default)");
                 } else if (p < gp_count) {
                     const char *name = SDL_GetGamepadNameForID(gps[p]);
-                    ImGui::Text("%s", name ? name : "Connected Controller");
+                    ImGui::TextWrapped("P%d: %s", p + 1, name ? name : "Gamepad");
                 } else {
-                    ImGui::TextColored(PaperColors::MutedInk, "Waiting for controller...");
+                    ImGui::TextColored(PaperColors::MutedInk, "P%d: Not connected", p + 1);
                 }
             }
 
             ImGui::Spacing();
-            ImGui::Text("Control Guide");
             ImGui::Separator();
-            ImGui::BulletText("Move: Left Stick / WASD / Arrow Keys");
-            ImGui::BulletText("Rotate Left / Right: L / R (Q / E)");
-            ImGui::BulletText("Snip / Cut: A Button (Space / J)");
-            ImGui::BulletText("Reset Shape: Y Button (R)");
-            ImGui::BulletText("Crouch / Tiptoe: B / X (Shift / C)");
+            if (fonts.bold) ImGui::PushFont(fonts.bold);
+            ImGui::Text("Control Mapping Reference");
+            if (fonts.bold) ImGui::PopFont();
+            ImGui::Spacing();
+
+            if (ImGui::BeginTable("##CtrlMap", 2, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg)) {
+                ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Gamepad / Keyboard", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableHeadersRow();
+
+                const char *rows[][2] = {
+                    { "Move", "Left Stick / WASD / Arrow Keys" },
+                    { "Rotate Left / Right", "L / R (Q / E)" },
+                    { "Snip / Cut", "A Button (Space / J)" },
+                    { "Reset Shape", "Y Button (R)" },
+                    { "Crouch / Tiptoe", "B / X (Shift / C)" },
+                };
+                for (auto &r : rows) {
+                    ImGui::TableNextRow();
+                    ImGui::TableSetColumnIndex(0);
+                    ImGui::Text("%s", r[0]);
+                    ImGui::TableSetColumnIndex(1);
+                    ImGui::Text("%s", r[1]);
+                }
+                ImGui::EndTable();
+            }
             ImGui::EndChild();
-        } else if (active_tab == 3) {
+
+        } else if (active_tab == 4) {
             // GAME FILES TAB
             ImGui::BeginChild("##FilesCard", ImVec2(0, 0), true);
+            if (fonts.bold) ImGui::PushFont(fonts.bold);
             ImGui::Text("Game Files & Paths");
+            if (fonts.bold) ImGui::PopFont();
             ImGui::Separator();
-            ImGui::Text("Extracted Root: %s", game_root.c_str());
-            if (ImGui::Button("Change Extracted Folder...")) {
-                SDL_ShowOpenFolderDialog(on_folder_picked, &picker, win, game_root.c_str(), false);
+
+            ImGui::TextColored(PaperColors::MutedInk, "Extracted Folder:");
+            ImGui::TextWrapped("%s", game_root.c_str());
+            if (paper_button_auto("Select Extracted Folder...")) {
+                SDL_ShowOpenFolderDialog(on_folder_picked, &game_picker, win, game_root.c_str(), false);
             }
+
             ImGui::Spacing();
+            char save_dir_buf[512];
+            save_editor_resolve_dir(save_dir_buf, sizeof(save_dir_buf));
+            ImGui::TextColored(PaperColors::MutedInk, "Save Folder:");
+            ImGui::TextWrapped("%s", save_dir_buf);
+            if (paper_button_auto("Select Save Folder...")) {
+                SDL_ShowOpenFolderDialog(on_folder_picked, &save_picker, win, save_dir_buf, false);
+            }
+
+            ImGui::Spacing();
+            ImGui::Separator();
             ImGui::Text("  [%s] %s", has_exefs ? "OK" : "MISSING", exefs_main.c_str());
             ImGui::Text("  [%s] %s/", has_romfs ? "OK" : "MISSING", romfs_dir.c_str());
+            ImGui::Text("  [%s] generated/layout.c", has_layout ? "OK" : "MISSING");
             ImGui::Text("  [%s] build/pcgame.so", has_pcgame ? "OK" : "MISSING");
-            if (!files_ok) {
-                ImGui::Spacing();
-                ImGui::TextColored(PaperColors::SnipCoral,
-                    "Some required files are missing. Run `make pcgame` or select your extracted game folder.");
+
+            ImGui::Spacing();
+            ImGui::Separator();
+            if (fonts.bold) ImGui::PushFont(fonts.bold);
+            ImGui::Text("In-Launcher Code Generation & Build");
+            if (fonts.bold) ImGui::PopFont();
+
+            bool build_running = false;
+            {
+                std::lock_guard<std::mutex> lk(build_state.mtx);
+                build_running = build_state.running;
             }
+            if (build_running) ImGui::BeginDisabled();
+            if (paper_button_auto("Generate & Build Game Code")) {
+                build_state.start(game_root);
+            }
+            if (build_running) ImGui::EndDisabled();
+
+            if (build_running) {
+                ImGui::SameLine(0, 10);
+                if (paper_button_auto("Cancel Build")) {
+                    std::lock_guard<std::mutex> lk(build_state.mtx);
+                    build_state.cancel_requested = true;
+                }
+            }
+
+            ImGui::Spacing();
+            ImGui::BeginChild("##BuildLog", ImVec2(0, 0), true, ImGuiWindowFlags_HorizontalScrollbar);
+            if (fonts.mono) ImGui::PushFont(fonts.mono);
+            {
+                std::lock_guard<std::mutex> lk(build_state.mtx);
+                for (const auto &line : build_state.lines) {
+                    ImGui::TextUnformatted(line.c_str());
+                }
+                if (build_state.running) {
+                    ImGui::SetScrollHereY(1.0f);
+                }
+            }
+            if (fonts.mono) ImGui::PopFont();
+            ImGui::EndChild();
+
             ImGui::EndChild();
         }
 
@@ -903,5 +1333,8 @@ LauncherAction launcher_run(const char *root_dir) {
     SDL_DestroyWindow(win);
     SDL_Quit();
 
+    if (out_game_dir && out_game_dir_cap > 0) {
+        snprintf(out_game_dir, out_game_dir_cap, "%s", game_root.c_str());
+    }
     return result;
 }

@@ -167,3 +167,5 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 ## Iteration 29 (Step 3: Optimize pcgame.so compiler flags)
 - Added `GAME_CFLAGS ?= -O2 -march=native -fPIC -fno-strict-aliasing -fwrapv` in `Makefile` and rebuilt `build/pcgame.so`.
 - `./probe.py` `TIMEOUT` (30.049s), `fault=null`, `deepest_stage=first_present`, `ipc_calls=34515`; 95s real-time playable-level run locked at 60.0 fps (frames 5000..5500: avg 16.67ms, p50 16.66ms, p95 22.25ms, p99 24.57ms, max 26.07ms, 67.2% CPU).
+
+- **2026-12-02 (Polish & Features)**: Renamed all `SavageWind` / `SAVAGEWIND_*` references to `PaperCut` / `PAPERCUT_*` (0 matches); fixed `O_APPEND` `pwrite` bug & added persistent `save/` + MS-NRBF `save_editor` + `Save Editor` launcher tab; added `gpu_preference` (`auto`/`dedicated`/`integrated`) + `perfmon.c` (FPS, 1% low, CPU/RAM HUD); modernized `paper_theme` & `launcher.cpp` (auto-sized pill tabs, zero truncation, in-launcher `gen.py` + `make pcgame` codegen). `make papercut` and `make test` pass (rc=0).

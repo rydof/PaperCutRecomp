@@ -82,6 +82,7 @@ int main(int argc, char **argv) {
     trace_init();
     bool force_launcher = false;
     bool skip_launcher = false;
+    bool explicit_root = false;
     const char *root = "extracted";
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--probe")) {
@@ -95,6 +96,7 @@ int main(int argc, char **argv) {
             skip_launcher = true;
         } else if (argv[i][0] != '-') {
             root = argv[i];
+            explicit_root = true;
         }
     }
 
@@ -105,11 +107,18 @@ int main(int argc, char **argv) {
     bool is_vtime = (vtime_env && strcmp(vtime_env, "1") == 0);
     bool has_nvn_ui = (nvn_ui_env && strcmp(nvn_ui_env, "1") == 0);
 
+    static char chosen_dir[1024];
     if (!is_headless && !is_vtime) {
         settings_load();
+        if (!explicit_root && g_settings.game_dir[0]) {
+            root = g_settings.game_dir;
+        }
         if (force_launcher || (has_nvn_ui && !skip_launcher && g_settings.show_launcher)) {
-            if (launcher_run(root) == LAUNCHER_QUIT) {
+            if (launcher_run(root, chosen_dir, sizeof chosen_dir) == LAUNCHER_QUIT) {
                 return 0;
+            }
+            if (chosen_dir[0]) {
+                root = chosen_dir;
             }
             settings_load();
         }

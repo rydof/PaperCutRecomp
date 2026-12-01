@@ -57,7 +57,7 @@ test-fs-cmd22:
 test-fs-cmd51:
 	@mkdir -p build/test
 	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -Iruntime/compat -o build/test/test_fs_cmd51 tests/test_fs_cmd51.c runtime/services/fs.c runtime/romfs_image.c runtime/settings.c -lm
-	build/test/test_fs_cmd51
+	PAPERCUT_EPHEMERAL_SAVE=1 build/test/test_fs_cmd51
 
 test-hid-service:
 	@mkdir -p build/test
