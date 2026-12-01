@@ -138,9 +138,9 @@ STUB(glyphs_sheet_known);
 STUB(hw_illust_draw);
 STUB(hw_illust_which);
 STUB(input_aiming);
-STUB(input_focus_update);
+__attribute__((weak)) void input_focus_update(void *w) { (void)w; }
 __attribute__((weak)) void input_frame(uint64_t frame) { (void)frame; }
-STUB(input_handle_event);
+__attribute__((weak)) void input_handle_event(const void *e) { (void)e; }
 STUB(input_mouse_update);
 STUB(input_user_blocked);
 STUB(menu_apply_window_requests);

@@ -1,9 +1,12 @@
 // Minimal HID setup needed to initialize the guest's Npad service.
 #include <string.h>
+#include <strings.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <pthread.h>
 #include <sys/mman.h>
 
+#include "hid.h"
 #include "../hle.h"
 #include "../ipc.h"
 #include "../kernel.h"
@@ -33,6 +36,16 @@ static uint64_t g_hid_sample;
 static uint8_t *g_hid_shmem;
 static uint64_t g_hid_shmem_sample;
 static uint64_t g_hid_frame;
+static int g_hid_explicit_frame;
+
+typedef struct {
+    int connected;
+    uint64_t buttons;
+    int32_t lx, ly, rx, ry;
+} HostNpadState;
+
+static HostNpadState g_host_npad[8];
+static pthread_mutex_t g_host_npad_mu = PTHREAD_MUTEX_INITIALIZER;
 
 RT_ON_RESET(hid_reset) {
     g_hid_shared_memory = NULL;
@@ -41,6 +54,106 @@ RT_ON_RESET(hid_reset) {
     g_hid_shmem = NULL;
     g_hid_shmem_sample = 0;
     g_hid_frame = 0;
+    g_hid_explicit_frame = 0;
+    pthread_mutex_lock(&g_host_npad_mu);
+    memset(g_host_npad, 0, sizeof g_host_npad);
+    g_host_npad[0].connected = 1;
+    pthread_mutex_unlock(&g_host_npad_mu);
+}
+
+void hid_host_set_state(uint32_t player, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
+    if (player >= 8) return;
+    pthread_mutex_lock(&g_host_npad_mu);
+    g_host_npad[player].connected = 1;
+    g_host_npad[player].buttons = buttons;
+    g_host_npad[player].lx = lx;
+    g_host_npad[player].ly = ly;
+    g_host_npad[player].rx = rx;
+    g_host_npad[player].ry = ry;
+    pthread_mutex_unlock(&g_host_npad_mu);
+}
+
+void hid_host_set_connected(uint32_t player, int connected) {
+    if (player >= 8) return;
+    pthread_mutex_lock(&g_host_npad_mu);
+    g_host_npad[player].connected = connected ? 1 : 0;
+    if (!connected) {
+        g_host_npad[player].buttons = 0;
+        g_host_npad[player].lx = g_host_npad[player].ly = 0;
+        g_host_npad[player].rx = g_host_npad[player].ry = 0;
+    }
+    pthread_mutex_unlock(&g_host_npad_mu);
+}
+
+static uint64_t hid_parse_button_token(const char *tok, size_t len) {
+    if (!tok || !len) return 0;
+    if (len > 2 && tok[0] == '0' && (tok[1] == 'x' || tok[1] == 'X')) {
+        char buf[32];
+        if (len >= sizeof buf) return 0;
+        memcpy(buf, tok, len);
+        buf[len] = '\0';
+        return (uint64_t)strtoull(buf, NULL, 16);
+    }
+    static const struct { const char *name; uint64_t bit; } map[] = {
+        {"A", HID_BTN_A}, {"B", HID_BTN_B}, {"X", HID_BTN_X}, {"Y", HID_BTN_Y},
+        {"STICKL", HID_BTN_STICK_L}, {"STICKR", HID_BTN_STICK_R},
+        {"L", HID_BTN_L}, {"R", HID_BTN_R}, {"ZL", HID_BTN_ZL}, {"ZR", HID_BTN_ZR},
+        {"PLUS", HID_BTN_PLUS}, {"MINUS", HID_BTN_MINUS},
+        {"LEFT", HID_BTN_LEFT}, {"UP", HID_BTN_UP}, {"RIGHT", HID_BTN_RIGHT}, {"DOWN", HID_BTN_DOWN},
+        {"SL", HID_BTN_LEFT_SL | HID_BTN_RIGHT_SL}, {"SR", HID_BTN_LEFT_SR | HID_BTN_RIGHT_SR},
+    };
+    for (size_t i = 0; i < sizeof map / sizeof map[0]; i++) {
+        if (strlen(map[i].name) == len && strncasecmp(tok, map[i].name, len) == 0)
+            return map[i].bit;
+    }
+    return 0;
+}
+
+int hid_script_eval(const char *spec, uint64_t frame, uint64_t *buttons_out,
+                    int32_t *lx_out, int32_t *ly_out, int32_t *rx_out, int32_t *ry_out) {
+    if (buttons_out) *buttons_out = 0;
+    if (lx_out) *lx_out = 0;
+    if (ly_out) *ly_out = 0;
+    if (rx_out) *rx_out = 0;
+    if (ry_out) *ry_out = 0;
+    if (!spec || !*spec) return 0;
+
+    uint64_t btns = 0;
+    int32_t lx = 0, ly = 0, rx = 0, ry = 0;
+    const char *p = spec;
+    while (*p) {
+        while (*p == ',' || *p == ';' || *p == ' ' || *p == '\t') p++;
+        if (!*p) break;
+        const char *end = p;
+        while (*end && *end != ',' && *end != ';') end++;
+        const char *c1 = memchr(p, ':', (size_t)(end - p));
+        const char *c2 = c1 ? memchr(c1 + 1, ':', (size_t)(end - (c1 + 1))) : NULL;
+        if (c1 && c2) {
+            uint64_t start = strtoull(c1 + 1, NULL, 0);
+            uint64_t hold = strtoull(c2 + 1, NULL, 0);
+            if (frame >= start && frame < start + hold) {
+                const char *tp = p;
+                while (tp < c1) {
+                    const char *plus = memchr(tp, '+', (size_t)(c1 - tp));
+                    const char *tend = plus ? plus : c1;
+                    size_t tlen = (size_t)(tend - tp);
+                    if (tlen > 3 && strncasecmp(tp, "LX=", 3) == 0) lx = atoi(tp + 3);
+                    else if (tlen > 3 && strncasecmp(tp, "LY=", 3) == 0) ly = atoi(tp + 3);
+                    else if (tlen > 3 && strncasecmp(tp, "RX=", 3) == 0) rx = atoi(tp + 3);
+                    else if (tlen > 3 && strncasecmp(tp, "RY=", 3) == 0) ry = atoi(tp + 3);
+                    else btns |= hid_parse_button_token(tp, tlen);
+                    tp = plus ? plus + 1 : c1;
+                }
+            }
+        }
+        p = end;
+    }
+    if (buttons_out) *buttons_out = btns;
+    if (lx_out) *lx_out = lx;
+    if (ly_out) *ly_out = ly;
+    if (rx_out) *rx_out = rx;
+    if (ry_out) *ry_out = ry;
+    return 1;
 }
 
 int hid_inject_enabled(void) {
@@ -201,28 +314,48 @@ static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
     int rw = getenv("PAPERCUT_HID_READ_WATCH") != NULL;
     if (rw) mprotect(g_hid_shmem, HID_SHMEM_SIZE, PROT_READ | PROT_WRITE);
     uint64_t sample = ++g_hid_shmem_sample;
-    uint64_t buttons = hid_inject_enabled() ? hid_inject_buttons(now_ms) : 0;
+    uint64_t buttons = 0;
     int32_t lx = 0, ly = 0, rx = 0, ry = 0;
-    const char *ev;
-    if (hid_inject_enabled()) {
+    const char *script = getenv("PAPERCUT_HID_SCRIPT");
+    if (script && *script) {
+        hid_script_eval(script, frame, &buttons, &lx, &ly, &rx, &ry);
+    } else if (hid_inject_enabled()) {
+        buttons = hid_inject_buttons(now_ms);
+        const char *ev;
         if ((ev = getenv("PAPERCUT_HID_LX"))) lx = atoi(ev);
         if ((ev = getenv("PAPERCUT_HID_LY"))) ly = atoi(ev);
         if ((ev = getenv("PAPERCUT_HID_RX"))) rx = atoi(ev);
         if ((ev = getenv("PAPERCUT_HID_RY"))) ry = atoi(ev);
     }
+    HostNpadState host[8];
+    pthread_mutex_lock(&g_host_npad_mu);
+    memcpy(host, g_host_npad, sizeof host);
+    pthread_mutex_unlock(&g_host_npad_mu);
+
+    uint64_t p0_btns = buttons | host[0].buttons;
+    int32_t p0_lx = host[0].lx ? host[0].lx : lx;
+    int32_t p0_ly = host[0].ly ? host[0].ly : ly;
+    int32_t p0_rx = host[0].rx ? host[0].rx : rx;
+    int32_t p0_ry = host[0].ry ? host[0].ry : ry;
+
     for (unsigned id = 0; id < 10; id++) {
         uint8_t *npad = g_hid_shmem + HID_NPAD_BASE + id * HID_NPAD_STRIDE;
         uint32_t style = 0;
+        uint64_t b = 0;
+        int32_t nlx = 0, nly = 0, nrx = 0, nry = 0;
         if (id == 0) {
             const char *se = getenv("PAPERCUT_HID_STYLE");
             style = (se && *se) ? (uint32_t)strtoul(se, NULL, 0) : HID_STYLE_JOYDUAL;
+            b = p0_btns; nlx = p0_lx; nly = p0_ly; nrx = p0_rx; nry = p0_ry;
         } else if (id == 8) {
             style = HID_STYLE_HANDHELD;
+            b = p0_btns; nlx = p0_lx; nly = p0_ly; nrx = p0_rx; nry = p0_ry;
+        } else if (id < 8 && host[id].connected) {
+            style = HID_STYLE_JOYDUAL;
+            b = host[id].buttons;
+            nlx = host[id].lx; nly = host[id].ly; nrx = host[id].rx; nry = host[id].ry;
         }
-        uint64_t b = (id == 0 || id == 8) ? buttons : 0;
-        hid_shmem_write_npad(npad, style, sample, b, (id == 0 || id == 8) ? lx : 0,
-                             (id == 0 || id == 8) ? ly : 0, (id == 0 || id == 8) ? rx : 0,
-                             (id == 0 || id == 8) ? ry : 0);
+        hid_shmem_write_npad(npad, style, sample, b, nlx, nly, nrx, nry);
     }
     (void)frame;
     (void)buttons;
@@ -245,8 +378,11 @@ bool rt_fault_watch(uint64_t fault_addr, uint64_t host_pc) {
         static unsigned npad_hits;
         if (npad_hits++ < 30 || (npad_hits % 200 == 0)) {
             uint64_t val = *(const volatile uint64_t *)(uintptr_t)(fault_addr & ~7ull);
-            fprintf(stderr, "[hid-watch-npad] hit #%u off=0x%llx val=0x%llx sample=%llu frame=%llu\n",
-                    npad_hits, (unsigned long long)off, (unsigned long long)val,
+            const uint8_t *lifo0 = g_hid_shmem + HID_NPAD_BASE + g_hid_npad_lifo_off[0];
+            uint64_t tail = *(const volatile uint64_t *)(lifo0 + 0x10);
+            uint64_t btns = *(const volatile uint64_t *)(lifo0 + 0x20 + (tail % HID_NPAD_LIFO_COUNT) * HID_NPAD_ENTRY_SIZE + 0x10);
+            fprintf(stderr, "[hid-watch-npad] hit #%u off=0x%llx val=0x%llx btns=0x%llx sample=%llu frame=%llu\n",
+                    npad_hits, (unsigned long long)off, (unsigned long long)val, (unsigned long long)btns,
                     (unsigned long long)g_hid_shmem_sample, (unsigned long long)g_hid_frame);
         }
     } else {
@@ -276,8 +412,14 @@ void hid_shmem_on_map(KSharedMem *s) {
 
 void input_frame(uint64_t frame) {
     trace_note("hid-frame", frame, 0, NULL);
-    if (frame) g_hid_frame = frame;
-    else g_hid_frame++;
+    if (frame) {
+        g_hid_explicit_frame = 1;
+        g_hid_frame = frame;
+    } else if (!g_hid_explicit_frame) {
+        g_hid_frame++;
+    } else {
+        return;
+    }
     hid_shmem_update_locked(g_hid_frame, hid_frame_now_ms());
 }
 

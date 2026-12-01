@@ -125,3 +125,12 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Fixed `runtime/services/hid.c`: single-bit Npad style (`id=0` `0x04` JoyDual, `id=8` `0x02` Handheld), removed `+0x4208` LIFO overwrite, added `PAPERCUT_HID_PULSE_MS`, gated `HLE_FUNC` behind `PAPERCUT_HID_HLE`.
 - Verified Criterion 1 (bit-identical virtual-time baselines at frame 20 `62cf403ed759...` and frame 60 `a6c7c1d280a8...`, `mean_abs_diff=0.0000`), Criterion 2 (`PAPERCUT_HID_READ_WATCH=1`: 36,000+ Npad reads at `0x9a00`/`0xa0e0`/`0x31a00`/`0x320e0` with advancing `sample` 1..3273), and Criterion 3 (frame 3380 pulsed A: Run 1 `mean_abs_diff=121.5550` `pixels_gt_30_ratio=0.7246`, Run 2 `mean_abs_diff=122.0822` `pixels_gt_30_ratio=0.7277`).
 - Updated `tools/input_response_check.py`; `make test` rc=0.
+
+## Iteration 21 (Verify starting state on branch `test`)
+- Branch `test` (HEAD `3491539`), `make test` rc=0, `./probe.py` `TIMEOUT` (30.058s), fingerprint `1fc297c8dd3c` (vs `07a7766f4493` in `HANDOFF.md`), `deepest_stage=first_present`, `distinct_services=14`, `ipc_calls=24127`, `distinct_functions=3834`.
+- Next: inspect existing `out/frames/title_baseline_3380.png` and `out/frames/title_injected_3380.png`, then implement `hid_script_eval`, `hid_host_set_state`, and SDL3 input.
+
+## Iteration 22 (Scripted input sequence + SDL3 keyboard/gamepad controls)
+- Added `runtime/services/hid.h`, `hid_script_eval`, `hid_host_set_state`, `hid_host_set_connected`, and `PAPERCUT_HID_SCRIPT` support in `runtime/services/hid.c` with TDD tests in `tests/test_hid_service.c`.
+- Added `runtime/hid_sdl.c` (SDL3 keyboard WASD/arrows/buttons + gamepad hotplug/axes/triggers) and weak `input_focus_update`/`input_handle_event` in `runtime/compat/stubs.c`.
+- `make test` rc=0 and `make -j4 papercut` succeeded cleanly. Next: add multi-frame capture helper and navigate from title screen to playable level.

@@ -5,6 +5,7 @@
 
 #include "runtime/hle.h"
 #include "runtime/ipc.h"
+#include "runtime/services/hid.h"
 
 extern Service *hid_service_new(void);
 extern int hid_inject_enabled(void);
@@ -259,6 +260,72 @@ int main(void) {
         assert(hid_inject_buttons(500) == 0ull);
         unsetenv("PAPERCUT_HID_PULSE_MS");
         unsetenv("PAPERCUT_HID_BUTTONS");
+    }
+
+    // Scripted input sequence: BUTTON:START_FRAME:HOLD_FRAMES
+    {
+        uint64_t btns = 0;
+        int32_t lx = 0, ly = 0, rx = 0, ry = 0;
+        assert(hid_script_eval(NULL, 100, &btns, &lx, &ly, &rx, &ry) == 0);
+        assert(hid_script_eval("", 100, &btns, &lx, &ly, &rx, &ry) == 0);
+
+        const char *spec = "A:100:15,DOWN:110:10;L+R:140:5,0x401:200:2,LX=24000:300:10,LY=-24000:300:10";
+        assert(hid_script_eval(spec, 99, &btns, &lx, &ly, &rx, &ry) == 1);
+        assert(btns == 0 && lx == 0 && ly == 0);
+        assert(hid_script_eval(spec, 100, &btns, &lx, &ly, &rx, &ry) == 1);
+        assert(btns == HID_BTN_A);
+        assert(hid_script_eval(spec, 112, &btns, &lx, &ly, &rx, &ry) == 1);
+        assert(btns == (HID_BTN_A | HID_BTN_DOWN));
+        assert(hid_script_eval(spec, 115, &btns, &lx, &ly, &rx, &ry) == 1);
+        assert(btns == HID_BTN_DOWN);
+        assert(hid_script_eval(spec, 120, &btns, &lx, &ly, &rx, &ry) == 1);
+        assert(btns == 0);
+        assert(hid_script_eval(spec, 142, &btns, &lx, &ly, &rx, &ry) == 1);
+        assert(btns == (HID_BTN_L | HID_BTN_R));
+        assert(hid_script_eval(spec, 201, &btns, &lx, &ly, &rx, &ry) == 1);
+        assert(btns == 0x401ull);
+        assert(hid_script_eval(spec, 305, &btns, &lx, &ly, &rx, &ry) == 1);
+        assert(lx == 24000 && ly == -24000 && rx == 0 && ry == 0);
+    }
+
+    // Host input + PAPERCUT_HID_SCRIPT + explicit frame tracking in shared memory
+    {
+        unsigned char *shmem = calloc(1, 0x40000);
+        assert(shmem);
+        shared_memory.guest_addr = (uint64_t)(uintptr_t)shmem;
+        shared_memory.size = 0x40000;
+        hid_shmem_on_map(&shared_memory);
+
+        hid_host_set_state(0, HID_BTN_B, 1000, -2000, 0, 0);
+        input_frame(50);
+        unsigned npad0 = 0x9A00u;
+        unsigned lifo0 = npad0 + 0x28u;
+        uint64_t tail = 0;
+        memcpy(&tail, shmem + lifo0 + 0x10, 8);
+        unsigned eoff = lifo0 + 0x20 + (unsigned)tail * 0x30u;
+        uint64_t btns = 0;
+        int32_t lx = 0, ly = 0;
+        memcpy(&btns, shmem + eoff + 0x10, 8);
+        memcpy(&lx, shmem + eoff + 0x18, 4);
+        memcpy(&ly, shmem + eoff + 0x1c, 4);
+        assert(btns == HID_BTN_B);
+        assert(lx == 1000 && ly == -2000);
+
+        hid_host_set_state(0, 0, 0, 0, 0, 0);
+        setenv("PAPERCUT_HID_SCRIPT", "A:60:5", 1);
+        input_frame(60);
+        memcpy(&tail, shmem + lifo0 + 0x10, 8);
+        eoff = lifo0 + 0x20 + (unsigned)tail * 0x30u;
+        memcpy(&btns, shmem + eoff + 0x10, 8);
+        assert(btns == HID_BTN_A);
+        // Explicit frame tracking: input_frame(0) must not advance past frame 60
+        input_frame(0);
+        memcpy(&tail, shmem + lifo0 + 0x10, 8);
+        eoff = lifo0 + 0x20 + (unsigned)tail * 0x30u;
+        memcpy(&btns, shmem + eoff + 0x10, 8);
+        assert(btns == HID_BTN_A);
+        unsetenv("PAPERCUT_HID_SCRIPT");
+        free(shmem);
     }
 
     puts("test_hid_service: OK");

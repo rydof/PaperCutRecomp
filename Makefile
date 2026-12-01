@@ -10,7 +10,7 @@ SDL3_LIBS := $(shell pkg-config --libs sdl3 2>/dev/null)
 RUNTIME_SOURCES = runtime/main.c runtime/loader.c runtime/dispatch.c runtime/gamelib.c \
 	runtime/kernel.c runtime/ksync.c runtime/ipc.c runtime/prof_stub.c runtime/boot_stubs.c \
 	runtime/hle/setjmp.c runtime/services/vi.c runtime/services/am.c runtime/services/fs.c \
-	runtime/services/hid.c runtime/services/nvdrv.c runtime/services/audio.c runtime/services/set.c \
+	runtime/services/hid.c runtime/hid_sdl.c runtime/services/nvdrv.c runtime/services/audio.c runtime/services/set.c \
 	runtime/frame.c runtime/real_frame.c runtime/ui_synthetic.c runtime/ui_backend.c runtime/romfs_image.c runtime/platform/linux.c \
 	runtime/hle/binder.c runtime/trace.c runtime/compat/stubs.c
 # NVN HLE + Vulkan backend, ported from SavageWindsRecomp. BOTW-only features are stubbed in runtime/compat.

@@ -3566,7 +3566,7 @@ presented:
     extern void input_frame(uint64_t frame);
     extern uint64_t framepace_script_frame(uint64_t presented);
     uint64_t script_frame = framepace_script_frame(total_frames);  // (SAVAGEWIND_SCRIPT_CLOCK: 30ths of a second)
-    input_frame(script_frame);
+    input_frame(script_frame ? script_frame : total_frames);
     pgo_frame();
     {   // SAVAGEWIND_EXIT_AT=<frame> (counted as SAVAGEWIND_INPUT): end the run there
         static long exit_at = -1;
