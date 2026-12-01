@@ -198,7 +198,7 @@ static void core_best_update(Core *k) {  // (k->m held)
     static int off = -1;
     if (off < 0) {
         const char *e = getenv("SAVAGEWIND_NO_PREEMPT");
-        off = e ? (strcmp(e, "0") != 0) : 1;
+        off = e ? (strcmp(e, "0") != 0) : 0;
     }
     int best = INT_MAX;
     if (probe_serial()) {

@@ -1264,7 +1264,8 @@ static void present_pace(int interval) {
         if (!period) return;
     }
     uint64_t target = last + period, now = plat_now_ns();
-    if (last && now < target) kernel_sleep_until_ns(target);
+    uint64_t wake = target > 750000 ? target - 750000 : target;
+    if (last && now < wake) kernel_sleep_until_ns(wake);
     uint64_t t1 = plat_now_ns();
     if (t1 > now) trace_wait_prof_record("present_pace", (uint64_t)interval, t1 - now);
     g_pace_sleep_ns += t1 - now;

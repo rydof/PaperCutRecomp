@@ -22,7 +22,9 @@ NVN_SOURCES = runtime/nvn/nvn_boot.c runtime/nvn/astc.c runtime/nvn/cmdbuf.c run
 	runtime/nvn/vulkan/spirv.c runtime/nvn/vulkan/textures.c runtime/nvn/vulkan/tex_geometry.c runtime/nvn/vulkan/vram.c \
 	runtime/nvn/vulkan/vma.cpp
 NVN_INCLUDES = -Iruntime/compat -Iruntime/nvn/vulkan
-NVN_CFLAGS = -std=gnu11 -DSW_PROF_DISABLE -Dui_run=nvn_vk_ui_run $(NVN_INCLUDES)
+TRANSLATOR_ID := $(shell sha256sum runtime/nvn/maxwell/translate.c | cut -c1-16)
+SPIRV_ID := $(shell sha256sum runtime/nvn/vulkan/spirv.c | cut -c1-16)
+NVN_CFLAGS = -std=gnu11 -DSW_PROF_DISABLE -Dui_run=nvn_vk_ui_run -DTRANSLATOR_ID=\"$(TRANSLATOR_ID)\" -DSPIRV_ID=\"$(SPIRV_ID)\" $(NVN_INCLUDES)
 RUNTIME_LIBS = -ldl -lpthread -lm $(SDL3_LIBS) -lvulkan -lshaderc_shared -lz -lstdc++
 GAME_C_SOURCES := $(shell find $(GEN) -type f -name '*.c' 2>/dev/null | sort)
 GAME_OBJECTS := $(patsubst $(GEN)/%.c,build/pcgame/%.o,$(GAME_C_SOURCES)) build/pcgame/gamelib_entry.o

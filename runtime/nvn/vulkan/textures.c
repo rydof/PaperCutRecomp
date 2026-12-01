@@ -1809,11 +1809,20 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
                 uint8_t *blocks = malloc((uint64_t)l.wb * l.hb * 16);
                 if (linear) for (uint32_t y = 0; y < l.hb; y++) memcpy(blocks + (uint64_t)y * l.wb * 16, src + (uint64_t)y * t->stride, l.wb * 16);
                 else tegra_deswizzle(src, blocks, l.wb, l.hb, 1, 16, l.block_height_log2, l.block_depth_log2);
-                VkSpan s = vk_transient((uint64_t)l.w * l.h * 4, 16);
+                uint64_t out_bytes = (uint64_t)l.w * l.h * 4;
+                VkSpan s = vk_transient(out_bytes, 16);
+                static __thread uint8_t *astc_scratch = NULL;
+                static __thread uint64_t astc_scratch_cap = 0;
+                if (astc_scratch_cap < out_bytes) {
+                    uint8_t *p = realloc(astc_scratch, out_bytes);
+                    if (p) { astc_scratch = p; astc_scratch_cap = out_bytes; }
+                }
+                uint8_t *dst = (astc_scratch && astc_scratch_cap >= out_bytes) ? astc_scratch : s.ptr;
                 uint64_t at0 = SDL_GetTicksNS();
-                astc_decode_ldr(blocks, l.w, l.h, b->astc_bw, b->astc_bh, b->astc_srgb, s.ptr);
+                astc_decode_ldr(blocks, l.w, l.h, b->astc_bw, b->astc_bh, b->astc_srgb, dst);
+                if (dst != s.ptr) memcpy(s.ptr, dst, out_bytes);
                 perfcount_add(PC_ASTC_NS, SDL_GetTicksNS() - at0);
-                perfcount_add(PC_ASTC_BYTES, (uint64_t)l.w * l.h * 4);
+                perfcount_add(PC_ASTC_BYTES, out_bytes);
                 free(blocks);
                 VkBufferImageCopy rg = {.bufferOffset = s.off, .bufferRowLength = l.w, .bufferImageHeight = l.h,
                                         .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, lv, layer, 1},

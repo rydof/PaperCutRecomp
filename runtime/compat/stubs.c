@@ -17,7 +17,7 @@
 #include "rt.h"
 
 // Backend data the ported code reads and writes.
-Settings g_settings = { .gpu = -1, .vsync = VSYNC_DEFAULT, .hdr = HDR_OFF };
+Settings g_settings = { .gpu = -1, .vsync = VSYNC_DEFAULT, .hdr = HDR_OFF, .async_shaders = true };
 GameSites g_site;
 FgVk g_fg_vk;
 _Atomic uint64_t g_perfcount[PC_COUNT];
@@ -237,7 +237,7 @@ STUB(vk_dlss_apply);
 STUB(vk_dlss_available);
 STUB(vk_dlssg_dispatch);
 STUB(vk_dlssg_live);
-STUB(vk_dlssg_max_mult);
+int vk_dlssg_max_mult(void) { return 1; }
 STUB(vk_dlssg_release);
 STUB(vk_dlss_init);
 STUB(vk_dlss_required_device_extensions);
