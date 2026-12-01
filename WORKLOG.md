@@ -155,3 +155,7 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Defaulted `SAVAGEWIND_ONE_CORE=1` and `SAVAGEWIND_NO_PREEMPT=1` (opt-out via `=0`) in `runtime/kernel.c` to prevent multi-core Unity JobQueue livelock.
 - Changed `AUDOUT_RELEASE_DELAY_NS` to 10ms (`runtime/services/audio.c`) and `audio_pump_thread` interval to 16.67ms (`runtime/main.c`) to prevent prio-29 audio thread from starving prio-44 game threads.
 - Verified `make test` rc=0, `./probe.py` (`deepest_stage=first_present`, `fault=null`), 20s real-time hidden windowed run (1057 frames, ~56-60 fps), `out/frames/window_title.png` (1280x720, 43301 colors), and `out/frames/window_playable.png` (1280x720, 42774 colors).
+
+## Iteration 27 (Step 1: Eliminate hid_call_real symbol-table scans)
+- Gated `nn::hid::GetNpadStyleSet`/`GetNpadState*`/`GetNpadStates*` in `hle_lookup_impl` (`runtime/dispatch.c`) behind `PAPERCUT_HID_HLE` with TDD test in `tests/test_hle_binding.c`, and added a 16-entry symbol cache in `hid_call_real` (`runtime/services/hid.c`).
+- `make test` rc=0; 95s real-time playable-level run improved from 31.9 fps (avg 31.34ms, p50 31.82ms, 96.4% CPU) to 59.2 fps (avg 16.90ms, p50 16.68ms, p95 27.59ms, max 35.07ms, 80.3% CPU).

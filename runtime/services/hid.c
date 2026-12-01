@@ -249,8 +249,24 @@ static void hid_inject_log(const char *what, uint32_t id, uint64_t buttons, uint
 }
 
 static void hid_call_real(Cpu *c, const char *name) {
-    uint64_t addr = loader_find_symbol_in("sdk", name);
-    if (!addr) addr = loader_find_symbol(name);
+    static struct { const char *name; uint64_t addr; } cache[16];
+    static int ncache;
+    uint64_t addr = 0;
+    for (int i = 0; i < ncache; i++) {
+        if (cache[i].name == name || !strcmp(cache[i].name, name)) {
+            addr = cache[i].addr;
+            break;
+        }
+    }
+    if (!addr) {
+        addr = loader_find_symbol_in("sdk", name);
+        if (!addr) addr = loader_find_symbol(name);
+        if (addr && ncache < 16) {
+            cache[ncache].name = name;
+            cache[ncache].addr = addr;
+            ncache++;
+        }
+    }
     if (addr) guest_call(c, addr);
     else { LOG("[hid] missing SDK symbol %s\n", name); c->x[0] = 0; }
 }

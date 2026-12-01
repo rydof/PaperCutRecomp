@@ -10,6 +10,8 @@
 // Local entries stand in for runtime/nvn/nvn_boot.c so this test covers the lookup gate alone.
 HLE_FUNC("nvnBootstrapLoader", test_bootstrap_loader) { (void)c; }
 HLE_FUNC("nvnDeviceGetProcAddress", test_device_get_proc_address) { (void)c; }
+HLE_FUNC("_ZN2nn3hid15GetNpadStyleSetERKj", test_hid_style_set) { (void)c; }
+HLE_FUNC("_ZN2nn3hid12GetNpadStateEPNS0_16NpadFullKeyStateERKj", test_hid_npad_state) { (void)c; }
 HLE_FUNC("hle_binding_control", test_control) { (void)c; }
 
 static void expect_impl(const char *name, int present) {
@@ -33,6 +35,16 @@ int main(void) {
     expect_nvn(1);
     setenv("PAPERCUT_NVN_UI", "vulkan", 1);
     expect_nvn(1);
+
+    unsetenv("PAPERCUT_HID_HLE");
+    expect_impl("_ZN2nn3hid15GetNpadStyleSetERKj", 0);
+    expect_impl("_ZN2nn3hid12GetNpadStateEPNS0_16NpadFullKeyStateERKj", 0);
+    setenv("PAPERCUT_HID_HLE", "0", 1);
+    expect_impl("_ZN2nn3hid15GetNpadStyleSetERKj", 0);
+    expect_impl("_ZN2nn3hid12GetNpadStateEPNS0_16NpadFullKeyStateERKj", 0);
+    setenv("PAPERCUT_HID_HLE", "1", 1);
+    expect_impl("_ZN2nn3hid15GetNpadStyleSetERKj", 1);
+    expect_impl("_ZN2nn3hid12GetNpadStateEPNS0_16NpadFullKeyStateERKj", 1);
 
     puts("test_hle_binding: OK");
     return 0;

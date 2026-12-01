@@ -39,6 +39,12 @@ HostFn hle_lookup_impl(const char *name) {
     if (name && !ui_backend_use_vulkan() &&
         (!strcmp(name, "nvnBootstrapLoader") || !strcmp(name, "nvnDeviceGetProcAddress")))
         return NULL;
+    if (name && (!strncmp(name, "_ZN2nn3hid15GetNpadStyleSetERKj", 32) ||
+                 !strncmp(name, "_ZN2nn3hid12GetNpadState", 24) ||
+                 !strncmp(name, "_ZN2nn3hid13GetNpadStates", 25))) {
+        const char *hid_hle = getenv("PAPERCUT_HID_HLE");
+        if (!hid_hle || !*hid_hle || !strcmp(hid_hle, "0")) return NULL;
+    }
     const HleImpl *start = __start_hle_impls, *stop = __stop_hle_impls;
     if (!start || !stop) return NULL;
     for (const HleImpl *p = start; p < stop; p++)
