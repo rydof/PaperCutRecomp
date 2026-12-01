@@ -8,6 +8,7 @@
 #include "../kernel.h"
 #include "../platform.h"
 #include "../prof.h"
+#include "../trace.h"
 #include "compat/perfmon.h"
 #include "nvn.h"
 #include "compat/output_scale.h"  // (dynamic_res_tick: Video > Advanced > Dynamic resolution)
@@ -1257,6 +1258,7 @@ static void present_pace(int interval) {
     uint64_t target = last + period, now = plat_now_ns();
     if (last && now < target) kernel_sleep_until_ns(target);
     uint64_t t1 = plat_now_ns();
+    if (t1 > now) trace_wait_prof_record("present_pace", (uint64_t)interval, t1 - now);
     g_pace_sleep_ns += t1 - now;
     now = t1;
     last = last && now < target + period ? target : now;  // (steady cadence; after a long frame, start again)

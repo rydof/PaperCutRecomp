@@ -86,3 +86,13 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - no1 vs no2 (baseline vs baseline, noise): totalA=2635717 totalB=2590681 ndiff=47 distinct=4678/4678
 - no1 vs yes (baseline vs injected, signal): totalA=2635717 totalB=2618547 ndiff=47 distinct=4678/4678 (same fns)
 - CONCLUSION: run-to-run call-count noise (per-run frame-count variation) == injected-vs-baseline; no input REACTION signal non-pixel either. Falsified `PAPERCUT_AUDIO_OFF` noise-reduction (reverted; make test rc=0; git diff clean). Pixel `response_detected=true` unreachable given noise floor >= signal. make test green; nothing to commit; NOT claiming input verified.
+
+## Iteration 13 (Step 1: O1 CPU vs wall measurement)
+- Verified O1 (`build/papercut` + `pcgame.so -O1`): probe mode 35s `wall=35.009s cpu=36.017s ratio=1.029`; Vulkan headless 25s `wall=25.216s cpu=27.061s ratio=1.073`, `frame 27 @t=6.1s 12.7 fps max 222ms` (100% CPU-bound, ~10-40x faster than O0's 0.3-1.5 fps in HANDOFF.md).
+- Discrepancy vs HANDOFF.md: no O0 `.so` backup exists in `/tmp`; `0xea01` WaitSynchronization in probe mode is `tid=0x50 handle=0x10c timeout=0x0` (non-blocking poll, not a blocking timeout).
+- `make test` rc=0; `./probe.py` fingerprint `07a7766f4493` (`TIMEOUT`, `first_present`). Next: Step 2 off-CPU accounting.
+
+## Iteration 14 (Steps 2 & 3: off-CPU accounting + 0x10c handle diagnosis)
+- Added env-gated `PAPERCUT_WAIT_PROF=1` in `runtime/trace.c` + `kernel.c`/`nvn/objects.c`; top waits in 20s VK headless are `cond_wait` (worker threads waiting on main/GPU, not `present_pace` or `wait_sync`).
+- Identified `0x10c` via `PAPERCUT_WAIT_TRACE=1`: created by `appletOE` cmd 0 (`am_init_once` `msg_event_r`). `0xea01` is a legitimate `timeout=0` non-blocking poll on an empty applet message queue (no signal missing).
+- `make test` rc=0 (`test-trace`, `test-kernel`, `test-probe`). Next: Step 4 virtual time.

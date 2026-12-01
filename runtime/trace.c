@@ -31,7 +31,7 @@ typedef struct { uint64_t addr; bool used; } FnSlot;
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_dump_lock = PTHREAD_MUTEX_INITIALIZER;
-static bool g_init, g_enabled;
+static bool g_init, g_enabled, g_wait_prof;
 static TraceEvent *g_ring;
 static int g_cap, g_head;  // g_head: next slot to write
 static uint64_t g_seq;
@@ -137,9 +137,17 @@ static void trace_term_handler(int sig) {
 void trace_init(void) {
     if (g_init) return;
     g_init = true;
+    const char *wp = getenv("PAPERCUT_WAIT_PROF");
+    g_wait_prof = PAPERCUT_TRACE && wp && *wp && strcmp(wp, "0");
     const char *on = getenv("PAPERCUT_TRACE");
     g_enabled = PAPERCUT_TRACE && on && *on && strcmp(on, "0");
-    if (!g_enabled) return;
+    if (!g_enabled) {
+        if (g_wait_prof) {
+            if (!getenv("PAPERCUT_TRACE_NO_ATEXIT")) atexit(trace_dump_to_path);
+            signal(SIGTERM, trace_term_handler);
+        }
+        return;
+    }
     int cap = PAPERCUT_TRACE_RING_DEFAULT;
     const char *s = getenv("PAPERCUT_TRACE_RING");
     if (s && *s) {
@@ -429,7 +437,69 @@ void trace_dump_json(FILE *out) {
     pthread_mutex_unlock(&g_lock);
 }
 
+#define MAX_WAIT_PROF 256
+typedef struct {
+    char kind[24];
+    uint64_t tag;
+    uint64_t count;
+    uint64_t total_ns;
+    uint64_t max_ns;
+} WaitProfEntry;
+static WaitProfEntry g_wait_prof_entries[MAX_WAIT_PROF];
+static int g_wait_prof_n;
+
+void trace_wait_prof_record(const char *kind, uint64_t tag, uint64_t ns) {
+    if (!g_wait_prof || !kind) return;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_wait_prof_n; i++) {
+        WaitProfEntry *e = &g_wait_prof_entries[i];
+        if (e->tag == tag && !strcmp(e->kind, kind)) {
+            e->count++;
+            e->total_ns += ns;
+            if (ns > e->max_ns) e->max_ns = ns;
+            pthread_mutex_unlock(&g_lock);
+            return;
+        }
+    }
+    if (g_wait_prof_n < MAX_WAIT_PROF) {
+        WaitProfEntry *e = &g_wait_prof_entries[g_wait_prof_n++];
+        copy(e->kind, sizeof e->kind, kind);
+        e->tag = tag;
+        e->count = 1;
+        e->total_ns = ns;
+        e->max_ns = ns;
+    }
+    pthread_mutex_unlock(&g_lock);
+}
+
+void trace_wait_prof_dump(FILE *out) {
+    if (!g_wait_prof || !out) return;
+    pthread_mutex_lock(&g_lock);
+    int n = g_wait_prof_n;
+    WaitProfEntry sorted[MAX_WAIT_PROF];
+    if (n > 0) memcpy(sorted, g_wait_prof_entries, (size_t)n * sizeof sorted[0]);
+    pthread_mutex_unlock(&g_lock);
+    for (int i = 0; i < n; i++) {
+        for (int j = i + 1; j < n; j++) {
+            if (sorted[j].total_ns > sorted[i].total_ns) {
+                WaitProfEntry tmp = sorted[i];
+                sorted[i] = sorted[j];
+                sorted[j] = tmp;
+            }
+        }
+    }
+    fprintf(out, "[wait-prof] top %d blocking waits (of %d):\n", n < 10 ? n : 10, n);
+    for (int i = 0; i < n && i < 10; i++) {
+        WaitProfEntry *e = &sorted[i];
+        fprintf(out, "  #%d %-16s tag=0x%llx count=%llu total=%.3f ms max=%.3f ms\n",
+                i + 1, e->kind, (unsigned long long)e->tag, (unsigned long long)e->count,
+                e->total_ns / 1e6, e->max_ns / 1e6);
+    }
+    fflush(out);
+}
+
 void trace_dump_to_path(void) {
+    if (g_wait_prof) trace_wait_prof_dump(stderr);
     if (!g_enabled || !g_out_path[0]) return;
     pthread_mutex_lock(&g_dump_lock);
     FILE *f = fopen(g_out_path, "wb");

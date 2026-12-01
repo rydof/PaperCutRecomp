@@ -305,8 +305,10 @@ void kernel_preempt(KThread *t) {
 // waiting by its stack (tools/swprof.py WAIT_FUNCS), even a sleep that began before the capture did.
 static __attribute__((noinline)) void guest_sleep(uint64_t ns) {
     SW_ZONE("guest sleep");
-    for (uint64_t end = plat_now_ns() + ns, now; !g_rt_unwind && (now = plat_now_ns()) < end;)
+    uint64_t t0 = plat_now_ns();
+    for (uint64_t end = t0 + ns, now; !g_rt_unwind && (now = plat_now_ns()) < end;)
         plat_wait_until_ns(end - now < 50000000 ? end : now + 50000000);  // (not nanosleep: see plat_wait_until_ns)
+    trace_wait_prof_record("sleep_thread", ns, plat_now_ns() - t0);
 }
 
 // svcSleepThread(0) and friends: let the threads of the same priority waiting for this core go first.
@@ -335,12 +337,15 @@ static bool kwait(int64_t timeout_ns, const struct timespec *ts) {
     bool held = t && t->core_held >= 0;
     if (held) core_release(t);  // (lock order: g_klock, then a core's m; core_acquire never runs under g_klock)
     bool r;
+    uint64_t t0 = plat_now_ns();
     if (timeout_ns < 0) {
         kcond_wait(cv, &g_klock);
         r = true;
     } else {
         r = kcond_timedwait(cv, &g_klock, ts);
     }
+    if (!t || !t->in_sync_wait)
+        trace_wait_prof_record("cond_wait", t ? t->wait_addr : 0, plat_now_ns() - t0);
     if (held) {
         kunlock();
         core_acquire(t);
@@ -1014,11 +1019,13 @@ static uint32_t svc_wait_synchronization(uint64_t handles_ptr, int32_t count, in
         g_syncwaiters = t;
         extern bool nvn_timeline(void);
         uint64_t tl_t0 = nvn_timeline() ? plat_now_ns() : 0;
+        uint64_t wp_t0 = plat_now_ns();
         bool ok;
         {
             SW_ZONE("kernel wait (handles)");
             ok = kwait(timeout < 0 ? -1 : timeout, &ts);
         }
+        trace_wait_prof_record("wait_sync", hs[0], plat_now_ns() - wp_t0);
         if (tl_t0 && plat_now_ns() - tl_t0 > 200000)
             LOG("[tl] %.3f %x waitsync %.3f ms (handle %x lr %llx)\n", plat_now_ns() / 1e6, t->handle,
                 (plat_now_ns() - tl_t0) / 1e6, hs[0], (unsigned long long)t->cpu.x[30]);

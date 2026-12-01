@@ -36,6 +36,8 @@ void trace_note(const char *name, uint64_t v0, uint64_t v1, const char *detail);
 void trace_function(uint64_t pc);      // distinct-function counter only (no ring event)
 void trace_dump_json(FILE *out);       // compact, stable field order
 void trace_dump_to_path(void);         // PAPERCUT_TRACE_OUT, if set
+void trace_wait_prof_record(const char *kind, uint64_t tag, uint64_t ns);
+void trace_wait_prof_dump(FILE *out);
 #else
 static inline void trace_init(void) {}
 static inline bool trace_enabled(void) { return false; }
@@ -62,4 +64,6 @@ static inline void trace_note(const char *n, uint64_t a, uint64_t b, const char 
 static inline void trace_function(uint64_t p) { (void)p; }
 static inline void trace_dump_json(FILE *f) { fputs("{\"enabled\":false,\"events\":[]}", f); }
 static inline void trace_dump_to_path(void) {}
+static inline void trace_wait_prof_record(const char *k, uint64_t t, uint64_t ns) { (void)k; (void)t; (void)ns; }
+static inline void trace_wait_prof_dump(FILE *f) { (void)f; }
 #endif
