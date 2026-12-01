@@ -12,6 +12,8 @@
 #include "rt.h"
 #include "services/fs.h"
 #include "trace.h"
+#include "compat/settings.h"
+#include "ui/launcher.h"
 
 static void run_array(Cpu *c, uint64_t arr, uint64_t size) {
     for (uint64_t i = 0; i < size / 8; i++) {
@@ -77,13 +79,40 @@ static void papercut_start(Cpu *c) {
 
 int main(int argc, char **argv) {
     trace_init();
-    if (argc == 2 && !strcmp(argv[1], "--probe")) {
-        puts("papercut --probe: layout-only mode");
-        puts("main 0x7000000000 build 93a98177f8bc854f");
-        puts("furthest milestone: M1 layout");
-        return 0;
+    bool force_launcher = false;
+    bool skip_launcher = false;
+    const char *root = "extracted";
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--probe")) {
+            puts("papercut --probe: layout-only mode");
+            puts("main 0x7000000000 build 93a98177f8bc854f");
+            puts("furthest milestone: M1 layout");
+            return 0;
+        } else if (!strcmp(argv[i], "--launcher")) {
+            force_launcher = true;
+        } else if (!strcmp(argv[i], "--play") || !strcmp(argv[i], "--no-launcher")) {
+            skip_launcher = true;
+        } else if (argv[i][0] != '-') {
+            root = argv[i];
+        }
     }
-    const char *root = argc > 1 ? argv[1] : "extracted";
+
+    const char *headless_env = getenv("PAPERCUT_VK_HEADLESS");
+    const char *vtime_env = getenv("PAPERCUT_VIRTUAL_TIME");
+    const char *nvn_ui_env = getenv("PAPERCUT_NVN_UI");
+    bool is_headless = (headless_env && strcmp(headless_env, "1") == 0);
+    bool is_vtime = (vtime_env && strcmp(vtime_env, "1") == 0);
+    bool has_nvn_ui = (nvn_ui_env && strcmp(nvn_ui_env, "1") == 0);
+
+    if (!is_headless && !is_vtime && (force_launcher || (has_nvn_ui && !skip_launcher))) {
+        settings_load();
+        if (force_launcher || g_settings.show_launcher) {
+            if (launcher_run(root) == LAUNCHER_QUIT) {
+                return 0;
+            }
+            settings_load();
+        }
+    }
     char exefs[1024], romfs[1024], npdm_path[1024], why[512];
     snprintf(exefs, sizeof exefs, "%s/exefs", root);
     snprintf(romfs, sizeof romfs, "%s/romfs", root);

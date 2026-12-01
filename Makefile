@@ -157,7 +157,8 @@ NVN_OBJECTS := $(patsubst runtime/nvn/%.c,build/nvn/%.o,$(filter %.c,$(NVN_SOURC
 UI_CXX_SOURCES = third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp \
 	third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp \
 	third_party/imgui/backends/imgui_impl_vulkan.cpp \
-	runtime/nvn/vulkan/imgui_glue.cpp runtime/ui/paper_theme.cpp runtime/ui/ui_menu.cpp
+	runtime/nvn/vulkan/imgui_glue.cpp runtime/ui/paper_theme.cpp runtime/ui/ui_menu.cpp \
+	runtime/ui/launcher.cpp
 UI_CXX_OBJECTS = $(patsubst %.cpp,build/ui/%.o,$(UI_CXX_SOURCES))
 
 build/ui/%.o: %.cpp
@@ -170,6 +171,9 @@ papercut: $(RUNTIME_SOURCES) $(NVN_OBJECTS) $(UI_CXX_OBJECTS)
 
 run: papercut pcgame
 	PAPERCUT_NVN_UI=1 build/papercut
+
+launcher: papercut
+	PAPERCUT_NVN_UI=1 build/papercut --launcher
 
 pcgame: build/pcgame.so
 
@@ -225,4 +229,7 @@ test-settings:
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -Iruntime/compat -o build/test/test_settings tests/test_settings.c runtime/settings.c -lm
 	build/test/test_settings
 
-test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-output-scale test-settings test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe
+test-launcher-cli: papercut
+	$(PYTHON) -m unittest tests.test_launcher_cli -v
+
+test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-output-scale test-settings test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe test-launcher-cli
