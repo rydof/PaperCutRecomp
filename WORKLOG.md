@@ -57,3 +57,10 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - input_frame is now actually invoked (was never called because backend_present never runs in headless mode); sampling numbers strictly increase.
 - Visual A/B (inspect_frame) shows title screen advances with A button; input_response_check metric borderline (mean_abs_diff ~14.8 at frame 60) due to frame noise.
 - make test passes. Next: reduce noise / confirm response at later frames.
+
+## Iteration 9 (final)
+- fingerprint `c0b76a1e08aa`; exit `TIMEOUT`; deepest_stage `first_present` (flaky, ~1 in 3 runs).
+- Shared-memory Npad populated at empirical LIFO offset; buttons flow as 1; HLE inject active.
+- Controlled experiments (button field offset +0x08/+0x10/+0x18/+0x20/+0x28, all-fields, all-npads style) did NOT yield response_detected=true.
+- Blocker: game receives A=1 in shared memory but title screen does not advance; exact input-trigger condition unverified.
+- make test passes. No further code change; tree restored to 5b61a0a.

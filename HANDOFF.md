@@ -47,3 +47,12 @@ python3 tools/input_response_check.py --frame 60 --timeout 90
 ```text
 Continue the Snipperclips Plus static recompilation input objective. The first real frame is verified. Current uncommitted work is in runtime/services/hid.c and tools/input_response_check.py. HID injection is implemented but the game does not visibly respond; evidence shows the game consumes input via the nn::hid shared memory mapped after IAppletResource GetSharedMemoryHandle (mapped addr ~0x702e804000, size 0x40000; reads style_set at +0x9a00+id*0x5000, NpadFullKeyLifo at +0xdc08+id*0x5000). Implement shared-memory Npad population (style set + LIFO ring), verify with tools/input_response_check.py, and do not stop until an input response is measured or a concrete blocker is identified.
 ```
+
+
+## 8. Current blocker (input)
+The shared-memory Npad path is populated and buttons flow (trace confirms A=1),
+but `input_response_check.py` reports `response_detected=false` and the captured
+frames show the same title screen with/without input. Controlled experiments on
+the LIFO button field offset (+0x08/+0x10/+0x18/+0x20/+0x28/+0x2c, all-fields)
+and on Npad style (all ids) did not change the result. The exact input-trigger
+condition (LIFO layout attribute bits / game-state gate) is unverified.
