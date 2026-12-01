@@ -73,3 +73,10 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Kept `__attribute__((weak)) rt_fault_watch` fallback (read-watch removed).
 - Restored pre-existing lowercase `handoff.md` deletion; `HANDOFF.md` active.
 - STRICT INPUT STILL NOT CONFIRMED: `python3 tools/input_response_check.py --frame 60 --timeout 90` → `response_detected=false`, `mean_abs_diff=6.698` (threshold 15.0), `pixels_gt_30_ratio=0.054`, `max_pixel_diff=109`, `correlation=0.901`. Layout provably correct; remaining suspects = render noise/flaky `first_present` vs actual input reaction; per systematic-debugging, 3+ failed fixes => question architecture, not stack another guess.
+
+## Iteration 11 — render-noise-floor probe (fresh evidence; input reaction NOT confirmed)
+- Custom probe (no code change; temp script in /tmp, not committed): at frame 60, TWO baseline (no-inject) runs + ONE injected run, native 1920x1080x4, same env as input_response_check.
+- NOISE  baseline#1 vs baseline#2 : mean_abs_diff=6.558, pixels_gt_30=0.0543, max=191.25, corr=0.8940
+- SIGNAL baseline#1 vs injected   : mean_abs_diff=6.882, pixels_gt_30=0.0560, max=191.25, corr=0.8874
+- SIGNAL baseline#2 vs injected   : mean_abs_diff=6.116, pixels_gt_30=0.0494, max=191.25, corr=0.9090
+- CONCLUSION: injected-input difference is NOT larger than baseline-vs-baseline render noise. No reliable rendered-output input signal; `response_detected=false` is due to per-run render variation (~6.5; flaky first_present/audio-pump timing) + ~0 input signal vs threshold 15. The strict two-independent-runs A/B cannot cancel noise. Layout proven correct; button bit irrelevant. make test green. NOT claiming response_detected=true.
