@@ -77,7 +77,7 @@ NVN(nvnDeviceGetInteger) {
     *(int32_t *)AP(2) = (int32_t)value;
 }
 NVN(nvnDeviceGetCurrentTimestampInNanoseconds) {
-    RET(plat_now_ns());
+    RET(kernel_virtual_time_enabled() ? kernel_virtual_now_ns() : plat_now_ns());
 }
 NVN(nvnDeviceGetTimestampInNanoseconds) { RET(G(uint64_t, A(1), 8)); }  // counter.timestamp (ticks == ns here)
 NVN(nvnDeviceSetIntermediateShaderCache) { (void)c; }
@@ -1245,6 +1245,12 @@ NVN(nvnQueueAcquireTexture) {
 uint64_t g_pace_sleep_ns;  // (VK_PROF hitch lines) time present_pace slept
 static void present_pace(int interval) {
     SW_ZONE("present pace");
+    if (kernel_virtual_time_enabled()) {
+        extern void audout_pump(void);
+        kernel_virtual_time_advance_frame();
+        audout_pump();
+        return;
+    }
     static int cap = -1;
     static uint64_t last;
     if (cap < 0) cap = getenv("SAVAGEWIND_FPS_CAP") ? atoi(getenv("SAVAGEWIND_FPS_CAP")) : 60;

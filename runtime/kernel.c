@@ -106,12 +106,32 @@ void kernel_signal(KObject *o) {
 
 // ------------------------------------------------------------------ time
 
+static uint64_t g_virtual_ns = 1000000000ull;
+static void core_yield(KThread *t);
+
+bool kernel_virtual_time_enabled(void) {
+    const char *v = getenv("PAPERCUT_VIRTUAL_TIME");
+    return v && *v && strcmp(v, "0");
+}
+
+uint64_t kernel_virtual_now_ns(void) {
+    return __atomic_fetch_add(&g_virtual_ns, 1000ull, __ATOMIC_RELAXED) + 1000ull;
+}
+
+void kernel_virtual_time_advance_frame(void) {
+    __atomic_fetch_add(&g_virtual_ns, 16666667ull, __ATOMIC_RELAXED);
+}
+
 uint64_t rt_ticks(void) {
     // Probe runs use a fake 19.2 MHz clock that advances once per query, never by wall time.
     if (ENV("PAPERCUT_PROBE")) {
         static uint64_t probe_tick = 0x1000;
         probe_tick += 192;  // 10 us per tick query
         return probe_tick;
+    }
+    if (kernel_virtual_time_enabled()) {
+        uint64_t ns = kernel_virtual_now_ns();
+        return (uint64_t)((__uint128_t)ns * 192 / 10000);
     }
     // 19.2 MHz system tick
     uint64_t ns = plat_now_ns();
@@ -124,7 +144,7 @@ uint64_t rt_ticks(void) {
 // Probe runs use a fixed-seed xorshift so GetInfo(random) cannot perturb traces.
 static uint64_t probe_random(void) {
     static uint64_t state;
-    if (!ENV("PAPERCUT_PROBE")) return ((uint64_t)arc4random() << 32) | arc4random();
+    if (!ENV("PAPERCUT_PROBE") && !kernel_virtual_time_enabled()) return ((uint64_t)arc4random() << 32) | arc4random();
     if (!state) {
         const char *seed = getenv("PAPERCUT_PROBE_SEED");
         state = seed ? strtoull(seed, NULL, 0) : 0x5eed1234ull;
@@ -251,6 +271,10 @@ void kernel_thread_off_cores(void) {
 // Host code running on a guest thread (an HLE call) waits until t without holding the thread's core, in slices of
 // at most 50 ms so a reboot doesn't wait it out (as svcSleepThread).
 void kernel_sleep_until_ns(uint64_t t) {
+    if (kernel_virtual_time_enabled()) {
+        core_yield(t_cur);
+        return;
+    }
     KThread *me = t_cur;
     core_release(me);
     for (uint64_t now; !g_rt_unwind && (now = plat_now_ns()) < t;)
@@ -305,6 +329,11 @@ void kernel_preempt(KThread *t) {
 // waiting by its stack (tools/swprof.py WAIT_FUNCS), even a sleep that began before the capture did.
 static __attribute__((noinline)) void guest_sleep(uint64_t ns) {
     SW_ZONE("guest sleep");
+    if (kernel_virtual_time_enabled()) {
+        __atomic_fetch_add(&g_virtual_ns, ns < 1000000ull ? ns : 1000000ull, __ATOMIC_RELAXED);
+        plat_wait_until_ns(plat_now_ns() + 100000ull);
+        return;
+    }
     uint64_t t0 = plat_now_ns();
     for (uint64_t end = t0 + ns, now; !g_rt_unwind && (now = plat_now_ns()) < end;)
         plat_wait_until_ns(end - now < 50000000 ? end : now + 50000000);  // (not nanosleep: see plat_wait_until_ns)

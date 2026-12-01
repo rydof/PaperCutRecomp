@@ -96,3 +96,8 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Added env-gated `PAPERCUT_WAIT_PROF=1` in `runtime/trace.c` + `kernel.c`/`nvn/objects.c`; top waits in 20s VK headless are `cond_wait` (worker threads waiting on main/GPU, not `present_pace` or `wait_sync`).
 - Identified `0x10c` via `PAPERCUT_WAIT_TRACE=1`: created by `appletOE` cmd 0 (`am_init_once` `msg_event_r`). `0xea01` is a legitimate `timeout=0` non-blocking poll on an empty applet message queue (no signal missing).
 - `make test` rc=0 (`test-trace`, `test-kernel`, `test-probe`). Next: Step 4 virtual time.
+
+## Iteration 15 (Step 4: PAPERCUT_VIRTUAL_TIME=1)
+- Implemented env-gated `PAPERCUT_VIRTUAL_TIME=1` in `runtime/kernel.c` (`rt_ticks`, `probe_random`, `guest_sleep`), `runtime/nvn/objects.c` (`nvnDeviceGetCurrentTimestampInNanoseconds`, `present_pace` calling `audout_pump`), `runtime/services/audio.c`, and `runtime/main.c`.
+- Added `test_virtual_time` to `tests/test_kernel.c` (failed first, now passes); `make test-kernel test-audio-service` rc=0.
+- Frame-20 Vulkan headless baseline diff dropped from ~6.5 to `mean_abs_diff=3.2410` (`pixels_gt_30_ratio=0.0165`). Next: Step 5 HID read watch & present-path check.

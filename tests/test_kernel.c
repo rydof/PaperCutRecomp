@@ -96,6 +96,24 @@ static void test_pause_does_not_cancel_blocked_wait(void) {
     kernel_reset();
 }
 
+static void test_virtual_time(void) {
+    setenv("PAPERCUT_VIRTUAL_TIME", "1", 1);
+    kernel_reset();
+    assert(kernel_virtual_time_enabled());
+    uint64_t t0 = kernel_virtual_now_ns();
+    uint64_t t1 = kernel_virtual_now_ns();
+    assert(t1 > t0);
+    uint64_t tk0 = rt_ticks();
+    uint64_t tk1 = rt_ticks();
+    assert(tk1 > tk0);
+    uint64_t before = kernel_virtual_now_ns();
+    kernel_virtual_time_advance_frame();
+    uint64_t after = kernel_virtual_now_ns();
+    assert(after - before >= 16666667ull);
+    unsetenv("PAPERCUT_VIRTUAL_TIME");
+    kernel_reset();
+}
+
 int main(void) {
     kernel_reset();
     KObject event = {.type = KOBJ_EVENT};
@@ -112,6 +130,7 @@ int main(void) {
     assert(handle_get(handle) == NULL);
 
     test_pause_does_not_cancel_blocked_wait();
+    test_virtual_time();
 
     puts("test_kernel: OK");
     return 0;

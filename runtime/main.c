@@ -49,6 +49,7 @@ static void *ui_thread(void *arg) {
 // waits, so the service must signal on a later tick rather than from inside the Append IPC reply.
 static void *audio_pump_thread(void *arg) {
     (void)arg;
+    if (kernel_virtual_time_enabled()) return NULL;
     uint64_t next_dump = 0;
     for (;;) {
         uint64_t now = plat_now_ns();

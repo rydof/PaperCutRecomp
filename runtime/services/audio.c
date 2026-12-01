@@ -52,8 +52,11 @@ RT_ON_RESET(audio_reset) {
 
 // Called by a host timer thread (runtime/main.c). No guest code runs on this thread; g_klock protects the
 // queues and is required by kernel_signal.
+__attribute__((weak)) bool kernel_virtual_time_enabled(void) { return false; }
+__attribute__((weak)) uint64_t kernel_virtual_now_ns(void) { return 0; }
+
 void audout_pump(void) {
-    uint64_t now = plat_now_ns();
+    uint64_t now = kernel_virtual_time_enabled() ? kernel_virtual_now_ns() : plat_now_ns();
     klock();
     int kept = 0;
     for (int i = 0; i < npending; i++) {
@@ -89,7 +92,7 @@ static void audio_out_impl(Service *s, IpcReq *req, IpcResp *resp) {
         klock();
         if (npending < MAX_AUDIO_BUFFERS) {
             pending_buffers[npending] = addr;
-            pending_deadline[npending] = plat_now_ns() + AUDOUT_RELEASE_DELAY_NS;
+            pending_deadline[npending] = (kernel_virtual_time_enabled() ? kernel_virtual_now_ns() : plat_now_ns()) + AUDOUT_RELEASE_DELAY_NS;
             npending++;
         }
         kunlock();
@@ -97,6 +100,7 @@ static void audio_out_impl(Service *s, IpcReq *req, IpcResp *resp) {
         break;
     }
     case 5: case 8: {  // GetReleasedAudioOutBuffer -> u32 count, B: array of released buffer pointers
+        if (kernel_virtual_time_enabled()) audout_pump();
         IpcBuf *out = out_buf(req, 0);
         uint32_t count = 0;
         klock();
