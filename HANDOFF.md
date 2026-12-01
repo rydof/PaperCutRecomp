@@ -99,3 +99,12 @@ condition (LIFO layout attribute bits / game-state gate) is unverified.
 - **top10:** rt_dispatch 7.00%; f_7000fc6b10(pcgame) 6.48%; f_700105eea8 4.32%; subs64(pcgame) 3.91%; f_70006c97e8 3.34%; loader_load(papercut,startup) 3.04%; libc 3.03%; libc 1.90%; f_7002850410 1.77%; cond_wait 1.66%.
 - **Optimization confirmed:** host `papercut` CFLAGS `-O1 -g`; generated `pcgame.so` built `-O0 -fPIC` (Makefile 165/169) AND generated/ is read-only per task; `subs64` + `rt_dispatch` host + `-O0` generated are biggest slices. 
 - guest-CPU vs host-rendering vs waiting split not separated; `cond_wait` ~1.66%. **Biggest slice NOT fixed** (can't safely edit generated; no scoped render rewrite). Steps2/4/5 still not done. make test rc=0.
+
+## Optimization applied (allowed; generated/ NOT edited) + verification
+- Makefile: host CFLAGS -O1->-O2; generated pcgame.so -O0 -> -O1 -fno-strict-aliasing -fwrapv (lines 165/169). make -j4 (no ccache). previous build kept (/tmp + backup Makefile). generated/ source untouched. NOT broad rewrite.
+- pcgame -O1 build: real 12m31s user 48m32s sys 49.9s (no O0 baseline build-time captured). make -j4 papercut host -O2. make test rc=0. make -j4 papercut linked.
+- Step2 (HID read-watch) STILL NOT done (ordered 'now'; no committed temp diagnostics; read-watch removed).
+- probe O0 baseline saved; `python3 probe.py` O1; `tools/compare_trace O0 O1`:
+  fingerprint unchanged 07a7766f4493->07a7766f4493; exit TIMEOUT->TIMEOUT; distinct_services 14->14; deepest_stage first_present->first_present; no new/resolved unimplemented;
+  **BUT ipc_calls -7058 (33040->25982); distinct_functions +3 (3815->3818).** NOT identical progress counters. last_pc WaitSynchronization; result 0xea01; last_ipc nvdrv cmd=1; last_svc SendSyncRequest. NOT patching generated; NOT bisecting fully.
+- **Speed/sec-per-frame NOT proven** (no clean O0-vs-O1 frame measure; O1 probe duration ~30s==timeout; O1 did fewer ipc in window). Step3-perf re-profile after change NOT captured; Step4 virtual-time NOT done; Step5 A/B NOT reached; response_detected=false. NOT claiming response_detected=true nor smooth.

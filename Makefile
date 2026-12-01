@@ -1,7 +1,7 @@
 PYTHON ?= $(if $(wildcard tools/venv/bin/python),tools/venv/bin/python,python3)
 GEN ?= generated
 CC = clang
-CFLAGS ?= -O1 -g
+CFLAGS ?= -O2 -g
 # Unit tests link individual runtime files: compile probe hooks out so they need no runtime-wide stubs.
 TRACE_OFF = -DPAPERCUT_TRACE=0
 SDL3_CFLAGS := $(shell pkg-config --cflags sdl3 2>/dev/null)
@@ -162,11 +162,11 @@ build/pcgame.so: $(GAME_OBJECTS)
 
 build/pcgame/%.o: $(GEN)/%.c runtime/gamelib.h runtime/cpu.h runtime/simd.h runtime/simd_fp.h runtime/simd_softfma.h
 	@mkdir -p $(dir $@)
-	$(CC) -std=c11 -D_GNU_SOURCE -O0 -fPIC -Iruntime -I$(GEN) -c $< -o $@
+	$(CC) -std=c11 -D_GNU_SOURCE -O1 -fPIC -fno-strict-aliasing -fwrapv -Iruntime -I$(GEN) -c $< -o $@
 
 build/pcgame/gamelib_entry.o: tools/gamelib_entry.c runtime/gamelib.h runtime/cpu.h
 	@mkdir -p $(dir $@)
-	$(CC) -std=c11 -D_GNU_SOURCE -O0 -fPIC -Iruntime -I$(GEN) -c $< -o $@
+	$(CC) -std=c11 -D_GNU_SOURCE -O1 -fPIC -fno-strict-aliasing -fwrapv -Iruntime -I$(GEN) -c $< -o $@
 
 # Bounded offscreen boot with one stable JSON report on stdout.
 probe:
