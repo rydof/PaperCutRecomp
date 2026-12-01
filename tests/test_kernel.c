@@ -102,14 +102,15 @@ static void test_virtual_time(void) {
     assert(kernel_virtual_time_enabled());
     uint64_t t0 = kernel_virtual_now_ns();
     uint64_t t1 = kernel_virtual_now_ns();
-    assert(t1 > t0);
-    uint64_t tk0 = rt_ticks();
-    uint64_t tk1 = rt_ticks();
-    assert(tk1 > tk0);
+    assert(t1 == t0);
     uint64_t before = kernel_virtual_now_ns();
     kernel_virtual_time_advance_frame();
     uint64_t after = kernel_virtual_now_ns();
-    assert(after - before >= 16666667ull);
+    assert(after - before == 16666667ull);
+    uint64_t tk0 = rt_ticks();
+    kernel_virtual_time_advance_frame();
+    uint64_t tk1 = rt_ticks();
+    assert(tk1 > tk0);
     unsetenv("PAPERCUT_VIRTUAL_TIME");
     kernel_reset();
 }

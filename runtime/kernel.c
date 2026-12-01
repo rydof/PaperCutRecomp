@@ -115,7 +115,7 @@ bool kernel_virtual_time_enabled(void) {
 }
 
 uint64_t kernel_virtual_now_ns(void) {
-    return __atomic_fetch_add(&g_virtual_ns, 1000ull, __ATOMIC_RELAXED) + 1000ull;
+    return __atomic_load_n(&g_virtual_ns, __ATOMIC_RELAXED);
 }
 
 void kernel_virtual_time_advance_frame(void) {
@@ -330,8 +330,7 @@ void kernel_preempt(KThread *t) {
 static __attribute__((noinline)) void guest_sleep(uint64_t ns) {
     SW_ZONE("guest sleep");
     if (kernel_virtual_time_enabled()) {
-        __atomic_fetch_add(&g_virtual_ns, ns < 1000000ull ? ns : 1000000ull, __ATOMIC_RELAXED);
-        plat_wait_until_ns(plat_now_ns() + 100000ull);
+        plat_wait_until_ns(plat_now_ns() + 1000000ull);
         return;
     }
     uint64_t t0 = plat_now_ns();

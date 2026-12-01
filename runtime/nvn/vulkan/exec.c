@@ -12651,7 +12651,12 @@ static void exec_list(uint64_t handle, int depth) {
             // 1600x900 and our own scale decides how small the scene actually draws. SAVAGEWIND_VK_COUNTER=live:
             // as before, for testing the game's own behaviour.
             bool fixed = frozen;
-            if (fixed && vk_frame_counter() != frame_seen) { frame_seen = vk_frame_counter(); frame_ts = SDL_GetTicksNS(); }
+            extern bool kernel_virtual_time_enabled(void);
+            extern uint64_t kernel_virtual_now_ns(void);
+            if (fixed && vk_frame_counter() != frame_seen) {
+                frame_seen = vk_frame_counter();
+                frame_ts = kernel_virtual_time_enabled() ? kernel_virtual_now_ns() : SDL_GetTicksNS();
+            }
             uint64_t ts = fixed ? frame_ts : SDL_GetTicksNS();
             if (type == 1 && out && oq_on()) {  // SAMPLES_PASSED: written once the queries' submission is done
                 pthread_mutex_lock(&readback_lock);

@@ -106,3 +106,8 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Verified `PAPERCUT_HID_READ_WATCH=1` via `rt_fault_watch` (`mprotect rc=0`): 200+ hits with advancing `sample` (6..1199) and `frame` (0..198) at `off=0x18` ("input delivered and read").
 - Captured frames 20, 60, 120, 240, 360, 600, 800 (`PAPERCUT_VIRTUAL_TIME=1`): game stays on Loading screen; A/B at frame 120 showed no input response (`b1 vs b2=3.7287`, `b1 vs i1=0.6993`).
 - Root cause: Ryujinx log shows 20,231 `IStorage: Read` calls during initial load; `PAPERCUT_FS_PROGRESS=1` showed `reads=7000` (~552 MB) at 90s, and `task-350` exited around ~145s after `reads=6500`. Temp diagnostics reverted; `make test` rc=0.
+
+## Iteration 17 (Criterion 1 met: bit-identical virtual-time baseline frames)
+- Locked `g_virtual_ns` to pure frame-stepped advancement (`kernel_virtual_now_ns()` read-only, `guest_sleep()` 1ms without mutating `g_virtual_ns`, `async_exec()` off under `PAPERCUT_VIRTUAL_TIME=1`, `SDL_GetTicksNS()` virtualized in `exec.c`).
+- Updated `test_virtual_time` in `tests/test_kernel.c`; `make test-kernel test-audio-service` rc=0.
+- Verified two consecutive baseline runs at frame 20 (`62cf403ed759...`, `mean_abs_diff=0.0000`) and frame 60 (`a6c7c1d280a8...`, `mean_abs_diff=0.0000`) are bit-identical. Next: diagnose ~145s exit during RomFS loading.

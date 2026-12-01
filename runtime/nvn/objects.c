@@ -192,7 +192,8 @@ static bool async_exec(void) {
     static int on = -1;
     if (on < 0) {
         const char *e = getenv("SAVAGEWIND_ASYNC_EXEC");
-        on = !e || atoi(e) != 0;
+        if (e) on = atoi(e) != 0;
+        else on = !kernel_virtual_time_enabled();
         if (getenv("SAVAGEWIND_QUEUE_AHEAD")) g_q_ahead = atoi(getenv("SAVAGEWIND_QUEUE_AHEAD")) > 0 ? atoi(getenv("SAVAGEWIND_QUEUE_AHEAD")) : 1;
         LOG("[nvn] command lists run %s\n", on ? "on the submission thread" : "on the submitting thread");
     }
