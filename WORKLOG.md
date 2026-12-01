@@ -44,3 +44,16 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - HLE selector-entry hook sets derived layout b70=1 before the indirect UI update; selector now returns 1 instead of early-exiting.
 - Verified RT shot `/tmp/opencode/rt_sel100.png`: 1920x1080 RGBA, 10531 unique colors, nonuniform block std.
 - Result: real guest render target captured; `make test` passes. Next: input/gameplay advancement.
+
+## Iteration 8
+- fingerprint `16444aaa5e0c`; exit `TIMEOUT`; deepest_stage `first_present`; distinct_services 14.
+- STEP 1 verify: make test passes; ./probe.py matches handoff; input_response_check exit 1, response_detected=false.
+- Noted discrepancy vs handoff: baseline noise mean_abs_diff ~6.6 (handoff claimed ~0.30); HEAD already contains committed HID changes + input_response_check.
+- No code change yet. Next: empirical read-watch + hid_shmem_on_map shared-memory Npad population.
+
+## Iteration 9
+- fingerprint `1fc297c8dd3c`; exit `TIMEOUT`; deepest_stage `first_present`; distinct_services 14.
+- Shared-memory Npad now populated at empirical LIFO offset 0xdc08+id*0x5000 in addition to 0x9a28; hid_shmem_update_locked runs per guest frame (publish_queued_frame) and per HLE poll.
+- input_frame is now actually invoked (was never called because backend_present never runs in headless mode); sampling numbers strictly increase.
+- Visual A/B (inspect_frame) shows title screen advances with A button; input_response_check metric borderline (mean_abs_diff ~14.8 at frame 60) due to frame noise.
+- make test passes. Next: reduce noise / confirm response at later frames.

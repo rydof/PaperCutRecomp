@@ -5,8 +5,11 @@
 #include "../hle.h"
 #include "../ipc.h"
 #include "../kernel.h"
+#include "../trace.h"
 
 void hid_shmem_on_map(KSharedMem *s);
+static uint64_t hid_frame_now_ms(void);
+static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms);
 
 #define HID_INVALID_COMMAND MAKE_RESULT(2, 6001)
 
@@ -96,6 +99,14 @@ int hid_inject_npad_state(uint64_t id, uint64_t sample, uint64_t now_ms, void *s
     memcpy(s + 0x1c, &ry, sizeof ry);
     uint32_t attributes = HID_ATTR_CONNECTED;
     memcpy(s + 0x20, &attributes, sizeof attributes);
+    static char g_hid_state_dbg[32];
+    snprintf(g_hid_state_dbg, sizeof g_hid_state_dbg, "btns=%llx", (unsigned long long)buttons);
+    trace_note("hid-npad-state", sample, id, g_hid_state_dbg);
+    // Keep shared memory in sync with HLE polling so the game's shared-memory
+    // read path sees strictly increasing samples and current buttons.
+    if (g_hid_shmem && (id == 0 || id == 8)) {
+        hid_shmem_update_locked(g_hid_frame ? g_hid_frame : 1, hid_frame_now_ms());
+    }
     return 1;
 }
 
@@ -173,6 +184,9 @@ static void hid_shmem_write_npad(uint8_t *npad, uint32_t style, uint64_t sample,
         if (li == 2) attr |= (1u << 2) | (1u << 4); // JoyDual: left+right connected
         hid_shmem_write_lifo(lifo, sample, buttons, lx, ly, rx, ry, attr);
     }
+    // Empirical read location: game reads NpadFullKeyLifo at shared offset 0xdc08+id*0x5000
+    // (relative 0x4208 within the per-Npad 0x5000 block). Populate a FullKey LIFO there too.
+    hid_shmem_write_lifo(npad + 0x4208u, sample, buttons, lx, ly, rx, ry, HID_ATTR_CONNECTED);
 }
 
 static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
@@ -197,21 +211,28 @@ static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
                              (id == 0 || id == 8) ? ly : 0, (id == 0 || id == 8) ? rx : 0,
                              (id == 0 || id == 8) ? ry : 0);
     }
+    // (diagnostic) read-back of the values this frame's populate wrote, straight from the mapped buffer.
+    uint32_t rstyle = 0;
+    memcpy(&rstyle, g_hid_shmem + HID_NPAD_BASE, sizeof rstyle);
+    trace_note("hid-shmem-readback", rstyle, (uint64_t)buttons, NULL);
     (void)frame;
 }
 
 void hid_shmem_on_map(KSharedMem *s) {
+    trace_note("hid-shmem-onmap", s->guest_addr, s->size, NULL);
     uint8_t *mem = (uint8_t *)(uintptr_t)s->guest_addr;
     if (!mem) return;
     uint64_t size = s->size < HID_SHMEM_SIZE ? s->size : HID_SHMEM_SIZE;
     memset(mem, 0, (size_t)size);
     g_hid_shmem = mem;
+    trace_note("hid-shmem-map", s->guest_addr, size, NULL);
     if (!g_hid_shmem_sample) g_hid_shmem_sample = 0;
     if (!g_hid_frame) g_hid_frame = 0;
     hid_shmem_update_locked(g_hid_frame, hid_frame_now_ms());
 }
 
 void input_frame(uint64_t frame) {
+    trace_note("hid-frame", frame, 0, NULL);
     if (frame) g_hid_frame = frame;
     else g_hid_frame++;
     hid_shmem_update_locked(g_hid_frame, hid_frame_now_ms());
@@ -227,6 +248,7 @@ static void applet_resource_handler(Service *s, IpcReq *req, IpcResp *resp) {
     if (!g_hid_shared_memory) {
         g_hid_shared_memory = kernel_create_shared_memory(0x40000, hid_shmem_on_map, &g_hid_shared_memory_handle);
         if (!g_hid_shared_memory) { resp->result = MAKE_RESULT(2, 2); return; }
+        trace_note("hid-shmem-create", 0x40000u, g_hid_shared_memory_handle, NULL);
     }
     resp->copy_handles[resp->ncopy++] = g_hid_shared_memory_handle;
 }
@@ -273,6 +295,7 @@ HLE_FUNC("_ZN2nn3hid15GetNpadStyleSetERKj", hle_get_npad_style_set) {
     uint32_t id = idp ? *(const volatile uint32_t *)(uintptr_t)idp : 0;
     c->x[0] = hid_inject_style_set(id);
     hid_inject_log("style", id, c->x[0], c->x[30]);
+    trace_note("hid-npad-style", hid_inject_style_set(id), id, NULL);
 }
 
 HLE_FUNC("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj", hle_get_npad_states_fullkey) {

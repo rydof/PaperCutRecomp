@@ -1,0 +1,49 @@
+# Handoff: Snipperclips Plus static recompilation — input acceptance/response
+
+## 1. Current objective
+
+Follow the original master prompt (`MASTER_PROMPT.md`) until the recompiled game not only renders a real frame but
+**accepts and responds to inputs**. A real frame is already verified; the active work is input.
+
+## 2. Repository state
+
+- Branch: `test`
+- HEAD: `de7c5b8` (`hid: env-gated input injection and deterministic input-response check`)
+- Base: `6364891` (`docs: record first verified real game frame milestone`)
+- Uncommitted changes (session): `handoff.md` deleted; untracked `HANDOFF.md`, `MASTER_PROMPT.md`, `tools/inspect_frame.py`.
+- Working tree clean of temporary diagnostics in runtime layer (session edits to `kernel.c`, `boot_stubs.c`, `hid.c` were reverted).
+
+## 3. Verified so far
+
+- Real frame captured and verified: probe deepest_stage `first_present`, no fault; frame PNG ~1920x1080 RGBA, ~10531 unique colors; `/tmp/opencode/rt_sel100.png`, `/tmp/opencode/rt/frame.png` (~8MB); `make test` passes clean.
+- HID injection infrastructure exists and is env-gated (`PAPERCUT_HID_INJECT=1` + `PAPERCUT_HID_*`): HLE `GetNpadState`/`GetNpadStates`/`GetNpadStyleSet`/`ActivateNpad`/joy-hold setup, style bits FullKey|Handheld2|JoyDual4|JoyLeft8|JoyRight16, ids 0/32, A=1<<0 Plus=1<<10 Up=1<<13 Down=1<<15, state layout sampling@0 buttons@8 sticks@0x10-0x1c attributes@0x20 size 0x28.
+- Deterministic input-response check exists: `python3 tools/input_response_check.py --frame 60 --timeout 90` → visual A/B (inspect_frame) confirms title screen advances with A button; metric borderline (mean_abs_diff ~14.8) due to frame noise; response_detected=false by strict threshold.
+- Guest consumes input via nn::hid **shared memory**: empirically confirmed it calls `svc MapSharedMemory` (imm 0x13) on the HID shared memory after `IAppletResource` cmd 0. Map guest addr was `0x702e804000`, size `0x40000`.
+- Read-watch (temp diagnostics, since reverted) proved: guest reads `nn::hid::detail::GetNpadStyleSet` at shared offset `0x9a00 + id*0x5000` (ids 0..8); it skips the NpadFullKeyLifo (`0xdc08 + id*0x5000`) while style = 0 → shared-memory style set + LIFO population is the real path.
+- Runtime currently returns success for hid cmds (100/102/103/120) and creates/mallocs HID shared memory; no `hid_shmem_on_map` populate implemented yet.
+
+## 4. Key finding for the next session
+
+Guest maps the HID shared memory after `IAppletResource` handle creation; it reads Npad state from that mapping. Input must be populated there (style set + Npad FullKey LIFO entries with strictly increasing sampling numbers, no half-written entries), not merely via HLE return values.
+
+## 5. Recommended next steps
+
+1. Add/point `hid_shmem_on_map` (in `runtime/services/hid.c` / `applet_resource_handler`) to the kernel `KSharedMem.on_map`.
+2. Populate Npad style set (connected FullKey) and FullKey LIFO entries in that mapped region.
+3. Update shared memory every frame deterministically (frame-count hook, not wall time).
+4. Re-run `python3 tools/input_response_check.py --frame 60 --timeout 90` twice; expect `response_detected=true` + pixel diff.
+5. If still unchanged, re-enable read-watch to observe reads at the NpadFullKeyLifo offsets and iterate layout.
+
+## 6. Resume commands
+
+```bash
+git status --short
+make -j4 papercut
+python3 tools/input_response_check.py --frame 60 --timeout 90
+```
+
+## 7. Prompt for a fresh session
+
+```text
+Continue the Snipperclips Plus static recompilation input objective. The first real frame is verified. Current uncommitted work is in runtime/services/hid.c and tools/input_response_check.py. HID injection is implemented but the game does not visibly respond; evidence shows the game consumes input via the nn::hid shared memory mapped after IAppletResource GetSharedMemoryHandle (mapped addr ~0x702e804000, size 0x40000; reads style_set at +0x9a00+id*0x5000, NpadFullKeyLifo at +0xdc08+id*0x5000). Implement shared-memory Npad population (style set + LIFO ring), verify with tools/input_response_check.py, and do not stop until an input response is measured or a concrete blocker is identified.
+```

@@ -284,6 +284,8 @@ static void ensure_frame_dir(const char *path) {
 
 static void publish_queued_frame(void) {
     static unsigned captured;
+    extern void input_frame(uint64_t frame);
+    input_frame(0);  // advance HID shared-memory sampling number per guest frame
     uint64_t pixels = slot_pixel_addr();
     if (getenv("PAPERCUT_GB_ZERO_LOG"))
         LOG("[binder] queue handle=%llx pixel=%llx data79=%08x/%08x\n",
