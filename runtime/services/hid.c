@@ -37,6 +37,7 @@ static uint8_t *g_hid_shmem;
 static uint64_t g_hid_shmem_sample;
 static uint64_t g_hid_frame;
 static int g_hid_explicit_frame;
+static uint64_t g_hid_last_buttons;
 
 typedef struct {
     int connected;
@@ -55,6 +56,7 @@ RT_ON_RESET(hid_reset) {
     g_hid_shmem_sample = 0;
     g_hid_frame = 0;
     g_hid_explicit_frame = 0;
+    g_hid_last_buttons = 0;
     pthread_mutex_lock(&g_host_npad_mu);
     memset(g_host_npad, 0, sizeof g_host_npad);
     g_host_npad[0].connected = 1;
@@ -341,6 +343,7 @@ static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
     pthread_mutex_unlock(&g_host_npad_mu);
 
     uint64_t p0_btns = buttons | host[0].buttons;
+    g_hid_last_buttons = p0_btns;
     int32_t p0_lx = host[0].lx ? host[0].lx : lx;
     int32_t p0_ly = host[0].ly ? host[0].ly : ly;
     int32_t p0_rx = host[0].rx ? host[0].rx : rx;
@@ -386,11 +389,8 @@ bool rt_fault_watch(uint64_t fault_addr, uint64_t host_pc) {
         static unsigned npad_hits;
         if (npad_hits++ < 30 || (npad_hits % 200 == 0)) {
             uint64_t val = *(const volatile uint64_t *)(uintptr_t)(fault_addr & ~7ull);
-            const uint8_t *lifo0 = g_hid_shmem + HID_NPAD_BASE + g_hid_npad_lifo_off[0];
-            uint64_t tail = *(const volatile uint64_t *)(lifo0 + 0x10);
-            uint64_t btns = *(const volatile uint64_t *)(lifo0 + 0x20 + (tail % HID_NPAD_LIFO_COUNT) * HID_NPAD_ENTRY_SIZE + 0x10);
             fprintf(stderr, "[hid-watch-npad] hit #%u off=0x%llx val=0x%llx btns=0x%llx sample=%llu frame=%llu\n",
-                    npad_hits, (unsigned long long)off, (unsigned long long)val, (unsigned long long)btns,
+                    npad_hits, (unsigned long long)off, (unsigned long long)val, (unsigned long long)g_hid_last_buttons,
                     (unsigned long long)g_hid_shmem_sample, (unsigned long long)g_hid_frame);
         }
     } else {

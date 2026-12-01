@@ -140,3 +140,8 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Added Switch `nn::hid` virtual stick-direction bit synthesis (bits 16..23) in `runtime/services/hid.c` with TDD test in `tests/test_hid_service.c`, plus `PAPERCUT_RT_SHOT_LIST`/`PAPERCUT_RT_SHOT_DIR` in `runtime/nvn/vulkan/exec.c`.
 - Navigated from Title Screen to playable level (`out/frames/playable_level.png`, 1920x1080, 56480 colors, `flat_frac=0.925`) via `PAPERCUT_HID_SCRIPT="A:3260:20,DOWN+LY=-32767:3430:20,A:3480:20,A:3640:20,A:3800:20,A:3960:20,A:4120:20,A:4280:20,A:4440:20,A:4600:20"`.
 - Visuals: `seq7/frame_4040.png` ("Joy-Con intro animation"); `out/frames/playable_level.png` ("Playable tutorial level: 'Let's learn the basics!' with Snip and Clip on graph paper").
+
+## Iteration 24 (Full verification, rt_fault_watch fix, and handoff)
+- Fixed `rt_fault_watch` nested SIGSEGV in `runtime/services/hid.c` using `g_hid_last_buttons`; verified `PAPERCUT_HID_READ_WATCH=1` (`[hid-watch-npad] hit #400 off=0xea00 val=0x0 btns=0x1 sample=38 frame=37`).
+- Verified baselines at frame 3380 (`mean_abs_diff=2.3119`), baseline vs `A:3260:20` at frame 3380 (`mean_abs_diff=45.2076`, `pixels_gt_30_ratio=0.3829`), and `A` vs `B` on "Number of players" at frame 3480 (`mean_abs_diff=103.1240`, `pixels_gt_30_ratio=0.5917`).
+- Updated `tools/input_response_check.py` (`--script`/`--alt-script`); `make test` rc=0; `./probe.py` `TIMEOUT` (30.058s), fingerprint `1fc297c8dd3c`, `deepest_stage=first_present`, `ipc_calls=24923`, `distinct_functions=3830`.

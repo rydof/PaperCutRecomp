@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / "build" / "papercut"
 
 
-def run_capture(path: Path, frame: int, hid: bool, timeout: int) -> None:
+def run_capture(path: Path, frame: int, hid: bool, timeout: int, script: str | None = None) -> None:
     env = os.environ.copy()
     env.update({
         "SAVAGEWIND_GPU": "1",
@@ -39,14 +39,21 @@ def run_capture(path: Path, frame: int, hid: bool, timeout: int) -> None:
         "SAVAGEWIND_NO_PREEMPT": "1",
         "SAVAGEWIND_FRAME_LIMIT": "1",
     })
-    if hid:
+    if script:
+        env["PAPERCUT_HID_SCRIPT"] = script
+        env.pop("PAPERCUT_HID_INJECT", None)
+        env.pop("PAPERCUT_HID_BUTTONS", None)
+        env.pop("PAPERCUT_HID_PULSE_MS", None)
+    elif hid:
         env["PAPERCUT_HID_INJECT"] = "1"
         env["PAPERCUT_HID_BUTTONS"] = "1"
         env["PAPERCUT_HID_PULSE_MS"] = "250"
+        env.pop("PAPERCUT_HID_SCRIPT", None)
     else:
         env.pop("PAPERCUT_HID_INJECT", None)
         env.pop("PAPERCUT_HID_BUTTONS", None)
         env.pop("PAPERCUT_HID_PULSE_MS", None)
+        env.pop("PAPERCUT_HID_SCRIPT", None)
     cmd = ["setarch", "-R", str(BINARY), "extracted"]
     logf = path.with_suffix(".log")
     with logf.open("w") as log:
@@ -100,6 +107,10 @@ def main() -> int:
     ap.add_argument("--timeout", type=int, default=240)
     ap.add_argument("--threshold", type=float, default=15.0,
                     help="mean abs diff required to count as a response")
+    ap.add_argument("--script", default=None,
+                    help="PAPERCUT_HID_SCRIPT for the second run")
+    ap.add_argument("--alt-script", default=None,
+                    help="PAPERCUT_HID_SCRIPT for the first run (e.g. A vs B)")
     args = ap.parse_args()
 
     if not BINARY.exists():
@@ -110,8 +121,8 @@ def main() -> int:
         tdir = Path(td)
         no_path = tdir / "no_input.png"
         yes_path = tdir / "with_input.png"
-        run_capture(no_path, args.frame, False, args.timeout)
-        run_capture(yes_path, args.frame, True, args.timeout)
+        run_capture(no_path, args.frame, False, args.timeout, script=args.alt_script)
+        run_capture(yes_path, args.frame, True, args.timeout, script=args.script)
         if not no_path.exists() or not yes_path.exists():
             print(json.dumps({"error": "capture missing",
                               "no_input": no_path.exists(),
