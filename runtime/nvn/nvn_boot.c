@@ -4,13 +4,13 @@
 
 #include "../hle.h"
 
-// (debug) SAVAGEWIND_NVN_REAL=1: also asks the game's own NVN driver (the sdk's nvnBootstrapLoader, recompiled
+// (debug) PAPERCUT_NVN_REAL=1: also asks the game's own NVN driver (the sdk's nvnBootstrapLoader, recompiled
 // like the rest) where each function lives and logs it. The real implementations, read in Ghidra, show the NVN
 // version's struct sizes (what SetDefaults clears, what Initialize reads), which the HLE layouts must fit in.
 static void log_real_proc(Cpu *c, const char *name) {
     static int on = -1;
     static uint64_t real_gpa;
-    if (on < 0) on = getenv("SAVAGEWIND_NVN_REAL") != NULL;
+    if (on < 0) on = getenv("PAPERCUT_NVN_REAL") != NULL;
     if (!on || !name) return;
     Cpu saved = *c;
     if (!real_gpa) {
@@ -33,8 +33,8 @@ static void log_real_proc(Cpu *c, const char *name) {
 
 static uint64_t nvn_proc(const char *name) {
     if (!name || !*name) return 0;
-    static int log = -1;  // SAVAGEWIND_NVN_LOG: every function the game looks up
-    if (log < 0) log = getenv("SAVAGEWIND_NVN_LOG") != NULL;
+    static int log = -1;  // PAPERCUT_NVN_LOG: every function the game looks up
+    if (log < 0) log = getenv("PAPERCUT_NVN_LOG") != NULL;
     HostFn fn = hle_lookup_impl(name);
     uint64_t addr = hle_register(name, fn);
     if (log) LOG("[nvn] proc %s%s -> %llx (slot %llu)\n", name, fn ? "" : " (not implemented)",

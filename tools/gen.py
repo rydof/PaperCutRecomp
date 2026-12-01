@@ -8,7 +8,7 @@ The module's guest address comes from layout.txt, which `gen.py layout` writes (
 (tools/layout.py). `all` does that and then generates every module into <outdir>/<name>, with --hle for all of them
 but main (`make gen`).
 
-The main module has to be a game version Savage Wind supports (tools/game_sites.py VERSIONS): its sites are looked
+The main module has to be a game version PaperCut supports (tools/game_sites.py VERSIONS): its sites are looked
 up there, for tools/patches.py and for the runtime (layout.c). --any-version takes any main module whose sites the
 patterns all find (bringing up a new version); --no-sites generates without sites or patches (the made-up modules
 of tools/test_layout.py).
@@ -931,7 +931,7 @@ def safe_output_dir(input_path, outdir):
 
 def main():
     # a crash in native code (Unicorn, capstone, Python itself) leaves the Python stack in the log instead of nothing
-    # (the setup copies the end of this log into savagewind.log: runtime/gamebuild.c). Not on Windows: there it also
+    # (the setup copies the end of this log into papercut.log: runtime/gamebuild.c). Not on Windows: there it also
     # writes a "Windows fatal exception: access violation" stack for each fault Unicorn raises and handles itself (a
     # dozen or more in a run that works), which reads like the crash; a real one still shows as the exit status.
     if sys.platform != 'win32':

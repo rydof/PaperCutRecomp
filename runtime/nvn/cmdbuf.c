@@ -74,7 +74,7 @@ static HBlock block_get(uint64_t want) {  // (lock held) a free block that fits 
     uint64_t now = renderer_present_count();
     static int stats = -1;
     static uint64_t stats_at;
-    if (stats < 0) stats = getenv("SAVAGEWIND_CMD_STATS") != NULL;
+    if (stats < 0) stats = getenv("PAPERCUT_CMD_STATS") != NULL;
     if (stats && now >= stats_at) {  // (test) what the command records hold, every 600 frames
         uint64_t live = 0;
         for (int i = 0; i < g_nlive; i++)
@@ -419,7 +419,7 @@ static CmdRec *record_copy(Cpu *c, uint32_t op, int arg, uint32_t len) {
 NVN(nvnCommandBufferBindProgram) {
     Snap s = snap(c);
     static int trace = -1;
-    if (trace < 0) trace = getenv("SAVAGEWIND_NVN_BIND") != NULL;
+    if (trace < 0) trace = getenv("PAPERCUT_NVN_BIND") != NULL;
     if (trace) LOG("[nvn] bind program cmd=%llx x1=%llx x2=%llx lr=%llx\n", (unsigned long long)s.x[0],
                    (unsigned long long)s.x[1], (unsigned long long)s.x[2], (unsigned long long)c->x[30]);
     CmdRec *r = record(c, CMD_BIND_PROGRAM, 0, &s);
@@ -596,7 +596,7 @@ RT_ON_RESET(cmdbuf_reset) { copy_row_stride = copy_image_stride = 0; }
 NVN(nvnCommandBufferSetCopyRowStride) {
     Snap s = snap(c);
     static int trace = -1;
-    if (trace < 0) trace = getenv("SAVAGEWIND_NVN_COPY") != NULL;
+    if (trace < 0) trace = getenv("PAPERCUT_NVN_COPY") != NULL;
     if (trace) LOG("[nvn] set copy row stride x1=%llx x2=%llx lr=%llx\n", (unsigned long long)s.x[1],
                    (unsigned long long)s.x[2], (unsigned long long)c->x[30]);
     copy_row_stride = s.x[1];
@@ -606,7 +606,7 @@ NVN(nvnCommandBufferSetCopyRowStride) {
 NVN(nvnCommandBufferSetCopyImageStride) {
     Snap s = snap(c);
     static int trace = -1;
-    if (trace < 0) trace = getenv("SAVAGEWIND_NVN_COPY") != NULL;
+    if (trace < 0) trace = getenv("PAPERCUT_NVN_COPY") != NULL;
     if (trace) LOG("[nvn] set copy image stride x1=%llx x2=%llx lr=%llx\n", (unsigned long long)s.x[1],
                    (unsigned long long)s.x[2], (unsigned long long)c->x[30]);
     copy_image_stride = s.x[1];
@@ -640,10 +640,10 @@ NVN(nvnCommandBufferClearTextureui) { clear_texture(c, 2); }
 PLAIN(nvnCommandBufferClearBuffer, CMD_CLEAR_BUFFER)
 // DiscardColor(cmdbuf, index): the target's contents become undefined. On the Switch a discarded (compressed)
 // target reads back cleared; areas the game then leaves undrawn (e.g. a pit after a floor tile falls away) stay
-// black there. Treated as a clear to (0,0,0,0) (SAVAGEWIND_KEEP_DISCARD=1: old no-op behaviour).
+// black there. Treated as a clear to (0,0,0,0) (PAPERCUT_KEEP_DISCARD=1: old no-op behaviour).
 NVN(nvnCommandBufferDiscardColor) {
     static int keep = -1, logged;
-    if (keep < 0) keep = getenv("SAVAGEWIND_KEEP_DISCARD") != NULL;
+    if (keep < 0) keep = getenv("PAPERCUT_KEEP_DISCARD") != NULL;
     if (logged < 5) { logged++; LOG("[nvn] DiscardColor index %llu%s\n", (unsigned long long)c->x[1], keep ? " (kept)" : " -> clear"); }
     if (keep) return;
     Snap s = snap(c);
@@ -657,10 +657,10 @@ NVN(nvnCommandBufferDiscardDepthStencil) { (void)c; }
 // ---- draws (all integer arguments fit in x1..x7)
 NVN(nvnCommandBufferDrawArrays) { Snap s = snap(c); CmdRec *r = record(c, CMD_DRAW_ARRAYS, 0, &s); r->x[3] = 0; r->x[4] = 1; }
 NVN(nvnCommandBufferDrawArraysInstanced) { Snap s = snap(c); record(c, CMD_DRAW_ARRAYS, 0, &s); }
-// Debug: SAVAGEWIND_TRACE_COUNT=<n> logs the guest call chain of indexed draws with n indices.
+// Debug: PAPERCUT_TRACE_COUNT=<n> logs the guest call chain of indexed draws with n indices.
 static void trace_draw(Cpu *c, uint64_t count) {
     static long want = -2;
-    if (want == -2) want = getenv("SAVAGEWIND_TRACE_COUNT") ? atol(getenv("SAVAGEWIND_TRACE_COUNT")) : -1;
+    if (want == -2) want = getenv("PAPERCUT_TRACE_COUNT") ? atol(getenv("PAPERCUT_TRACE_COUNT")) : -1;
     if (want < 0 || (long)count != want) return;
     static int n;
     if (n++ > 40) return;
@@ -711,7 +711,7 @@ static void tex_ref(TexRef *t, uint64_t tex, uint64_t view, uint64_t region) {
 NVN(nvnCommandBufferCopyBufferToTexture) {  // (cmd, src, dst, dstView, dstRegion, flags)
     Snap s = snap(c);
     static int trace = -1;
-    if (trace < 0) trace = getenv("SAVAGEWIND_NVN_COPY") != NULL;
+    if (trace < 0) trace = getenv("PAPERCUT_NVN_COPY") != NULL;
     if (trace) LOG("[nvn] copy buffer->texture src=%llx dst=%llx view=%llx region=%llx lr=%llx\n",
                    (unsigned long long)s.x[1], (unsigned long long)s.x[2], (unsigned long long)s.x[3],
                    (unsigned long long)s.x[4], (unsigned long long)c->x[30]);

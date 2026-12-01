@@ -4,11 +4,11 @@
 #include "exec/internal.h"
 #include "exec_feedback.h"
 
-// (Mali: the same image through another texture object counts, it is the image that is bound. SAVAGEWIND_VK_SNAP_BY_OBJECT=1:
+// (Mali: the same image through another texture object counts, it is the image that is bound. PAPERCUT_VK_SNAP_BY_OBJECT=1:
 // the object only, as before and as elsewhere; =0: by image elsewhere too)
 bool feedback_same_image(NvnTexture *a, NvnTexture *b) {
     static int by_obj = -1;
-    if (by_obj < 0) by_obj = getenv("SAVAGEWIND_VK_SNAP_BY_OBJECT") ? atoi(getenv("SAVAGEWIND_VK_SNAP_BY_OBJECT")) != 0 : !g_vk.is_mali;
+    if (by_obj < 0) by_obj = getenv("PAPERCUT_VK_SNAP_BY_OBJECT") ? atoi(getenv("PAPERCUT_VK_SNAP_BY_OBJECT")) != 0 : !g_vk.is_mali;
     return a == b || (!by_obj && a && b && a->backend && a->backend == b->backend);
 }
 

@@ -5,9 +5,9 @@
 // a frame of the game's main thread has ~30 hand-offs between threads. These are futex-style instead: a word in
 // memory, a kernel call only when a thread really has to sleep or to be woken, and a short spin before sleeping (the
 // other side usually answers within ~20 us). The sleep is the OS's address wait (Windows 8+ WaitOnAddress, Linux
-// futex). Where there is none (macOS, Windows 7) or SAVAGEWIND_KSYNC=0, every call goes to the pthread members
+// futex). Where there is none (macOS, Windows 7) or PAPERCUT_KSYNC=0, every call goes to the pthread members
 // instead, as before.
-//   SAVAGEWIND_KSYNC_SPIN=<us>  how long a waiting thread spins before it sleeps (default 20, 0: never; and 0 on
+//   PAPERCUT_KSYNC_SPIN=<us>  how long a waiting thread spins before it sleeps (default 20, 0: never; and 0 on
 //                               machines with fewer than 6 logical processors)
 #pragma once
 #include <pthread.h>

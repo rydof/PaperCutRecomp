@@ -1,4 +1,4 @@
-// User settings (savagewind.ini in the data root, runtime/paths.h), edited from the in-game menu.
+// User settings (papercut.ini in the data root, runtime/paths.h), edited from the in-game menu.
 #pragma once
 #include <stdbool.h>
 
@@ -174,10 +174,10 @@ typedef struct {
     bool precompile_shaders;  // setting the game files up also precompiles every shader (runtime/nvn/precompile.h)
     bool dlss_download;       // ... and downloads NVIDIA's DLSS libraries on PCs with an NVIDIA driver (dlss_fetch.h)
     bool xess_download;      // after a setup, Intel's XeSS library is downloaded (runtime/xess_fetch.h)
-    bool start_in_config;     // Windows releases: a plain start opens Savage Wind Configuration first
+    bool start_in_config;     // Windows releases: a plain start opens PaperCut Configuration first
     int start_picture;        // the start screen's background (ui/splash.mm): START_PICTURE_*
     bool boot_picture;        // that picture while the game loads (vulkan/device.c boot_splash_start); off: black
-    bool check_updates;       // Savage Wind Configuration asks SW Update if there is a new version
+    bool check_updates;       // PaperCut Configuration asks SW Update if there is a new version
     bool companion_apps;      // the read-only companion socket for map and tracker apps (control_companion_start); off
     bool swmm_mods;           // Play loads the mods SWMM+ deployed (runtime/ui/launcher.mm); on
     int game_memory_mb;  // the game's heap in MB, for HD texture packs (0: the game's own 3120; up to 6144), read at
@@ -223,7 +223,7 @@ typedef struct {
     int menu_speed;      // menu cursor and UI animation speed, percent (MENU_SPEED_CHOICES, runtime/hle/framepace.c)
     int draw_distance;   // DRAWDIST_*: how far placed actors are kept (runtime/draw_distance.c)
     int haze;            // the air's haze, percent of the game's (services/fs.c haze_patch; from the next start)
-    int haze_low;        // savagewind.ini only (#915): a haze below the menu's 75 %, 0-74 (the sky turns teal); -1 unset
+    int haze_low;        // papercut.ini only (#915): a haze below the menu's 75 %, 0-74 (the sky turns teal); -1 unset
     bool bloom;          // the glow around bright light (off: its draws clear their images: vulkan/exec.c)
     bool depth_of_field; // the distance blur over far pixels (off: its draw is skipped: vulkan/exec.c)
     bool map_zoom_blur;  // the blur the world map lays over itself as it opens and after each zoom (off: its blend
@@ -322,7 +322,7 @@ int graphics_preset_count(void);    // the presets offered on this machine
 bool settings_handheld(void);
 bool settings_steam_deck(void);
 bool settings_handheld_size(int *w, int *h);
-const char *settings_file(void);  // savagewind.ini, or SAVAGEWIND_SETTINGS
+const char *settings_file(void);  // papercut.ini, or PAPERCUT_SETTINGS
 #define WEAPON_WEAR_MIN 0    // (Accessibility > Weapon wear, percent: 0 = never wear out, as no_weapon_wear)
 #define WEAPON_WEAR_MAX 300
 #define WEATHER_COUNT 12  // (weather: 0 the game's, 1 no rain, 2 no thunderstorms, 3 + the game's weather type, held)
@@ -362,8 +362,8 @@ int hdr_look_current(void);   // 0 Off, 1..3 the selected slot while its values 
 void hdr_look_apply(int slot);  // 0 Off, 1..3 a saved slot, into the HDR settings
 void hdr_look_store(int slot);  // the HDR settings into slot 1..3
 void hdr_look_init_peak(void);  // fill a default slot's unset peak/game/UI from the current display setup
-bool settings_save_to(const char *path);  // (savagewind settings: the values as they would be saved, elsewhere)
-void settings_reload(void);                // reads savagewind.ini again (savagewind settings set)
+bool settings_save_to(const char *path);  // (papercut settings: the values as they would be saved, elsewhere)
+void settings_reload(void);                // reads papercut.ini again (papercut settings set)
 // Frame rate > Match display: fps_limit becomes the highest offered rate the display (hz) can show, at least 30 (a
 // 280 Hz display: 240; a 60 Hz one: 60). Nothing with another rate chosen or hz unknown (runtime/window_size.c).
 void settings_fps_for_display(float hz);

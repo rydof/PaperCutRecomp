@@ -57,7 +57,7 @@ void plat_thread_realtime(uint64_t period_ns);  // periodic timing thread (vsync
 void plat_thread_elevate(void);            // latency-critical thread (game main, render, recorder): favor P-cores on hybrid architectures
 int plat_cpu_count(void);       // logical processors this process may run on (its affinity, after plat_cpu_placement)
 void plat_cpu_placement(void);  // (game start) one logical processor per core where plat_one_per_core_default says
-// Whether the game runs on one logical processor per core when SAVAGEWIND_ONE_PER_CORE doesn't say (cores: physical
+// Whether the game runs on one logical processor per core when PAPERCUT_ONE_PER_CORE doesn't say (cores: physical
 // cores the process may use, logical: its logical processors). Measured on Windows with a Ryzen 5 5600X: against all
 // logical processors it was 6% faster on 6 cores and 18% on 4, and 24% slower on 2 (half the 1% lows: too few
 // processors for the game's busy threads). On Linux the Steam Deck (4 cores, 8 threads) lost 3% and a quarter of its

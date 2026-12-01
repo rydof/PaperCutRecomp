@@ -61,8 +61,8 @@ typedef struct {
     uint64_t hash;  // of its inputs: the constants its vertex shader reads (but the camera block's matrices) and instanced streams
 } MvecRec;
 
-bool mvec_enabled(void);  // Video > Anti-aliasing TAA, or SAVAGEWIND_MVEC=1
-bool mvec_for_framegen(void);  // frame generation takes them: SAVAGEWIND_FG_OBJECT_VECTORS=1 (default: the camera's)
+bool mvec_enabled(void);  // Video > Anti-aliasing TAA, or PAPERCUT_MVEC=1
+bool mvec_for_framegen(void);  // frame generation takes them: PAPERCUT_FG_OBJECT_VECTORS=1 (default: the camera's)
 // A scene draw of the current frame, recorded in two steps by the thread that translates the game's command lists:
 // mvec_draw_begin gives the place to describe it in (NULL: off), mvec_draw_commit hands it on and returns its number.
 // The work itself - copying the vertex shader's inputs into the history, matching the draw with one of the previous
@@ -92,13 +92,13 @@ bool mvec_reprojection(float m[16], float jitter[2]);
 // This frame's camera, for TAA (exec.c mvec_taa) and a temporal upscaler: its jitter (the projection's offset in the
 // game's NDC, as mvec_reprojection's), near and far planes and vertical field of view (radians); false: none found yet
 bool mvec_camera_now(float jitter[2], float *near_, float *far_, float *fov_y);
-// SAVAGEWIND_MVEC_CAMONLY=1: (testing) camera vectors everywhere, the object vectors ignored; 2: where there is an
+// PAPERCUT_MVEC_CAMONLY=1: (testing) camera vectors everywhere, the object vectors ignored; 2: where there is an
 // object vector, the camera vector minus it (zero on still geometry when both are right)
 int mvec_camera_only(void);
 
 void mvec_masked(void);  // a blended effect was drawn with its reactive mask program (statistics)
 // The previous frame's history buffer, for MVEC_HISTORY_BINDING (any valid buffer before there is one)
 VkDescriptorBufferInfo mvec_history_info(void);
-// SAVAGEWIND_MVEC_VIEW=<pixels>: the vectors drawn over the scene (exec.c mvec_scene_view), full colour at that length
+// PAPERCUT_MVEC_VIEW=<pixels>: the vectors drawn over the scene (exec.c mvec_scene_view), full colour at that length
 // (default 16; negative: raw, red = written, green / blue = |x| / |y| NDC times its size); 0 when off
 float mvec_view_enabled(void);

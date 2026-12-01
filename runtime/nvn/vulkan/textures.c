@@ -91,10 +91,10 @@ static VkFmt fmt_of(uint32_t f) {
     case 0x49: return (VkFmt){VK_FORMAT_BC4_UNORM_BLOCK};
     case 0x4A: return (VkFmt){VK_FORMAT_BC4_SNORM_BLOCK};
     case 0x4B: return (VkFmt){VK_FORMAT_BC5_UNORM_BLOCK};
-    // 0x4C = signed RGTC2; SAVAGEWIND_BC5_UNORM=1 decodes it unsigned (see metal.m / notes/PLAN.md)
+    // 0x4C = signed RGTC2; PAPERCUT_BC5_UNORM=1 decodes it unsigned (see metal.m / notes/PLAN.md)
     case 0x4C: {
         static int unorm = -1;
-        if (unorm < 0) unorm = getenv("SAVAGEWIND_BC5_UNORM") != NULL;
+        if (unorm < 0) unorm = getenv("PAPERCUT_BC5_UNORM") != NULL;
         return (VkFmt){unorm ? VK_FORMAT_BC5_UNORM_BLOCK : VK_FORMAT_BC5_SNORM_BLOCK};
     }
     case 0x4D: return (VkFmt){VK_FORMAT_BC7_UNORM_BLOCK};
@@ -160,13 +160,13 @@ static bool format_supports(VkFormat f, VkFormatFeatureFlags want) {
     return (p.optimalTilingFeatures & want) == want;
 }
 
-// SAVAGEWIND_VK_ASTC_CPU=1: ASTC textures decoded on the CPU even where the driver samples them itself, to tell a
+// PAPERCUT_VK_ASTC_CPU=1: ASTC textures decoded on the CPU even where the driver samples them itself, to tell a
 // driver's ASTC decoding apart from ours when a surface has wrong colours on one graphics card (#1066, Intel Iris Xe)
 static bool astc_cpu_forced(void) {
     static int on = -1;
     if (on < 0) {
-        on = getenv("SAVAGEWIND_VK_ASTC_CPU") != NULL;
-        if (on) LOG("[vk] ASTC textures decoded on the CPU (SAVAGEWIND_VK_ASTC_CPU)\n");
+        on = getenv("PAPERCUT_VK_ASTC_CPU") != NULL;
+        if (on) LOG("[vk] ASTC textures decoded on the CPU (PAPERCUT_VK_ASTC_CPU)\n");
     }
     return on;
 }
@@ -224,7 +224,7 @@ static bool rs_stale(const TexBackend *b) {
 // render-target flag; a looser rule also took a 1024x1024x8 R16 array filled once at load, which a change of the
 // setting then made again empty: the terrain went). Everything else keeps its guest size: LUTs, cubemaps, the small
 // odd-sized steps of the bloom and exposure chains (sampled with normalized coordinates, they work at any size).
-// SAVAGEWIND_NO_SCALE=1: none scaled.
+// PAPERCUT_NO_SCALE=1: none scaled.
 // The sun cascades' half-size copy (R16 2D array of 3 layers, square, 256 or more: 448x448x3 in BOTW): a pass takes the
 // max of each 2x2 of the cascades into it, and water, terrain, grass and the other forward-shaded surfaces do their
 // shadow comparisons on it.
@@ -237,10 +237,10 @@ bool vk_is_shadow_copy(const NvnTexture *t) {
 // shadow_copy_source): already a depth image, already at the chosen size, sampled at the same normalized coordinates and
 // layers. The copy stays at the game's size. Scaling the copy with the cascades instead (as before) made it 4096x4096x3
 // at Extreme, drawn every frame and sampled by every forward-shaded pixel: 1.5-1.7 ms of GPU on an RTX 5090 at
-// 5120x2160. SAVAGEWIND_NO_SHADOW_DIRECT=1: the scaled copy, as before.
+// 5120x2160. PAPERCUT_NO_SHADOW_DIRECT=1: the scaled copy, as before.
 bool vk_shadow_direct(void) {
     static int on = -1;
-    if (on < 0) on = getenv("SAVAGEWIND_NO_SHADOW_DIRECT") == NULL;
+    if (on < 0) on = getenv("PAPERCUT_NO_SHADOW_DIRECT") == NULL;
     return on;
 }
 
@@ -249,7 +249,7 @@ bool vk_shadow_scaled(const NvnTexture *t) { return t && g_shadow_size > t->widt
 
 static uint8_t tex_scale_group(const NvnTexture *t) {
     static int on = -1;
-    if (on < 0) on = getenv("SAVAGEWIND_NO_SCALE") == NULL;
+    if (on < 0) on = getenv("PAPERCUT_NO_SCALE") == NULL;
     if (!on) return RS_NONE;
     if ((t->target == 1 || t->target == 4) && t->samples <= 1 && (t->flags & 8) && renderer_format_is_depth(t->format) &&
         t->width == t->height && t->width >= 512)
@@ -280,10 +280,10 @@ bool renderer_texture_first_write(NvnTexture *t) {
 static uint32_t g_level_gen = 1;
 
 // (Link's Awakening cleared its scaled scene targets at their first use in each frame. BOTW keeps data in them from
-// frame to frame, as on the Switch, where nothing clears them: opt-in, SAVAGEWIND_FRAME_CLEAR=1.)
+// frame to frame, as on the Switch, where nothing clears them: opt-in, PAPERCUT_FRAME_CLEAR=1.)
 bool renderer_texture_frame_fresh(NvnTexture *t) {
     static int on = -1;
-    if (on < 0) on = getenv("SAVAGEWIND_FRAME_CLEAR") != NULL;
+    if (on < 0) on = getenv("PAPERCUT_FRAME_CLEAR") != NULL;
     TexBackend *b = t ? (TexBackend *)t->backend : NULL;
     uint64_t total_frames = renderer_present_count();
     if (!on || !b || !b->scalable || b->frame_cleared == total_frames + 1) return false;
@@ -294,7 +294,7 @@ bool renderer_texture_frame_fresh(NvnTexture *t) {
 bool renderer_texture_level_fresh(NvnTexture *t) {
     TexBackend *b = t ? (TexBackend *)t->backend : NULL;
     static int keep = -1;
-    if (keep < 0) keep = getenv("SAVAGEWIND_KEEP_TARGETS") != NULL;
+    if (keep < 0) keep = getenv("PAPERCUT_KEEP_TARGETS") != NULL;
     if (!b || keep || b->level_gen == g_level_gen) return false;
     if (!b->scalable) { b->level_gen = g_level_gen; return false; }
     bool fresh = b->level_gen != 0;
@@ -541,13 +541,13 @@ static void create_image(NvnTexture *t, TexBackend *b) {
     VkFormatFeatureFlags need = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
     b->astc_bw = b->astc_bh = 0;
     b->bc4_cpu = false;
-    {   // SAVAGEWIND_VK_BC4_CPU=1: BC4 (the game's fonts, many sprites) decoded on the CPU into R8, to tell a driver's
+    {   // PAPERCUT_VK_BC4_CPU=1: BC4 (the game's fonts, many sprites) decoded on the CPU into R8, to tell a driver's
         // BC4 sampling apart from the rest of the path (the view's swizzle, the shaders)
         // On by default on Mali-G610: its own BC4 sampling came out as blocky garbage around text (NPCs' lines, the
         // Game Over title); =0 turns it off.
         static int bc4cpu = -1;
         if (bc4cpu < 0) {
-            const char *e = getenv("SAVAGEWIND_VK_BC4_CPU");
+            const char *e = getenv("PAPERCUT_VK_BC4_CPU");
             bc4cpu = e ? atoi(e) != 0 : g_vk.is_mali;
         }
         if (bc4cpu && !b->gpu_bc4 && (t->format == 0x49 || t->format == 0x4A) && t->layout.fmt && t->layout.fmt->bpb == 8) {
@@ -661,11 +661,11 @@ static void create_image(NvnTexture *t, TexBackend *b) {
     // 1024x1024 BC1, 83 layers, all levels) were cube compatible too, and on AMD's Windows driver (an RX 580, a 7800 XT)
     // rocks, cliffs, ground and grass, all of which sample those arrays, got rainbow blocks that came and went with the
     // mip level sampled, and nowhere else (#59). The cube flag changes how AMD lays such an image out; NVIDIA and RADV
-    // draw it right, and keep the rule they had. SAVAGEWIND_CUBE_ALL=1: every square array of 6+ layers, on any driver;
-    // SAVAGEWIND_CUBE_STRICT=1: only 6n layers and cube targets, on any driver (testing).
+    // draw it right, and keep the rule they had. PAPERCUT_CUBE_ALL=1: every square array of 6+ layers, on any driver;
+    // PAPERCUT_CUBE_STRICT=1: only 6n layers and cube targets, on any driver (testing).
     static int cube_strict = -1;
     if (cube_strict < 0) {
-        cube_strict = getenv("SAVAGEWIND_CUBE_ALL") ? 0 : getenv("SAVAGEWIND_CUBE_STRICT") ? 1 : g_vk.amd_proprietary;
+        cube_strict = getenv("PAPERCUT_CUBE_ALL") ? 0 : getenv("PAPERCUT_CUBE_STRICT") ? 1 : g_vk.amd_proprietary;
         LOG("[vk] cube-compatible arrays: %s\n", cube_strict ? "cube targets and 6n layers only" : "every square array of 6+ layers");
     }
     if (type == VK_IMAGE_TYPE_2D && layers >= 6 && tw == th && samples == 1 &&
@@ -766,11 +766,11 @@ static void create_image(NvnTexture *t, TexBackend *b) {
     // after this clear. AMD's Windows driver (RX 6600, 26.6.2) kept part of the clear through that copy: read back from
     // the GPU, 40% of the table was wrong (whole rows empty), the sky came out grey or black everywhere, from Alpha 4 on
     // (#359, #665); not cleared, the table read back whole and the sky was right. On NVIDIA it reads back whole either
-    // way. 3D targets the game draws into start as they did before Alpha 4. SAVAGEWIND_VK_CLEAR_3D=1: cleared too.
+    // way. 3D targets the game draws into start as they did before Alpha 4. PAPERCUT_VK_CLEAR_3D=1: cleared too.
     static int clear_3d = -1;
     if (clear_3d < 0) {
-        clear_3d = getenv("SAVAGEWIND_VK_CLEAR_3D") ? atoi(getenv("SAVAGEWIND_VK_CLEAR_3D")) != 0 : 0;
-        if (clear_3d) LOG("[vk] new 3D images cleared too (SAVAGEWIND_VK_CLEAR_3D)\n");
+        clear_3d = getenv("PAPERCUT_VK_CLEAR_3D") ? atoi(getenv("PAPERCUT_VK_CLEAR_3D")) != 0 : 0;
+        if (clear_3d) LOG("[vk] new 3D images cleared too (PAPERCUT_VK_CLEAR_3D)\n");
     }
     if (type == VK_IMAGE_TYPE_3D && !clear_3d) float_rt = false;
     b->cleared_new = depthfmt || b->scalable || float_rt;
@@ -781,9 +781,9 @@ static void create_image(NvnTexture *t, TexBackend *b) {
         rec_CmdClearColorImage(cb, b->image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &rg);
         vk_full_barrier(cb);
     }
-    {   // (debugging) SAVAGEWIND_DEBUG_NEW_FILL=1: every new colour image starts magenta (texels nothing wrote yet)
+    {   // (debugging) PAPERCUT_DEBUG_NEW_FILL=1: every new colour image starts magenta (texels nothing wrote yet)
         static int fill = -1;
-        if (fill < 0) fill = getenv("SAVAGEWIND_DEBUG_NEW_FILL") != NULL;
+        if (fill < 0) fill = getenv("PAPERCUT_DEBUG_NEW_FILL") != NULL;
         if (fill && !depthfmt && !is_bc_or_astc(vf)) {
             VkCommandBuffer cb = vk_upload_cmd();
             VkClearColorValue mag = {{1.0f, 0.0f, 1.0f, 1.0f}};
@@ -820,7 +820,7 @@ static void defer(Dead d) {
 void vk_defer_image(VkImage img, VmaAllocation mem) { defer((Dead){.img = img, .mem = mem}); }
 void vk_defer_view(VkImageView v) { defer((Dead){.view = v}); }
 
-void vk_dl_note_upload(void *img, uint32_t w, uint32_t h, uint32_t lv);  // (exec.c: SAVAGEWIND_VK_DEVLOST_TRACE)
+void vk_dl_note_upload(void *img, uint32_t w, uint32_t h, uint32_t lv);  // (exec.c: PAPERCUT_VK_DEVLOST_TRACE)
 
 static uint32_t level_w(const TexBackend *b, uint32_t lv) { uint32_t v = b->width >> lv; return v ? v : 1; }
 static uint32_t level_h(const TexBackend *b, uint32_t lv) { uint32_t v = b->height >> lv; return v ? v : 1; }
@@ -941,7 +941,7 @@ static void free_backend(TexBackend *b) {
 // (blitted from the final image the first time the dialog opens) came back black when the dialog was opened again.
 // Past PARK_FRAMES such an image is kept, with a hash of the guest memory under it, up to KEEP_BUDGET bytes (the oldest
 // go first); a texture made there again takes it back if that memory is unchanged (else the CPU reused it: a new image).
-// SAVAGEWIND_NO_KEEP_IMAGES=1: freed after PARK_FRAMES, as before.
+// PAPERCUT_NO_KEEP_IMAGES=1: freed after PARK_FRAMES, as before.
 // Both limits count an image at its size on the console. A target scaled to the window (RS_SCENE, RS_OUT) or to
 // Video > Shadow resolution (RS_SHADOW) takes sx x sy times its console bytes, so with plain bytes the window's
 // resolution decided what was kept. BOTW lets go of its scene targets while a quick menu is up (weapons, shields,
@@ -962,7 +962,7 @@ static uint64_t keep_console_bytes(const TexBackend *b, uint64_t bytes) {
 
 static bool keep_ok(TexBackend *b, uint64_t *bytes) {
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_NO_KEEP_IMAGES") != NULL;
+    if (off < 0) off = getenv("PAPERCUT_NO_KEEP_IMAGES") != NULL;
     if (off || !b->gpu_owned || !b->image || !b->mem || !b->guest_size || b->key_addr < GUEST_LO || b->key_addr + b->guest_size > GUEST_HI)
         return false;
     VmaAllocationInfo ai;
@@ -977,14 +977,14 @@ static bool keep_ok(TexBackend *b, uint64_t *bytes) {
     return true;
 }
 
-// At most SAVAGEWIND_TEX_FREE_MAX images freed a frame (64), the oldest first: an area the game lets go of
+// At most PAPERCUT_TEX_FREE_MAX images freed a frame (64), the oldest first: an area the game lets go of
 // released thousands of textures at once, all freed in one frame PARK_FRAMES later (TotK Recomp measured 333-422 ms
-// frames from such a sweep on a GTX 1050 Ti, its 166e5a7). SAVAGEWIND_TEX_FREE_MAX=<n> (0: no limit).
+// frames from such a sweep on a GTX 1050 Ti, its 166e5a7). PAPERCUT_TEX_FREE_MAX=<n> (0: no limit).
 static int expire_max = -1;
 static void idle_expire(void) {  // (gpu lock held)
     uint64_t now = renderer_present_count(), bytes;
     if (expire_max < 0) {
-        const char *e = getenv("SAVAGEWIND_TEX_FREE_MAX");
+        const char *e = getenv("PAPERCUT_TEX_FREE_MAX");
         expire_max = e ? atoi(e) : 64;
         if (expire_max <= 0) expire_max = 1 << 30;
     }
@@ -1034,7 +1034,7 @@ static void idle_expire(void) {  // (gpu lock held)
     static uint64_t last_log;
     if (due > expire_max && now - last_log > 600) {
         last_log = now;
-        LOG("[tex] frame %llu: %d released images due, %d let go this frame (SAVAGEWIND_TEX_FREE_MAX)\n",
+        LOG("[tex] frame %llu: %d released images due, %d let go this frame (PAPERCUT_TEX_FREE_MAX)\n",
             (unsigned long long)now, due, freed);
     }
 }
@@ -1075,8 +1075,8 @@ static void zombies_expire(void) {  // (gpu lock held)
 // into are a copy of guest memory: past VT_MIN_AGE frames unasked for, the oldest are let go, until VMA's allocations
 // in video memory are under VT_TARGET of the budget, at most VT_MAX_BYTES a check (re-uploads cost the render
 // thread). The next texture that asks for one makes it again and uploads it (tex_backend). Freed room in VMA's blocks
-// takes the game's next images, so the blocks stop growing past the budget. SAVAGEWIND_VRAM_TRIM=0: off;
-// SAVAGEWIND_VRAM_BUDGET_MB=<n>: a smaller budget (vram.c), to try it on a big card.
+// takes the game's next images, so the blocks stop growing past the budget. PAPERCUT_VRAM_TRIM=0: off;
+// PAPERCUT_VRAM_BUDGET_MB=<n>: a smaller budget (vram.c), to try it on a big card.
 #define VT_EVERY 30
 #define VT_MIN_AGE 240
 #define VT_TARGET VRAM_TRIM_TARGET
@@ -1095,7 +1095,7 @@ static int vt_older(const void *x, const void *y) {
 
 static void vram_trim(void) {  // (gpu lock held; once a frame from tex_backend)
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_VRAM_TRIM") && !atoi(getenv("SAVAGEWIND_VRAM_TRIM"));
+    if (off < 0) off = getenv("PAPERCUT_VRAM_TRIM") && !atoi(getenv("PAPERCUT_VRAM_TRIM"));
     uint64_t now = renderer_present_count();
     if (off || now % VT_EVERY) return;
     // Either count: the budget is of VMA's blocks (usage), which hold free room between images let go (VMA gives a block
@@ -1179,7 +1179,7 @@ static TexBackend *tex_backend(NvnTexture *t) {
     if (b && b->kept) {  // (idle_expire) its contents, unless the CPU wrote that memory meanwhile
         bool same = b->guest_size == storage_size(t) && hash_full((const uint8_t *)(uintptr_t)b->key_addr, b->guest_size) == b->kept_hash;
         static int nlog = -1;
-        if (nlog < 0) nlog = getenv("SAVAGEWIND_LOG_KEPT") ? 20 : 0;
+        if (nlog < 0) nlog = getenv("PAPERCUT_LOG_KEPT") ? 20 : 0;
         if (nlog > 0) {
             nlog--;
             LOG("[vk] kept image of #%llu %ux%u fmt %#x at %llx %s after %llu frames\n", (unsigned long long)t->debug_id, t->width,
@@ -1262,7 +1262,7 @@ static uint64_t fnv_sample(const uint8_t *p, uint64_t n) {
 }
 
 // TWW-BEGIN
-// ---- change detection from the write watch (SAVAGEWIND_VK_CPU_OPTS bit 32)
+// ---- change detection from the write watch (PAPERCUT_VK_CPU_OPTS bit 32)
 // A texture whose storage holds whole 4K pages is not sampled every 8th frame and hashed in full every 120th: Windows says
 // whether any of those pages was written since the texture last read them (plat_any_written, ~0.6 us), and only then is
 // it hashed in full (exact, so it also finds what a sample missed). Windows keeps one flag per page and a query that
@@ -1478,12 +1478,12 @@ static void upload_texture(NvnTexture *t, TexBackend *b, bool written) {
     if (full_hash_budget_frame != frame) { full_hash_budget_frame = frame; full_hash_budget = 4 << 20; }
     const uint8_t *mem = (const uint8_t *)(uintptr_t)t->addr;
     static int always_full = -1;
-    if (always_full < 0) always_full = getenv("SAVAGEWIND_TEX_FULLHASH") ? 1 : 0;
+    if (always_full < 0) always_full = getenv("PAPERCUT_TEX_FULLHASH") ? 1 : 0;
     bool full = b->dynamic || !b->uploaded || always_full;
     static int ww_state = -1, ww_validate;  // (the write watch is there, and the check is verified by a hash)
     if (ww_state < 0) {
         ww_state = plat_any_written(GUEST_LO, 4096) >= 0;
-        ww_validate = getenv("SAVAGEWIND_TEX_WW_VALIDATE") != NULL;
+        ww_validate = getenv("PAPERCUT_TEX_WW_VALIDATE") != NULL;
     }
     bool ww = ww_state && !always_full && (vk_cpu_opts() & 32);
     if (ww && !written && b->uploaded) {
@@ -1523,9 +1523,9 @@ static void upload_texture(NvnTexture *t, TexBackend *b, bool written) {
     b->data_hash = h;
     b->uploaded = true;
     perfcount_add(PC_TEX_BYTES, total);
-    {   // (debugging) SAVAGEWIND_DUMP_RAW=<w>x<h>x<nvn format hex>: the guest storage of such textures as uploaded
+    {   // (debugging) PAPERCUT_DUMP_RAW=<w>x<h>x<nvn format hex>: the guest storage of such textures as uploaded
         static const char *e = (const char *)1;
-        if (e == (const char *)1) e = getenv("SAVAGEWIND_DUMP_RAW");
+        if (e == (const char *)1) e = getenv("PAPERCUT_DUMP_RAW");
         unsigned w, hh, f;
         if (e && sscanf(e, "%ux%ux%x", &w, &hh, &f) == 3 && t->width == w && t->height == hh && t->format == f) {
             static int n;
@@ -1569,12 +1569,12 @@ static void upload_scaled(VkCommandBuffer cb, TexBackend *b, VkSpan s, VkBufferI
     vk_defer_image(img, mem);
 }
 
-// (debugging) SAVAGEWIND_DEBUG_MIP_COLOURS=1: every level of a mipmapped texture the CPU fills is one solid colour, by
+// (debugging) PAPERCUT_DEBUG_MIP_COLOURS=1: every level of a mipmapped texture the CPU fills is one solid colour, by
 // level (0 red, 1 green, 2 blue, 3 yellow, 4 magenta, 5 cyan, 6 white, 7 and smaller grey), so a screenshot shows which
 // level each surface samples. BC1-BC5 and 4-byte formats (RGBA8 and the like); others stay as they are.
 static void debug_mip_colour(uint8_t *p, uint32_t nvn_fmt, uint32_t bpb, uint64_t nblocks, uint32_t lv) {
     static int on = -1;
-    if (on < 0) on = getenv("SAVAGEWIND_DEBUG_MIP_COLOURS") != NULL;
+    if (on < 0) on = getenv("PAPERCUT_DEBUG_MIP_COLOURS") != NULL;
     if (!on) return;
     static const uint8_t rgb[8][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 0}, {255, 0, 255}, {0, 255, 255},
                                       {255, 255, 255}, {128, 128, 128}};
@@ -1871,7 +1871,7 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
                 free(lin);
                 lin = mapped;
             }
-            if (t->target == 2 && lv == 0 && getenv("SAVAGEWIND_DUMP_TEX3D")) {  // (debugging) 3D texels as uploaded
+            if (t->target == 2 && lv == 0 && getenv("PAPERCUT_DUMP_TEX3D")) {  // (debugging) 3D texels as uploaded
                 char path[128];
                 snprintf(path, sizeof path, "build/tex3d_%llu_%ux%ux%u_f%x.raw", (unsigned long long)t->debug_id, l.w, l.h, l.d,
                          t->format);
@@ -1915,14 +1915,14 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
     }
 }
 
-// (debugging) SAVAGEWIND_TRACE_TEX=<w>x<h>[,<w>x<h>...] or all: textures keep a history of their last writes (draws
+// (debugging) PAPERCUT_TRACE_TEX=<w>x<h>[,<w>x<h>...] or all: textures keep a history of their last writes (draws
 // into them with the textures those sample, copies, guest-memory uploads). When one is copied to a buffer (the CPU
 // reads it: a screenshot), its history is logged, then those of the textures it was made from, 4 levels deep.
 static int trace_mode = -1;  // 0 off, 1 the listed sizes, 2 every texture
 static int trace_w[8], trace_h[8], trace_nsizes;
 bool vk_trace_tex(NvnTexture *t) {
     if (trace_mode < 0) {
-        const char *e = getenv("SAVAGEWIND_TRACE_TEX");
+        const char *e = getenv("PAPERCUT_TRACE_TEX");
         trace_mode = !e ? 0 : !strcmp(e, "all") ? 2 : 1;
         for (const char *p = e; trace_mode == 1 && p && *p && trace_nsizes < 8;) {
             if (sscanf(p, "%dx%d", &trace_w[trace_nsizes], &trace_h[trace_nsizes]) == 2) trace_nsizes++;
@@ -2019,10 +2019,10 @@ void vk_trace_dump(NvnTexture *t) {
 // memory it zeroes on the CPU when it makes it, then only draws the dents into it and adds it to the terrain heights it
 // writes into its height map. The image was first bound as a render target, so it kept another image's texels: after a
 // fast travel, walls and slabs of sand, which the heights the CPU reads back for collision had too (#923). Not images
-// cleared when made (float, scaled and depth targets), 3D or multisampled ones. SAVAGEWIND_VK_RT_FROM_MEMORY=0: as before.
+// cleared when made (float, scaled and depth targets), 3D or multisampled ones. PAPERCUT_VK_RT_FROM_MEMORY=0: as before.
 static void first_draw_from_memory(NvnTexture *t, TexBackend *b) {
     static int on = -1;
-    if (on < 0) on = !getenv("SAVAGEWIND_VK_RT_FROM_MEMORY") || atoi(getenv("SAVAGEWIND_VK_RT_FROM_MEMORY")) != 0;
+    if (on < 0) on = !getenv("PAPERCUT_VK_RT_FROM_MEMORY") || atoi(getenv("PAPERCUT_VK_RT_FROM_MEMORY")) != 0;
     if (!on || b->gpu_owned || b->uploaded || b->cleared_new || b->scalable || b->samples > 1 || b->depth > 1 ||
         b->aspect != VK_IMAGE_ASPECT_COLOR_BIT || b->pending_rgba)
         return;
@@ -2286,9 +2286,9 @@ static VkImageView block_view(TexBackend *b, VkFormat fmt, uint32_t lv, uint32_t
                                   VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
         {   // (Mali R8 path) storage usage keeps ARM's driver from compressing the blocks (AFBC) or skipping tiles it
             // thinks unchanged (transaction elimination): the bit-exact integers are the whole point of this image.
-            // SAVAGEWIND_VK_BLOCK_AFBC=1: allowed.
+            // PAPERCUT_VK_BLOCK_AFBC=1: allowed.
             static int afbc = -1;
-            if (afbc < 0) afbc = getenv("SAVAGEWIND_VK_BLOCK_AFBC") != NULL;
+            if (afbc < 0) afbc = getenv("PAPERCUT_VK_BLOCK_AFBC") != NULL;
             if (b->bc4_cpu && !afbc && format_supports(fmt, VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT)) usage |= VK_IMAGE_USAGE_STORAGE_BIT;
         }
         VkImageCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = fmt,
@@ -2444,9 +2444,9 @@ VkImageView vk_view(NvnTexture *t, const NvnTextureView *v, bool has_view, bool 
     if (render && b->bc4_cpu && v && (v->setmask & 4) && !is_bc(fmt_of(v->format).vf)) {
         // A BC4 texture the game encodes on the GPU (NPC speech bubbles: drawn into its blocks). The draw goes into a
         // block-sized image, and vk_block_flush decodes it into this R8 image on the GPU (bc4_decode): Mali's own BC4
-        // never comes into it. SAVAGEWIND_VK_BC4_DRAWN=bc4: a real BC4 image instead (copied into, Mali samples it).
+        // never comes into it. PAPERCUT_VK_BC4_DRAWN=bc4: a real BC4 image instead (copied into, Mali samples it).
         static int as_bc4 = -1;
-        if (as_bc4 < 0) as_bc4 = getenv("SAVAGEWIND_VK_BC4_DRAWN") && !strcmp(getenv("SAVAGEWIND_VK_BC4_DRAWN"), "bc4");
+        if (as_bc4 < 0) as_bc4 = getenv("PAPERCUT_VK_BC4_DRAWN") && !strcmp(getenv("PAPERCUT_VK_BC4_DRAWN"), "bc4");
         uint32_t lv = (v->setmask & 1) ? v->base_level : 0;
         static int nlog;
         if (nlog++ < 20) LOG("[vk] BC4 texture %ux%u (%u levels, %u layers) at %llx drawn into: level %u through view fmt %#x, %s\n",
@@ -2481,8 +2481,8 @@ VkImageView vk_view(NvnTexture *t, const NvnTextureView *v, bool has_view, bool 
     if (lv0 + nlv > b->levels) nlv = b->levels - lv0;
     if (ly0 >= b->layers) ly0 = b->layers - 1;
     if (ly0 + nly > b->layers) nly = b->layers - ly0;
-    static int block_all = -1;  // SAVAGEWIND_VK_BLOCK_ALL=0: single-layer 2D level 0 only, as before (A/B)
-    if (block_all < 0) block_all = !getenv("SAVAGEWIND_VK_BLOCK_ALL") || atoi(getenv("SAVAGEWIND_VK_BLOCK_ALL")) != 0;
+    static int block_all = -1;  // PAPERCUT_VK_BLOCK_ALL=0: single-layer 2D level 0 only, as before (A/B)
+    if (block_all < 0) block_all = !getenv("PAPERCUT_VK_BLOCK_ALL") || atoi(getenv("PAPERCUT_VK_BLOCK_ALL")) != 0;
     if (render && fmt != b->format && is_bc(b->format) && !is_bc(fmt) &&
         (block_all || (lv0 == 0 && b->layers == 1 && b->depth == 1))) {
         // (drawn into through a view of its blocks: any level, and one layer of an array or one slice of a volume. A 3D
@@ -2649,8 +2649,8 @@ VkSampler vk_sampler(NvnSamplerDesc *d, bool aniso_ok, float bias) {
     // refuses one (#239: -2 on an Intel Iris Xe), the closest existing sampler stands in rather than ending the game.
     uint32_t limit = g_vk.props.limits.maxSamplerAllocationCount;
     bool full = limit > 256 && (uint32_t)g_nsamplers >= limit - 128;
-    static int test_max = -1;  // SAVAGEWIND_VK_MAX_SAMPLERS=<n>: the game's samplers stop at n (tests of the reuse)
-    if (test_max < 0) test_max = getenv("SAVAGEWIND_VK_MAX_SAMPLERS") ? atoi(getenv("SAVAGEWIND_VK_MAX_SAMPLERS")) : 0;
+    static int test_max = -1;  // PAPERCUT_VK_MAX_SAMPLERS=<n>: the game's samplers stop at n (tests of the reuse)
+    if (test_max < 0) test_max = getenv("PAPERCUT_VK_MAX_SAMPLERS") ? atoi(getenv("PAPERCUT_VK_MAX_SAMPLERS")) : 0;
     if (test_max > 0 && g_nsamplers >= test_max) full = true;
     if (!found && !full) s = sampler_create(&key, an);
     if (!s) {
@@ -2685,7 +2685,7 @@ VkSampler vk_sampler(NvnSamplerDesc *d, bool aniso_ok, float bias) {
         g_samplers[g_nsamplers].key = key;
         g_samplers[g_nsamplers++].s = s;
         static int log = -1;
-        if (log < 0) log = getenv("SAVAGEWIND_LOG_SAMPLERS") != NULL;
+        if (log < 0) log = getenv("PAPERCUT_LOG_SAMPLERS") != NULL;
         if (log) LOG("[sampler] #%d min %u mag %u wrap %u %u cmp %u lod %.2f..%.2f bias %.2f aniso game %.0f -> %.0f\n",
                      g_nsamplers, d->min_filter, d->mag_filter, d->wrap[0], d->wrap[1], d->compare_mode, d->lod_min,
                      d->lod_max, d->lod_bias, d->max_aniso, an);
@@ -2729,14 +2729,14 @@ static VkSampler sampler_create(const NvnSamplerDesc *d, float aniso) {
     si.mipLodBias = fmaxf(-max_bias, fminf(max_bias, d->lod_bias));
     if (aniso > 1) { si.anisotropyEnable = VK_TRUE; si.maxAnisotropy = aniso; }
     static float lodmin = -1;
-    if (lodmin < 0) lodmin = getenv("SAVAGEWIND_LOD_MIN") ? (float)atof(getenv("SAVAGEWIND_LOD_MIN")) : 0;
+    if (lodmin < 0) lodmin = getenv("PAPERCUT_LOD_MIN") ? (float)atof(getenv("PAPERCUT_LOD_MIN")) : 0;
     if (lodmin > 0 && mf > 1) si.minLod = fmaxf(si.minLod, lodmin);
     static int stest = -1;
-    if (stest < 0) stest = getenv("SAVAGEWIND_SAMPLER_TEST") != NULL;
+    if (stest < 0) stest = getenv("PAPERCUT_SAMPLER_TEST") != NULL;
     if (stest && mf > 1) { si.minLod = 0; si.maxLod = VK_LOD_CLAMP_NONE; si.anisotropyEnable = VK_TRUE; si.maxAnisotropy = 16; }
     if (d->compare_mode) {
         si.compareEnable = VK_TRUE;
-        si.compareOp = getenv("SAVAGEWIND_NO_SHADOW") ? VK_COMPARE_OP_ALWAYS : compare_op(d->compare_func);
+        si.compareOp = getenv("PAPERCUT_NO_SHADOW") ? VK_COMPARE_OP_ALWAYS : compare_op(d->compare_func);
     }
     VkSamplerCustomBorderColorCreateInfoEXT cb = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CUSTOM_BORDER_COLOR_CREATE_INFO_EXT};
     if (border) {

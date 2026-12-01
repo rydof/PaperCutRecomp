@@ -1,5 +1,5 @@
-#ifndef SAVAGEWIND_FS_LAYOUT_H
-#define SAVAGEWIND_FS_LAYOUT_H
+#ifndef PAPERCUT_FS_LAYOUT_H
+#define PAPERCUT_FS_LAYOUT_H
 
 #include <stdbool.h>
 

@@ -34,11 +34,11 @@ const char *vk_shader_version_full(void) {
 }
 
 // The shader and pipeline caches live in cache/ under the data root (the working directory), or in the folder
-// SAVAGEWIND_CACHE_DIR names (tests that must not touch the player's caches).
+// PAPERCUT_CACHE_DIR names (tests that must not touch the player's caches).
 const char *vk_cache_dir(void) {
     static const char *dir;
     if (!dir) {
-        const char *e = getenv("SAVAGEWIND_CACHE_DIR");
+        const char *e = getenv("PAPERCUT_CACHE_DIR");
         dir = e && *e ? e : "cache";
         mkdir(dir, 0755);
     }
@@ -249,7 +249,7 @@ static void *cleanup_thread(void *arg) {
 }
 
 void vk_cache_cleanup(void) {
-    if (getenv("SAVAGEWIND_CACHE_KEEP")) return;  // (a cache folder shared by builds of different translators)
+    if (getenv("PAPERCUT_CACHE_KEEP")) return;  // (a cache folder shared by builds of different translators)
     pthread_t t;
     if (!pthread_create(&t, NULL, cleanup_thread, NULL)) pthread_detach(t);
 }
@@ -465,14 +465,14 @@ static uint64_t xlate_id(const uint8_t *code, size_t max_size, int stage, const 
 // hash and key, the list by this)
 uint64_t vk_translate_id_for(const uint8_t *code, size_t max_size, int stage, const ShaderKey *key) {
     XlateHeader hd;
-    // (the seed's export only) SAVAGEWIND_SEED_LIST_ID=<translator id>: the ids as a list of a build before the
+    // (the seed's export only) PAPERCUT_SEED_LIST_ID=<translator id>: the ids as a list of a build before the
     // variant change named them (its translator id with the switches in it, the SWX2 file format), so a playthrough's
     // list from such a build can be exported once
-    // SAVAGEWIND_SEED_TRANSLATOR=<translator id>: the ids as another build of the same file format named them (a
+    // PAPERCUT_SEED_TRANSLATOR=<translator id>: the ids as another build of the same file format named them (a
     // player's list from a problem report: --seed-from-report)
-    const char *other = getenv("SAVAGEWIND_SEED_TRANSLATOR");
+    const char *other = getenv("PAPERCUT_SEED_TRANSLATOR");
     if (other && *other) return xlate_id_as(other, code, max_size, stage, key, &hd);
-    const char *old = getenv("SAVAGEWIND_SEED_LIST_ID");
+    const char *old = getenv("PAPERCUT_SEED_LIST_ID");
     if (!old || !*old) return xlate_id(code, max_size, stage, key, &hd);
     memset(&hd, 0, sizeof hd);
     memcpy(hd.magic, "SWX2", 4);
@@ -519,8 +519,8 @@ int vk_precompile_one(const uint8_t *code, size_t max_size, int stage, const Sha
 }
 
 static bool xlate_off(void) {
-    static int off = -1;  // SAVAGEWIND_NO_XLATE_CACHE=1: translate every time
-    if (off < 0) off = getenv("SAVAGEWIND_NO_XLATE_CACHE") != NULL;
+    static int off = -1;  // PAPERCUT_NO_XLATE_CACHE=1: translate every time
+    if (off < 0) off = getenv("PAPERCUT_NO_XLATE_CACHE") != NULL;
     return off || maxwell_translation_uncacheable();
 }
 
@@ -548,7 +548,7 @@ ShaderInfo *vk_translate_cached(const uint8_t *code, size_t max_size, int stage,
     if (si) return si;
     keylog_add(code, max_size, stage, key);
     si = xlate_load(h, &hd, stage);
-    if (si && getenv("SAVAGEWIND_XLATE_VERIFY")) {  // (debugging) the cached translation is the one the translator gives
+    if (si && getenv("PAPERCUT_XLATE_VERIFY")) {  // (debugging) the cached translation is the one the translator gives
         ShaderInfo *f = maxwell_translate(code, max_size, stage, key);
         ShaderInfo a = *si, b = *f;
         a.msl = b.msl = NULL;
@@ -574,11 +574,11 @@ ShaderInfo *vk_translate_cached(const uint8_t *code, size_t max_size, int stage,
     return si;
 }
 
-// (testing) SAVAGEWIND_VK_SPIRV_SALT=<n>: every module's SPIR-V generator word made n: the same shaders, binaries the
+// (testing) PAPERCUT_VK_SPIRV_SALT=<n>: every module's SPIR-V generator word made n: the same shaders, binaries the
 // driver has never seen - its own shader cache misses them all, as on a first start or in a place never visited.
 VkShaderModule vk_module(const uint32_t *spv, size_t nwords) {
     static long salt = -1;
-    if (salt < 0) salt = getenv("SAVAGEWIND_VK_SPIRV_SALT") ? atol(getenv("SAVAGEWIND_VK_SPIRV_SALT")) : 0;
+    if (salt < 0) salt = getenv("PAPERCUT_VK_SPIRV_SALT") ? atol(getenv("PAPERCUT_VK_SPIRV_SALT")) : 0;
     uint32_t *copy = NULL;
     if (salt && nwords > 5 && (copy = malloc(nwords * 4))) {
         memcpy(copy, spv, nwords * 4);
@@ -697,7 +697,7 @@ VkDescriptorSetLayout vk_set_layout(const VkBindingInfo *b, int n, uint32_t set,
 //     3x3 at their jittered distances, deringed to the 3x3, whose weight (0.74 / 16 for a typical frame's) against the
 //     accumulation sets the blend: about 1/23 on a converged still pixel. The thin-feature lock lives in the history's
 //     .a: it needs two frames of detection to count, fades over the jitter sequence and dies with disocclusion.
-//     st.z (SAVAGEWIND_TAA_VIEW): the output shows a mask in magenta over grey: 1 disocclusion, 2 accumulation, 3 shading
+//     st.z (PAPERCUT_TAA_VIEW): the output shows a mask in magenta over grey: 1 disocclusion, 2 accumulation, 3 shading
 //     change, 4 luma instability, 5 lock, 6 motion divergence, 7 no motion vector.
 static const char taa_common[] =
         "#version 450\n"
@@ -947,7 +947,7 @@ static const char taa_instability[] =
         "  imageStore(hist_i, p, h);\n"
         "  imageStore(instab_i, p, vec4(instab));\n"
         "}\n";
-// The light TAA (exec.c mvec_taa, the default; SAVAGEWIND_TAA=full: the seven passes above): one pass. The vector of
+// The light TAA (exec.c mvec_taa, the default; PAPERCUT_TAA=full: the seven passes above): one pass. The vector of
 // the nearest surface among the pixel and its 4 diagonal neighbours (edges move with what is in front); the history
 // there (Catmull-Rom, 5 bilinear taps), clipped in YCoCg to the 3x3's mean +- 1.5 standard deviations (0.9 with
 // motion) and its extremes; the new sample a Lanczos 2 of the 3x3 at their jittered distances, deringed to the 3x3.
@@ -1392,7 +1392,7 @@ static const char *builtin_src(const char *name, int *stage) {
     // path): a 3x3 neighbourhood's soft minimum and maximum set how far each pixel may be pushed away from its cross
     // neighbours, so edges sharpen without halos and flat or noisy areas stay. a.x = sharpness 0..1 (peak -1/8 ..
     // -1/5), b.xy = image size. Alpha passes through (exec.c scene_post).
-    // Motion vectors over the scene (SAVAGEWIND_MVEC_VIEW, exec.c mvec_scene_view): t0 the scene, t1 the motion vectors
+    // Motion vectors over the scene (PAPERCUT_MVEC_VIEW, exec.c mvec_scene_view): t0 the scene, t1 the motion vectors
     // (exec.c mvec_fill: NDC distance from the previous frame in .xy; .a 1 for a draw's own vector, 0.5 for the camera's,
     // 0 for none). The scene's grey mixed with a hue for the direction, as strong as the length against a.x pixels;
     // camera vectors hatched; no vector: the scene darkened and blue; the reactive mask (.z, 4x: effects are faint)
@@ -1429,7 +1429,7 @@ static const char *builtin_src(const char *name, int *stage) {
     // viewports have a negative height (exec.c set_viewport: y up), so a pixel's clip y is minus its framebuffer NDC y,
     // and the game's NDC y is that times a.x (-1 when the vertex shaders flip y, ShaderKey.flip_y). a.y: 1 when the
     // game's depth range is [-1, 1] (depth = (z + 1) / 2). a.z: 1 = camera vectors everywhere, 2 = camera minus object
-    // vector where there is one (SAVAGEWIND_MVEC_CAMONLY). b.xy: this frame's jitter minus the previous frame's in the
+    // vector where there is one (PAPERCUT_MVEC_CAMONLY). b.xy: this frame's jitter minus the previous frame's in the
     // game's NDC (mvec_reprojection), taken out of every vector: what remains is the motion alone.
     if (!strcmp(name, "mvec_fill.frag")) {
         *stage = STAGE_FRAGMENT;

@@ -46,7 +46,7 @@ uint32_t vk_sph_inputs(const uint8_t *code, int stage);
 typedef struct { uint64_t code; uint32_t stage, bin_size; ShaderKey key; } VkKeyLogEntry;
 int vk_keylog_read(VkKeyLogEntry **out);  // malloc'd copy
 void vk_keylog_flush(void);
-// cache/ (or SAVAGEWIND_CACHE_DIR): out = that folder + "/" + name
+// cache/ (or PAPERCUT_CACHE_DIR): out = that folder + "/" + name
 const char *vk_cache_dir(void);
 const char *vk_cache_dir_id(const char *id);  // a folder name for a translator / SPIR-V id
 void vk_cache_cleanup(void);                  // other builds' translations and SPIR-V removed (in the background)

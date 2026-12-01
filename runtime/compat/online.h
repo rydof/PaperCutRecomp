@@ -1,5 +1,5 @@
 // Online play (runtime/online.c): up to ONLINE_MAX players in one world, over TCP. One player creates a session (the
-// game hosts the server itself, and joins it as everyone else does), the others join it by address; `savagewind.exe
+// game hosts the server itself, and joins it as everyone else does), the others join it by address; `papercut.exe
 // --server [port]` runs only the server, without the game (a dedicated server). Each client sends its Link's state 20
 // times a second (position, heading, what the game is doing) and gets everyone else's; the overlay
 // (runtime/ui/online_ui.mm) draws the other players where they are, through the scene's camera (vulkan/exec.c).

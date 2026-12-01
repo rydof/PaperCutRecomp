@@ -15,9 +15,9 @@
 // over HR_PRESSURE of its budget (VK_EXT_memory_budget where the driver has it: what the OS grants this process;
 // else VMA's estimate, 80% of the heap) - no spare is made and the anchor is given back.
 // Automatic (Alpha 5): on an RTX 3060 a block takes 0.1-0.6 ms, nothing to gain, and the spare holds video memory, so
-// the helper starts only once a block made on a game thread took 2 ms or more (SAVAGEWIND_VRAM_AUTO_MS) (slow drivers, integrated GPUs:
-// TotK Recomp measured 8-19 ms, valentderah/totk-pc-recomp vk_headroom.c, MIT). SAVAGEWIND_VRAM_HEADROOM=1: on from
-// the start; 0: never. SAVAGEWIND_VRAM_LOG=1: every vkAllocateMemory over 1 ms and
+// the helper starts only once a block made on a game thread took 2 ms or more (PAPERCUT_VRAM_AUTO_MS) (slow drivers, integrated GPUs:
+// TotK Recomp measured 8-19 ms, valentderah/totk-pc-recomp vk_headroom.c, MIT). PAPERCUT_VRAM_HEADROOM=1: on from
+// the start; 0: never. PAPERCUT_VRAM_LOG=1: every vkAllocateMemory over 1 ms and
 // a count every 30 s. Every block made is logged, with the thread that waited for it.
 #include <SDL3/SDL_timer.h>
 #include <pthread.h>
@@ -33,7 +33,7 @@
 // (the point textures.c starts letting images go: 0.90 kept spare blocks above it - an MX350's 1669 MB budget, 7 blocks
 // of 256 MB within 4 s, ~550 MB of them empty - and their use pushed the heap copy out and textures with it)
 #define HR_PRESSURE VRAM_TRIM_TARGET
-static uint64_t hr_auto_ns = 2000000;  // (tests: SAVAGEWIND_VRAM_AUTO_MS)
+static uint64_t hr_auto_ns = 2000000;  // (tests: PAPERCUT_VRAM_AUTO_MS)
 
 static bool hr_on, hr_log, budget_ext, hr_auto;
 static _Atomic bool hr_auto_started;
@@ -191,9 +191,9 @@ void vram_allocator_setup(VmaAllocatorCreateInfo *ai, VmaVulkanFunctions *fn, bo
         // with a few images left in it held the rest; system memory's heap takes the same size. On AMD's Windows
         // driver and integrated GPUs video memory counts as the process's own memory, so that waste was RAM too
         // (TotK Recomp's 64 MB blocks: ~230 MB less on a 10-minute route, valentderah/totk-pc-recomp 8e05d2b4).
-        // SAVAGEWIND_VRAM_BLOCK_MB=<n> (a power of 2, 16 to 256): another size.
+        // PAPERCUT_VRAM_BLOCK_MB=<n> (a power of 2, 16 to 256): another size.
         uint64_t mb = 64;
-        const char *e = getenv("SAVAGEWIND_VRAM_BLOCK_MB");
+        const char *e = getenv("PAPERCUT_VRAM_BLOCK_MB");
         if (e && atoi(e) >= 16 && atoi(e) <= 256 && !(atoi(e) & (atoi(e) - 1))) mb = (uint64_t)atoi(e);
         ai->preferredLargeHeapBlockSize = vr_block = mb << 20;
     }
@@ -202,11 +202,11 @@ void vram_allocator_setup(VmaAllocatorCreateInfo *ai, VmaVulkanFunctions *fn, bo
 uint64_t vram_block_size(void) { return vr_block; }
 
 void vram_start(void) {
-    const char *e = getenv("SAVAGEWIND_VRAM_HEADROOM");
-    hr_log = getenv("SAVAGEWIND_VRAM_LOG") && atoi(getenv("SAVAGEWIND_VRAM_LOG"));
+    const char *e = getenv("PAPERCUT_VRAM_HEADROOM");
+    hr_log = getenv("PAPERCUT_VRAM_LOG") && atoi(getenv("PAPERCUT_VRAM_LOG"));
     hr_on = e && atoi(e) != 0;
     hr_auto = !e;  // (unset: started by the first slow block, vram_allocate)
-    if (getenv("SAVAGEWIND_VRAM_AUTO_MS")) hr_auto_ns = (uint64_t)(atof(getenv("SAVAGEWIND_VRAM_AUTO_MS")) * 1e6);
+    if (getenv("PAPERCUT_VRAM_AUTO_MS")) hr_auto_ns = (uint64_t)(atof(getenv("PAPERCUT_VRAM_AUTO_MS")) * 1e6);
     uint64_t usage, budget, size;
     vram_device_local(&usage, &budget, &size);
     LOG("[vram] blocks ahead of need: %s; video memory %llu MB, budget %llu MB (%s), in use %llu MB, blocks of %llu MB\n",
@@ -232,10 +232,10 @@ uint32_t vram_device_local(uint64_t *usage, uint64_t *budget, uint64_t *size) {
     return best;
 }
 
-// SAVAGEWIND_VRAM_BUDGET_MB=<n>: a budget no bigger than n MB (to try a small card's limits on a big one)
+// PAPERCUT_VRAM_BUDGET_MB=<n>: a budget no bigger than n MB (to try a small card's limits on a big one)
 uint64_t vram_budget_cap(uint64_t budget) {
     static int64_t cap = -1;
-    if (cap < 0) cap = getenv("SAVAGEWIND_VRAM_BUDGET_MB") ? (int64_t)atoll(getenv("SAVAGEWIND_VRAM_BUDGET_MB")) << 20 : 0;
+    if (cap < 0) cap = getenv("PAPERCUT_VRAM_BUDGET_MB") ? (int64_t)atoll(getenv("PAPERCUT_VRAM_BUDGET_MB")) << 20 : 0;
     return cap && (uint64_t)cap < budget ? (uint64_t)cap : budget;
 }
 

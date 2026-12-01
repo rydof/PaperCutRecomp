@@ -35,7 +35,7 @@ typedef struct {
     float frame_ms;    // time since the previous real frame
     uint64_t frame_id; // +1 per real frame (a gap resets the interpolation)
     bool reset;        // the camera cut: no history
-    bool debug_view;   // (SAVAGEWIND_FG_DEBUG_VIEW) the SDK's debug view instead of the interpolated frame
+    bool debug_view;   // (PAPERCUT_FG_DEBUG_VIEW) the SDK's debug view instead of the interpolated frame
 } FgFrame;
 
 typedef struct {

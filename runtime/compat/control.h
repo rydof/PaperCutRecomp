@@ -1,5 +1,5 @@
 // Control commands: one registry of named commands that more than one front end can run. The local socket (tools/swctl.py,
-// scripts, AI agents; off unless SAVAGEWIND_CONTROL=<port> is set) runs all of them; the player safe ones (CONTROL_PLAYER)
+// scripts, AI agents; off unless PAPERCUT_CONTROL=<port> is set) runs all of them; the player safe ones (CONTROL_PLAYER)
 // are also what a normal start offers a player. Protocol and command list: docs/CONTROL.md.
 //
 // Threads: the server thread only reads lines and queues them. Every command runs in control_frame(), once per
@@ -17,7 +17,7 @@ typedef void (*ControlFn)(int argc, char **argv, ControlReply *r);
 
 #define CONTROL_PLAYER 1u  // ControlCmd.flags: reads state or copies text, cannot break anything: any player may run it
 #define CONTROL_READ 2u    // ControlCmd.flags: only reads state (writes no memory or files, never ends the game): the
-                           // companion socket (Companion apps switch or SAVAGEWIND_COMPANION=<port>, for map and tracker
+                           // companion socket (Companion apps switch or PAPERCUT_COMPANION=<port>, for map and tracker
                            // apps) runs these and nothing else
 
 typedef struct {
@@ -44,7 +44,7 @@ void control_copy(ControlReply *r, const char *text);
 bool control_reply_failed(const ControlReply *r);  // has control_fail been called (a command that runs another one)
 void control_fail(ControlReply *r, const char *fmt, ...) __attribute__((format(printf, 2, 3)));  // {"ok":false,"error":...}
 
-// Start the server if SAVAGEWIND_CONTROL (or SAVAGEWIND_COMPANION) is set (does nothing otherwise). Called once at startup.
+// Start the server if PAPERCUT_CONTROL (or PAPERCUT_COMPANION) is set (does nothing otherwise). Called once at startup.
 void control_init(void);
 // Open the read-only companion socket on 127.0.0.1:port now (the start screen's Companion apps switch). False when a
 // socket is already up or the port can't be used. Closing it again takes a restart.
@@ -58,14 +58,14 @@ void control_game_init(void);
 // Called by control_frame() at the start of every frame, also when no command is queued, but only when the
 // endpoint is on (the game side keeps its fps average with it).
 void control_game_frame(uint64_t frame);
-// Called by control_frame() every frame: Link's place into savagewind.log every 30 s while he moves ("[place] swr:1 ...").
+// Called by control_frame() every frame: Link's place into papercut.log every 30 s while he moves ("[place] swr:1 ...").
 void control_place_frame(void);
 
 // Live input hook: frame publication on the presenter; apply may run on guest threads.
 // A NULL lx requests buttons only. Otherwise all four axis pointers must be valid.
 void control_input_frame(uint64_t frame);
-bool control_enabled(void);      // developer mode (SAVAGEWIND_CONTROL=<port> or SAVAGEWIND_DEV=1): the commands that are not player safe
-bool control_endpoint_on(void);  // is the socket server listening (SAVAGEWIND_CONTROL or SAVAGEWIND_COMPANION)?
+bool control_enabled(void);      // developer mode (PAPERCUT_CONTROL=<port> or PAPERCUT_DEV=1): the commands that are not player safe
+bool control_endpoint_on(void);  // is the socket server listening (PAPERCUT_CONTROL or PAPERCUT_COMPANION)?
 void control_fly_wheel(float notches);  // mouse wheel while flying: faster / slower
 bool control_fly_toggle(void);   // fly mode on/off (the hotkey, bound as bind_key_fly); false when it could not turn on
 void control_input_apply(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry);

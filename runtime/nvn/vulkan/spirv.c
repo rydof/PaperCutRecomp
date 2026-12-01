@@ -17,14 +17,14 @@ const char *vk_spirv_id(void) { return SPIRV_ID; }
 // spirv-opt for this stage. Off by default (see vk_glsl_to_spirv). Fragment shaders get it on AMD's own shader compiler
 // (Windows, the GPUs before RDNA 3; device.c): it draws the sky wrong from our unoptimized SPIR-V, on RX 6600 and
 // 6700 XT and a Vega 7 (#359, #665), while the same driver's LLPC (RDNA 3 and later) and every other driver draw it
-// right; SAVAGEWIND_VK_OPT=1 fixed it on an RX 6600. Vertex shaders stay unoptimized, for the depth pre-pass's match.
-// SAVAGEWIND_VK_OPT=1: every stage. A stage's setting is part of its cache key (src_hash): a run with it on found the
+// right; PAPERCUT_VK_OPT=1 fixed it on an RX 6600. Vertex shaders stay unoptimized, for the depth pre-pass's match.
+// PAPERCUT_VK_OPT=1: every stage. A stage's setting is part of its cache key (src_hash): a run with it on found the
 // unoptimized SPIR-V of a run with it off, and the sky came back wrong.
 static bool opt_fragments;
 void vk_spirv_optimize_fragments(bool on) { opt_fragments = on; }
 static bool optimized(int stage) {
     static int all = -1;
-    if (all < 0) all = getenv("SAVAGEWIND_VK_OPT") != NULL;
+    if (all < 0) all = getenv("PAPERCUT_VK_OPT") != NULL;
     return all || (opt_fragments && stage == STAGE_FRAGMENT);
 }
 
@@ -168,13 +168,13 @@ static uint32_t *no_contraction(uint32_t *spv, size_t *nwords) {
 // compiler per thread (a shared one behind a lock serialised all the pipeline workers).
 // No spirv-opt by default: it rewrote the depth pre-pass and colour-pass vertex shaders differently enough that
 // their depths stopped matching (EQUAL test: black holes in foliage), and it was most of the compile time; the
-// driver optimises anyway. SAVAGEWIND_VK_OPT=1 turns it back on (experiments).
+// driver optimises anyway. PAPERCUT_VK_OPT=1 turns it back on (experiments).
 // The SPIR-V of src in the disk cache (compiled now if missing): 0 it was there, 1 compiled, -1 failed.
 int vk_spirv_ensure(const char *src, int stage) {
     char path[512];
     spirv_path(path, sizeof path, src_hash(src, stage));
     struct stat st;
-    if (!getenv("SAVAGEWIND_VK_NO_SPIRV_CACHE") && !stat(path, &st) && st.st_size > 20) return 0;
+    if (!getenv("PAPERCUT_VK_NO_SPIRV_CACHE") && !stat(path, &st) && st.st_size > 20) return 0;
     size_t n = 0;
     uint32_t *spv = vk_glsl_to_spirv(src, stage, "precompile", &n);
     free(spv);
@@ -198,7 +198,7 @@ static void strip_names(uint32_t *spv, size_t *nwords) {
 uint32_t *vk_glsl_to_spirv(const char *src, int stage, const char *name, size_t *nwords) {
     uint64_t h = src_hash(src, stage);
     static int nocache = -1;
-    if (nocache < 0) nocache = getenv("SAVAGEWIND_VK_NO_SPIRV_CACHE") != NULL;
+    if (nocache < 0) nocache = getenv("PAPERCUT_VK_NO_SPIRV_CACHE") != NULL;
     uint32_t *out = nocache ? NULL : cache_load(h, nwords);
     if (out) return out;
     static __thread shaderc_compiler_t comp;

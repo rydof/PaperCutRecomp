@@ -1,10 +1,10 @@
 /*
- * Adapted from Savage Wind Recomp runtime/romfs_build.c and romfs_image.c.
- * Copyright (c) 2026 Revivedx and the Savage Wind Recomp contributors.
+ * Adapted from PaperCut Recomp runtime/romfs_build.c and romfs_image.c.
+ * Copyright (c) 2026 Revivedx and the PaperCut Recomp contributors.
  *
  * MIT License
  *
- * Copyright (c) 2026 Revivedx and the Savage Wind Recomp contributors
+ * Copyright (c) 2026 Revivedx and the PaperCut Recomp contributors
  * Copyright (c) 2026 Peiikai (LAS Recomp, on which this project is built)
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy

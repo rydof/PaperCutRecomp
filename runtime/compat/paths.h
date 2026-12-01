@@ -1,14 +1,14 @@
-// Where Savage Wind keeps its files (runtime/paths.c).
+// Where PaperCut keeps its files (runtime/paths.c).
 //
 // Data root: everything the app writes or the user brings - extracted/ (game files), save/,
-// cache/ (shaders / pipelines), fonts/ (imported), savagewind.ini. rt_paths_init() picks it and makes it the
+// cache/ (shaders / pipelines), fonts/ (imported), papercut.ini. rt_paths_init() picks it and makes it the
 // working directory, so the rest of the runtime opens those by their relative names. In order:
-//   1. SAVAGEWIND_DATA_ROOT (tests, scratch installs)
-//   2. dev / portable mode: the starting directory already has extracted/ (a source checkout: `./build/savagewind
+//   1. PAPERCUT_DATA_ROOT (tests, scratch installs)
+//   2. dev / portable mode: the starting directory already has extracted/ (a source checkout: `./build/papercut
 //      extracted`, the test scripts) - used as is
-//   3. macOS: ~/Library/Application Support/local.savagewind (the .app bundle itself is never written to)
+//   3. macOS: ~/Library/Application Support/local.papercut (the .app bundle itself is never written to)
 //      Windows: the folder of the .exe (portable, no installer); refuses to start, with a message, if not writable
-//      Linux: $XDG_DATA_HOME/savagewind (~/.local/share/savagewind)
+//      Linux: $XDG_DATA_HOME/papercut (~/.local/share/papercut)
 //
 // Resources: files that ship with the app (helper programs, the window icon) - next to the executable (the
 // Windows folder, the .app's Contents/MacOS), in the .app's Contents/Resources, or in the source tree.
@@ -21,7 +21,7 @@
 extern "C" {
 #endif
 
-#define RT_BUNDLE_ID "local.savagewind"
+#define RT_BUNDLE_ID "local.papercut"
 
 void rt_paths_init(void);         // first thing in main(), after plat_init
 const char *rt_data_root(void);   // absolute

@@ -62,12 +62,12 @@ static uint64_t g_spin_ns;
 
 static void ksync_setup(void) {
     int mode = 1;
-    const char *e = getenv("SAVAGEWIND_KSYNC");
+    const char *e = getenv("PAPERCUT_KSYNC");
     if (e && !strcmp(e, "0")) mode = 0;
     if (mode && !park_init()) mode = 0;
-    if (getenv("SAVAGEWIND_KLOCK_SPIN")) g_mtries = atoi(getenv("SAVAGEWIND_KLOCK_SPIN"));
+    if (getenv("PAPERCUT_KLOCK_SPIN")) g_mtries = atoi(getenv("PAPERCUT_KLOCK_SPIN"));
     long us = 20;
-    if (getenv("SAVAGEWIND_KSYNC_SPIN")) us = atol(getenv("SAVAGEWIND_KSYNC_SPIN"));
+    if (getenv("PAPERCUT_KSYNC_SPIN")) us = atol(getenv("PAPERCUT_KSYNC_SPIN"));
     int cpus = plat_cpu_count();
     g_spin_ns = cpus < 6 || us < 0 ? 0 : (uint64_t)us * 1000;
     __atomic_store_n(&g_mode, mode, __ATOMIC_RELEASE);

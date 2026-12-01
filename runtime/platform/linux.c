@@ -114,7 +114,7 @@ void plat_cpu_placement(void) {
     int logical = CPU_COUNT(&all), cores = 0;
     for (int c = 0; c < CPU_SETSIZE; c++)
         if (CPU_ISSET(c, &all) && core_first(c, &all) == c) CPU_SET(c, &one), cores++;
-    const char *x = getenv("SAVAGEWIND_ONE_PER_CORE");
+    const char *x = getenv("PAPERCUT_ONE_PER_CORE");
     bool on = cores && (x ? atoi(x) != 0 : plat_one_per_core_default(cores, logical));
     fprintf(stderr, "[cpu] %d cores, %d logical processors: %s\n", cores, logical,
             on ? "one logical processor per core" : "all logical processors");
@@ -137,12 +137,12 @@ void plat_thread_realtime(uint64_t period_ns) {
 void plat_thread_elevate(void) {}
 
 // ---- process
-// stdout / stderr go to savagewind.log in the data folder (runtime/paths.h; rt_paths_init runs later, so the same rule
+// stdout / stderr go to papercut.log in the data folder (runtime/paths.h; rt_paths_init runs later, so the same rule
 // is applied here). Processes started by this one (the start screen re-executing itself for the game) append to the
-// same log. Started from a terminal (how players set SAVAGEWIND_* switches for a test) the log is shown there too:
-// before, the terminal had it instead of the file, and players attached an older savagewind.log (#527). The file is
+// same log. Started from a terminal (how players set PAPERCUT_* switches for a test) the log is shown there too:
+// before, the terminal had it instead of the file, and players attached an older papercut.log (#527). The file is
 // written directly, so a crash's last lines are in it; a thread copies what it gets to the terminal, whose descriptor
-// stays open across the re-exec (SAVAGEWIND_LOG_ECHO_FD). In a development tree (an extracted/ folder here) stderr
+// stays open across the re-exec (PAPERCUT_LOG_ECHO_FD). In a development tree (an extracted/ folder here) stderr
 // stays where it goes.
 static char g_log_path[1024];
 static off_t g_echo_from;  // (where this process's part of the log starts)
@@ -177,35 +177,35 @@ static bool prepare_asked(void) {
 
 static void log_to_file(void) {
     char dir[900];
-    const char *env = getenv("SAVAGEWIND_DATA_ROOT"), *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+    const char *env = getenv("PAPERCUT_DATA_ROOT"), *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
     struct stat st;
     if (env && *env) snprintf(dir, sizeof dir, "%s", env);
     else if (stat("extracted", &st) == 0 && S_ISDIR(st.st_mode)) return;  // dev mode: wherever stderr goes already
-    else if (xdg && *xdg == '/') snprintf(dir, sizeof dir, "%s/savagewind", xdg);
-    else snprintf(dir, sizeof dir, "%s/.local/share/savagewind", home && *home ? home : "/tmp");
+    else if (xdg && *xdg == '/') snprintf(dir, sizeof dir, "%s/papercut", xdg);
+    else snprintf(dir, sizeof dir, "%s/.local/share/papercut", home && *home ? home : "/tmp");
     for (char *c = dir + 1; *c; c++)
         if (*c == '/') { *c = 0; mkdir(dir, 0755); *c = '/'; }
     mkdir(dir, 0755);
-    snprintf(g_log_path, sizeof g_log_path, "%s/savagewind.log", dir);
-    bool append = getenv("SAVAGEWIND_LOG_APPEND") != NULL;
-    if (!append) {  // the last run's log stays as savagewind.prev.log: opening again after a failed setup kept nothing of it
+    snprintf(g_log_path, sizeof g_log_path, "%s/papercut.log", dir);
+    bool append = getenv("PAPERCUT_LOG_APPEND") != NULL;
+    if (!append) {  // the last run's log stays as papercut.prev.log: opening again after a failed setup kept nothing of it
         char prev[1100];
-        snprintf(prev, sizeof prev, "%s/savagewind.prev.log", dir);
+        snprintf(prev, sizeof prev, "%s/papercut.prev.log", dir);
         rename(g_log_path, prev);
     }
-    const char *e = getenv("SAVAGEWIND_LOG_ECHO_FD");
-    bool quiet = getenv("SAVAGEWIND_LOG_QUIET") != NULL;  // (savagewind <command>: its own output only, runtime/cli.h)
+    const char *e = getenv("PAPERCUT_LOG_ECHO_FD");
+    bool quiet = getenv("PAPERCUT_LOG_QUIET") != NULL;  // (papercut <command>: its own output only, runtime/cli.h)
     int echo = !quiet && e && isatty(atoi(e)) ? atoi(e) : -1;
     if (echo < 0 && !quiet && isatty(STDERR_FILENO) && (echo = dup(STDERR_FILENO)) >= 0) {  // (no close-on-exec: kept by the game)
         char fd[16];
         snprintf(fd, sizeof fd, "%d", echo);
-        setenv("SAVAGEWIND_LOG_ECHO_FD", fd, 1);
+        setenv("PAPERCUT_LOG_ECHO_FD", fd, 1);
         dprintf(echo, "[log] written to %s and shown here\n", g_log_path);
     }
     if (!freopen(g_log_path, append ? "a" : "w", stderr)) { g_log_path[0] = 0; return; }
     setvbuf(stderr, NULL, _IONBF, 0);  // (reopened, stderr was buffered: lines lost at the re-exec, or in a crash)
     if (!prepare_asked()) dup2(STDERR_FILENO, STDOUT_FILENO);
-    setenv("SAVAGEWIND_LOG_APPEND", "1", 1);
+    setenv("PAPERCUT_LOG_APPEND", "1", 1);
     g_echo_from = lseek(STDERR_FILENO, 0, SEEK_END);
     pthread_t t;
     if (echo >= 0 && pthread_create(&t, NULL, log_echo_thread, (void *)(intptr_t)echo) == 0) pthread_detach(t);
@@ -216,7 +216,7 @@ static void log_to_file(void) {
 static void require_cpu(void) {
     const char *need = gamelib_cpu_problem();
     if (!need) return;
-    fprintf(stderr, "FATAL: Savage Wind needs %s.\n", need);
+    fprintf(stderr, "FATAL: PaperCut needs %s.\n", need);
     exit(1);
 }
 
@@ -263,7 +263,7 @@ void plat_exec_wait(char *const argv[]) { plat_exec(argv); }  // (exec keeps the
 // ---- diagnostics
 // Exported symbols only (the Makefile links with -rdynamic); frames in the generated code are left to the caller,
 // which maps them to guest functions (runtime/dispatch.c). Static runtime functions come out as the nearest guest
-// function, so backtrace lines also give the offset in the executable (addr2line -fe savagewind <offset>).
+// function, so backtrace lines also give the offset in the executable (addr2line -fe papercut <offset>).
 const char *plat_symbol(uint64_t pc, uint64_t *offset) {
     Dl_info di = {0};
     if (!dladdr((void *)(uintptr_t)pc, &di) || !di.dli_sname) return NULL;
@@ -296,17 +296,17 @@ void plat_fatal_notice(void) {
             snprintf(gpu, sizeof gpu, "\n\n%.*s", (int)(n < 600 ? n : 600), g);
         }
     }
-    snprintf(text, sizeof text, "Savage Wind stopped because of an error.%s%s%s\n\nDetails: %s", gpu,
-             gpu[0] ? "\n\nSavage Wind needs a graphics driver with Vulkan 1.3, or with Vulkan 1.2 and these extensions: VK_KHR_dynamic_rendering, VK_KHR_synchronization2, VK_EXT_extended_dynamic_state and VK_EXT_extended_dynamic_state2. Update Mesa or the "
+    snprintf(text, sizeof text, "PaperCut stopped because of an error.%s%s%s\n\nDetails: %s", gpu,
+             gpu[0] ? "\n\nPaperCut needs a graphics driver with Vulkan 1.3, or with Vulkan 1.2 and these extensions: VK_KHR_dynamic_rendering, VK_KHR_synchronization2, VK_EXT_extended_dynamic_state and VK_EXT_extended_dynamic_state2. Update Mesa or the "
                       "driver for the graphics card named above. If its newest driver still lacks them, that card cannot "
-                      "run Savage Wind."
+                      "run PaperCut."
                     : "",
-             oom ? "\n\nThe graphics card ran out of memory. Integrated graphics share the PC's RAM, and Savage Wind keeps "
+             oom ? "\n\nThe graphics card ran out of memory. Integrated graphics share the PC's RAM, and PaperCut keeps "
                    "the game's 3 GB of memory available to the GPU: with integrated graphics it needs 16 GB of RAM. Close "
                    "other programs and lower Video > Shadow resolution and the upscaler quality."
                  : "",
              g_log_path);
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Savage Wind", text, NULL);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "PaperCut", text, NULL);
 }
 
 const char *rt_host_fn_name(uint64_t pc, uint64_t *offset);  // runtime/dispatch.c
@@ -325,7 +325,7 @@ void plat_print_backtrace(void) {
         if (!s && ours) s = rt_host_fn_name(pc, &off);
         const char *mod = di.dli_fname ? (strrchr(di.dli_fname, '/') ? strrchr(di.dli_fname, '/') + 1 : di.dli_fname) : "?";
         uint64_t moff = pc - (uint64_t)(uintptr_t)di.dli_fbase;
-        if (s && ours) fprintf(stderr, "  #%-2d %016llx %s+%llx (savagewind+%llx)\n", i, (unsigned long long)pc, s,
+        if (s && ours) fprintf(stderr, "  #%-2d %016llx %s+%llx (papercut+%llx)\n", i, (unsigned long long)pc, s,
                                (unsigned long long)off, (unsigned long long)moff);
         else if (s) fprintf(stderr, "  #%-2d %016llx %s+%llx (%s)\n", i, (unsigned long long)pc, s, (unsigned long long)off, mod);
         else fprintf(stderr, "  #%-2d %016llx %s+%llx\n", i, (unsigned long long)pc, mod, (unsigned long long)moff);

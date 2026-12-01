@@ -12,7 +12,7 @@
    - Added `audio_devices_list()`, `audio_device_get()` / `audio_device_set()` (hot-switching), `audio_volume_get()` / `audio_volume_set()`, and `audio_play_test_chime()`.
    - Preserved deterministic `audout_pump()` fallback for `PAPERCUT_VIRTUAL_TIME=1`, `PAPERCUT_NO_AUDIO=1`, and `PAPERCUT_AUDIO_NO_SDL`.
 2. **Frame Drops & Pacing Fixes (`runtime/kernel.c`, `runtime/nvn/objects.c`, `runtime/compat/stubs.c`, `runtime/nvn/vulkan/textures.c`, `Makefile`)**:
-   - Enabled `SAVAGEWIND_NO_PREEMPT=0` by default in `runtime/kernel.c` and added 750 µs early wakeup in `present_pace()`.
+   - Enabled `PAPERCUT_NO_PREEMPT=0` by default in `runtime/kernel.c` and added 750 µs early wakeup in `present_pace()`.
    - Fixed `vk_dlssg_max_mult()` stub from `0` to `1` so Vulkan swapchain uses 3 images instead of 2.
    - Enabled `async_shaders = true` by default and added deterministic `sha256sum`-based `TRANSLATOR_ID` / `SPIRV_ID` in `Makefile`.
    - Buffered CPU ASTC decode in cached `__thread` scratch memory before sequential `memcpy` to write-combined BAR staging memory.

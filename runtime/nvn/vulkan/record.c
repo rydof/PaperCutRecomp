@@ -70,7 +70,7 @@ static _Atomic int asleep;
 static _Atomic int done_waiters;  // threads inside a cv_done wait (WAIT_DONE): R broadcasts only when there are any
 static _Atomic uint64_t submitted;
 static int on = -1;  // 1: the thread records, 0: calls at once, -1: not started
-static bool prof, prof_enq;  // SAVAGEWIND_VK_PROF; the time queuing each packet only when it isn't 2 (two clock reads a packet)
+static bool prof, prof_enq;  // PAPERCUT_VK_PROF; the time queuing each packet only when it isn't 2 (two clock reads a packet)
 static _Atomic uint64_t r_busy_ns, r_wakeups, r_submit_ns;
 static _Atomic uint64_t a_seq_waits, a_seq_wait_ns;  // (waits from any thread)
 
@@ -178,7 +178,7 @@ static inline void *after(const void *args, size_t args_size) { return (uint8_t 
 // ---- the thread
 // R spins this long for the next packets before it sleeps: T hands it a few KB every 50-100 us while it translates
 // a list, and each of those finds R asleep otherwise, a wake-up syscall (~6 us on T, ~25 us before R runs). On CPUs
-// with fewer than 6 logical processors R sleeps at once, as before. SAVAGEWIND_VK_RECORDER_SPIN=<us> (0: never sleeps
+// with fewer than 6 logical processors R sleeps at once, as before. PAPERCUT_VK_RECORDER_SPIN=<us> (0: never sleeps
 // late; default 60).
 static uint64_t spin_ns;
 #if defined(__x86_64__) || defined(__i386__)
@@ -233,10 +233,10 @@ static void *run(void *arg) {
 
 void rec_init(void) {
     if (on >= 0) return;
-    prof = getenv("SAVAGEWIND_VK_PROF") != NULL;
-    prof_enq = prof && atoi(getenv("SAVAGEWIND_VK_PROF")) != 2;
+    prof = getenv("PAPERCUT_VK_PROF") != NULL;
+    prof_enq = prof && atoi(getenv("PAPERCUT_VK_PROF")) != 2;
     {
-        const char *sp = getenv("SAVAGEWIND_VK_RECORDER_SPIN");
+        const char *sp = getenv("PAPERCUT_VK_RECORDER_SPIN");
         long us = sp ? atol(sp) : 60;
         if (!sp && plat_cpu_count() < 6) us = 0;
         spin_ns = us > 0 ? (uint64_t)us * 1000 : 0;
@@ -244,19 +244,19 @@ void rec_init(void) {
     // Where R sleeps at once (no spin: fewer than 6 logical processors), each publish of 4 KB woke it, a syscall on T
     // (6.7% of T's busy time, 4 cores, Rito): 64 KB there (RTX 3060 limited to 4 cores at 720p: Rito 102 -> 106 fps,
     // castle 149 -> 153; 2 cores / 4 threads: Rito 76 -> 81, castle 105 -> 110). Submissions and waits still publish
-    // at once. With the spin, the same either way. SAVAGEWIND_VK_PUBLISH_KB=<KB> sets it.
+    // at once. With the spin, the same either way. PAPERCUT_VK_PUBLISH_KB=<KB> sets it.
     if (!spin_ns) publish_every = 64u << 10;
-    if (getenv("SAVAGEWIND_VK_PUBLISH_KB") && atoi(getenv("SAVAGEWIND_VK_PUBLISH_KB")) > 0)
-        publish_every = (uint64_t)atoi(getenv("SAVAGEWIND_VK_PUBLISH_KB")) << 10;
-    const char *e = getenv("SAVAGEWIND_VK_RECORDER");
+    if (getenv("PAPERCUT_VK_PUBLISH_KB") && atoi(getenv("PAPERCUT_VK_PUBLISH_KB")) > 0)
+        publish_every = (uint64_t)atoi(getenv("PAPERCUT_VK_PUBLISH_KB")) << 10;
+    const char *e = getenv("PAPERCUT_VK_RECORDER");
     int want = !e || atoi(e) != 0;
     // ARM's Mali drivers: LAS Recomp lost the GPU a few seconds into its title screen with the recorder thread on
-    // (Mali-G610, LAS #358) and ran fine with it off; SAVAGEWIND_VK_RECORDER=1 still turns it on there
+    // (Mali-G610, LAS #358) and ran fine with it off; PAPERCUT_VK_RECORDER=1 still turns it on there
     bool mali = g_vk.props.vendorID == 0x13B5;
     if (mali && !e) want = 0;
     on = 0;
     if (want) {
-        const char *mb = getenv("SAVAGEWIND_VK_RECORDER_MB");
+        const char *mb = getenv("PAPERCUT_VK_RECORDER_MB");
         uint64_t cap = (uint64_t)(mb && atoi(mb) > 0 ? atoi(mb) : 16) << 20;
         while (cap & (cap - 1)) cap &= cap - 1;  // (a power of two)
         ring = malloc(cap);

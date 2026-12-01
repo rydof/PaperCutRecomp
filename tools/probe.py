@@ -205,8 +205,8 @@ def main(argv: list[str] | None = None) -> int:
             "PAPERCUT_TRACE": "1", "PAPERCUT_TRACE_RING": str(args.ring),
             "PAPERCUT_TRACE_OUT": str(trace_path), "PAPERCUT_TRACE_HEARTBEAT": str(heartbeat),
             "PAPERCUT_PROBE": "1", "PAPERCUT_PROBE_SEED": "0x5eed1234",
-            "SAVAGEWIND_ONE_CORE": "1", "SAVAGEWIND_NO_PREEMPT": "1",
-            "SDL_VIDEODRIVER": "dummy", "SAVAGEWIND_FRAME_LIMIT": "1",
+            "PAPERCUT_ONE_CORE": "1", "PAPERCUT_NO_PREEMPT": "1",
+            "SDL_VIDEODRIVER": "dummy", "PAPERCUT_FRAME_LIMIT": "1",
         })
         binary = ROOT / (f"build/test/probe_scenario" if args.scenario else args.binary)
         cmd = [str(binary), args.scenario if args.scenario else args.game_root]

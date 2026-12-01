@@ -56,7 +56,7 @@ static void *audio_pump_thread(void *arg) {
     uint64_t next_dump = 0;
     for (;;) {
         uint64_t now = plat_now_ns();
-        if (ENV("SAVAGEWIND_THREAD_DUMP") && now >= next_dump) {
+        if (ENV("PAPERCUT_THREAD_DUMP") && now >= next_dump) {
             kernel_dump_threads();
             next_dump = now + 5000000000ull;
         }

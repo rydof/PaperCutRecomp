@@ -26,14 +26,14 @@ bool frame_gen_hdr_sdr(void);    // HDR output: frame generation shows the SDR p
 // and the multiplier in use with it (the setting, or the most it makes below that)
 bool frame_gen_mult_available(int fg, int mult);
 int frame_gen_mult(int fg);
-bool fsr3_upscaler_enabled(void);  // FSR 3 / 4 upscaling offered (SAVAGEWIND_FSR3=0: hidden)
+bool fsr3_upscaler_enabled(void);  // FSR 3 / 4 upscaling offered (PAPERCUT_FSR3=0: hidden)
 // The world camera's projection as last made (rt_persp, game thread): tan(fovy / 2), aspect, near, far; zeros before
 void rt_world_projection(float out[4]);
 // The scene's render size in pixels (vulkan/exec.c: its motion target), for the jitter's sub-pixel offsets
 void rt_jitter_set_size(uint32_t w, uint32_t h);
-// SAVAGEWIND_JITTER=1: the world camera's projection moved by a sub-pixel jitter each game frame (rt_persp_offset)
+// PAPERCUT_JITTER=1: the world camera's projection moved by a sub-pixel jitter each game frame (rt_persp_offset)
 bool rt_jitter_on(void);
-int rt_antialias(void);  // Video > Anti-aliasing (settings.h AA_*), or SAVAGEWIND_AA_AT's
+int rt_antialias(void);  // Video > Anti-aliasing (settings.h AA_*), or PAPERCUT_AA_AT's
 bool rt_fsr3(void);      // Video > Upscaler FSR 3, built in, or FSR 4 (both temporal, with the same inputs)
 bool rt_fsr4(void);      // Video > Upscaler FSR 4 (vulkan/fsr_api.h)
 bool rt_dlss(void);      // Video > Upscaler DLSS, and NGX can run it

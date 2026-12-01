@@ -1,7 +1,7 @@
 // On-demand profiler: the recorder (runtime/prof.c) and its markers. Analysis: tools/swprof.py.
 //
 // Off (the normal state) a marker costs one load and one branch. A capture is started with prof_start() (the
-// `prof` command, the hotkey, SAVAGEWIND_PROF=<first frame>[:<frames>]) and runs until prof_stop(); then one
+// `prof` command, the hotkey, PAPERCUT_PROF=<first frame>[:<frames>]) and runs until prof_stop(); then one
 // file, profile/swprof-<time>.swprof, is written on a thread of its own. The recorder is built so that a running
 // capture uses a cheap cycle counter and a private cursor per thread. First use claims a bounded thread slot and
 // registers names; steady-state writes do not allocate or take a mutex. Analysis happens afterwards.

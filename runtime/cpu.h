@@ -57,7 +57,7 @@ typedef uint32_t __attribute__((aligned(1), may_alias)) u32u;
 typedef uint64_t __attribute__((aligned(1), may_alias)) u64u;
 typedef uint8_t __attribute__((may_alias)) u8a;
 
-// Function-entry profiler (runtime/fnprof.c, SAVAGEWIND_FNPROF): one predictable branch per call when off.
+// Function-entry profiler (runtime/fnprof.c, PAPERCUT_FNPROF): one predictable branch per call when off.
 extern volatile int g_fnprof;
 void fnprof_hit(uint64_t addr, uint64_t lr, uint64_t x0);
 // Runtime-layer guest PC watch (runtime/dispatch.c, PAPERCUT_WATCH_PC): dumps state at a function entry.

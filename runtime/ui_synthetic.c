@@ -17,10 +17,10 @@ static unsigned env_uint(const char *name, unsigned fallback) {
 }
 
 int ui_run(void) {
-    const unsigned width = env_uint("SAVAGEWIND_FRAME_WIDTH", 1280u);
-    const unsigned height = env_uint("SAVAGEWIND_FRAME_HEIGHT", 720u);
-    const unsigned limit = env_uint("SAVAGEWIND_FRAME_LIMIT", 0u);
-    const char *dump = getenv("SAVAGEWIND_FRAME_DUMP");
+    const unsigned width = env_uint("PAPERCUT_FRAME_WIDTH", 1280u);
+    const unsigned height = env_uint("PAPERCUT_FRAME_HEIGHT", 720u);
+    const unsigned limit = env_uint("PAPERCUT_FRAME_LIMIT", 0u);
+    const char *dump = getenv("PAPERCUT_FRAME_DUMP");
 
     frame_reset(width, height);
     LOG("[frame] synthetic source %ux%u (limit %u)\n", width, height, limit);

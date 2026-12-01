@@ -72,7 +72,7 @@ typedef struct {
     uint64_t key;
     uint8_t detached;
     uint64_t serial;       // passes begun
-    bool frag_only;        // it began behind a fragment-only barrier (SAVAGEWIND_VK_BARRIER_FRAG)
+    bool frag_only;        // it began behind a fragment-only barrier (PAPERCUT_VK_BARRIER_FRAG)
     bool vs_reads_next;    // the pass about to begin has a draw whose vertex stage reads textures / memory
     bool ds_written;       // a draw of it wrote depth or stencil
     uint8_t color_written;   // the color targets (bits) a draw of it wrote

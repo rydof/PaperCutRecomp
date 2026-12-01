@@ -10,7 +10,7 @@ bool framepace_cap30(void);         // F5: 30 fps over the setting (#994), until
 bool framepace_cap30_toggle(void);  // (the new state)
 // The time between presents for it, nanoseconds (no limit: 1/300 s).
 uint64_t framepace_period_ns(void);
-// false: the game paces itself and keeps its own clock (SAVAGEWIND_FRAMEPACE=0)
+// false: the game paces itself and keeps its own clock (PAPERCUT_FRAMEPACE=0)
 bool framepace_on(void);
 // An event is running: a cutscene, a talk, an item fanfare (the game's event manager has an active event)
 bool framepace_in_event(void);
@@ -41,7 +41,7 @@ void rt_vfr_update(uint64_t vfr);
 uint64_t framepace_game_frame(void);
 uint64_t framepace_shown_frame(void);  // (the game's frames that were presented: one per present, paused too)
 
-// SAVAGEWIND_SCRIPT_CLOCK=1: the frame number test scripts use, in 30ths of a second (once per presented frame);
+// PAPERCUT_SCRIPT_CLOCK=1: the frame number test scripts use, in 30ths of a second (once per presented frame);
 // otherwise the presented frames.
 uint64_t framepace_script_frame(uint64_t presented);
-uint64_t framepace_script_now(void);  // (read only: the script frames so far, 0 without SAVAGEWIND_SCRIPT_CLOCK)
+uint64_t framepace_script_now(void);  // (read only: the script frames so far, 0 without PAPERCUT_SCRIPT_CLOCK)

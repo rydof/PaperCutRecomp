@@ -2,7 +2,7 @@
 // descriptor set or submits is made by a thread of its own. The thread that translates the game's command lists (the
 // queue thread, sw-queue) keeps every decision and calls the rec_* functions below instead of vkCmd* etc.: each copies
 // its arguments into a packet in a ring, in the order it was called, and the recorder makes the real call in that
-// order. With the recorder off (SAVAGEWIND_VK_RECORDER=0, or no thread could be made) the same functions make the call
+// order. With the recorder off (PAPERCUT_VK_RECORDER=0, or no thread could be made) the same functions make the call
 // at once, on the calling thread: the calls and their order are the same either way.
 //
 // From LAS Recomp's recorder (peiikai/LASRecomp bb52932, c2bdc17, 76f4f21). Unlike it, descriptor sets are allocated
@@ -42,7 +42,7 @@ void rec_drain(void);
 void rec_queue_lock(void);
 void rec_queue_unlock(void);
 
-// ---- profiling (SAVAGEWIND_VK_PROF): counts since the last take
+// ---- profiling (PAPERCUT_VK_PROF): counts since the last take
 typedef struct {
     uint64_t packets, bytes, enqueue_ns;  // packets queued, their bytes, the translating thread's time queuing them
     uint64_t busy_ns, wakeups, submit_ns;  // the recorder's time making calls, times it woke, its time in vkQueueSubmit2

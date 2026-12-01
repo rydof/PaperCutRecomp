@@ -1,5 +1,5 @@
 // NVIDIA DLSS Super Resolution and Frame Generation (Windows): the NVIDIA driver's NGX, loaded at run time, and
-// NVIDIA's DLLs next to savagewind.exe (dlss.c; ../../dlss_fetch.h downloads them). Elsewhere: unavailable.
+// NVIDIA's DLLs next to papercut.exe (dlss.c; ../../dlss_fetch.h downloads them). Elsewhere: unavailable.
 #pragma once
 
 #include <stdbool.h>

@@ -1170,7 +1170,7 @@ static void emit_insn(Ctx *c, uint64_t w, uint32_t pc) {
         sp(&c->body, c->structured ? "    exited = true;\n" : c->branchy ? "    pc = 0u; continue;\n" : "    break;\n");
     } else if (OPM(0xe330000000000000ull, 0xfff0000000000000ull)) {  // KIL
         c->info->uses_discard = true;
-        if (getenv("SAVAGEWIND_NO_DISCARD")) {
+        if (getenv("PAPERCUT_NO_DISCARD")) {
         } else if (!c->glsl) sp(&c->body, "    discard_fragment();\n");
         else if (c->stage == STAGE_FRAGMENT) sp(&c->body, "    discard;\n");
         else sp(&c->body, "    /* kil */\n");  // GLSL has discard in fragment shaders only
@@ -2413,9 +2413,9 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
         // A point list whose shader writes no size: NVN's 1.0. Without maintenance5 (AMD's and Intel's Windows drivers
         // in 0.3.1, every GPU in Alpha 2) Vulkan leaves that size undefined, and the validation layer flags it: BOTW
         // draws 64 such points into an 8x8 RGBA32F linear target the CPU reads back. NVIDIA draws 1.0 anyway; what
-        // AMD's driver draws is unknown (#59). SAVAGEWIND_DEBUG_POINT_SIZE=<px>: that size instead (testing).
+        // AMD's driver draws is unknown (#59). PAPERCUT_DEBUG_POINT_SIZE=<px>: that size instead (testing).
         else if (key && key->point_size) {
-            const char *e = getenv("SAVAGEWIND_DEBUG_POINT_SIZE");
+            const char *e = getenv("PAPERCUT_DEBUG_POINT_SIZE");
             sp(&s, "  gl_PointSize = %.1ff;\n", e && atof(e) > 0 ? atof(e) : 1.0);
         }
     }
@@ -2550,8 +2550,8 @@ const char *maxwell_translation_variant(void) {
 
 // Whether a translation depends on more than the binary and the key (debugging switches): not to be cached.
 bool maxwell_translation_uncacheable(void) {
-    return maxwell_dbg_code || maxwell_dbg_vs || getenv("SAVAGEWIND_SAVE_MSL") || getenv("SAVAGEWIND_NO_DISCARD") ||
-           getenv("SAVAGEWIND_XLATE_NO_STRUCTURE") || getenv("SAVAGEWIND_DEBUG_POINT_SIZE");
+    return maxwell_dbg_code || maxwell_dbg_vs || getenv("PAPERCUT_SAVE_MSL") || getenv("PAPERCUT_NO_DISCARD") ||
+           getenv("PAPERCUT_XLATE_NO_STRUCTURE") || getenv("PAPERCUT_DEBUG_POINT_SIZE");
 }
 
 // ---- structured control flow (GLSL). Shaders whose branches nest become if / else and do / while in address order
@@ -2562,7 +2562,7 @@ bool maxwell_translation_uncacheable(void) {
 //   @P EXIT; <rest>                    ->  if (P) exited = true; if (!exited) { <rest> }
 // A jump to where the enclosing range goes when it ends (the join after an else, say) ends the range. Anything else
 // (PBK / BRK / PCNT / CONT loops, BRX, breaking out of a do / while) keeps the state machine.
-// SAVAGEWIND_XLATE_NO_STRUCTURE=1: always the state machine.
+// PAPERCUT_XLATE_NO_STRUCTURE=1: always the state machine.
 enum { FLOW_NONE, FLOW_JUMP, FLOW_EXIT, FLOW_SSY, FLOW_OTHER };  // (OTHER: loops through the PBK / PCNT stacks, BRX)
 
 typedef struct {
@@ -2712,7 +2712,7 @@ static bool structure(Flow *f, size_t lo, size_t hi, const Ends *ends, int depth
 
 static void structure_flow(Ctx *c, const uint64_t *code, size_t end) {
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_XLATE_NO_STRUCTURE") != NULL;
+    if (off < 0) off = getenv("PAPERCUT_XLATE_NO_STRUCTURE") != NULL;
     if (off) return;
     Flow f = {c, code, end, calloc(end + 1, sizeof(uint32_t)), calloc(end + 1, sizeof(uint32_t)), true};
     uint32_t ssy[16];
@@ -3135,7 +3135,7 @@ ShaderInfo *maxwell_translate(const uint8_t *blob, size_t max_size, int stage, c
     // translate
     bool dbg = maxwell_dbg_code && blob == maxwell_dbg_code && stage == STAGE_FRAGMENT;
     static int annotate = -1;
-    if (annotate < 0) annotate = getenv("SAVAGEWIND_SAVE_MSL") != NULL;
+    if (annotate < 0) annotate = getenv("PAPERCUT_SAVE_MSL") != NULL;
     c->branchy = any_branch;
     for (size_t i = 0; i < end && !c->fail; i++) {
         if (i % 4 == 0) continue;

@@ -17,7 +17,7 @@ GOAL LADDER (HANDOFF.md says which are done; verify before trusting)
 
 KNOWN WORKING RUN SETTINGS (verify they still hold)
 - PAPERCUT_VIRTUAL_TIME=1: frame-stepped virtual time, deterministic baselines.
-- SAVAGEWIND_GPU=1: selects the Quadro T1000. Find out why default GPU
+- PAPERCUT_GPU=1: selects the Quadro T1000. Find out why default GPU
   selection fails.
 - Input: PAPERCUT_HID_INJECT=1 with PAPERCUT_HID_BUTTONS and
   PAPERCUT_HID_PULSE_MS; check with tools/input_response_check.py

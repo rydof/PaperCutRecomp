@@ -74,9 +74,9 @@ static uint64_t stat_clear_folds;  // clears that became their pass's load op (c
 // (CLEAR) instead of a LOAD followed by vkCmdClearAttachments: the target is not read just to be overwritten.
 // clear() offers it (want, the value) and begin_pass() takes what it can (c, d, s: the aspects it folded).
 static struct { bool want, c, d, s; int idx; float val[4]; float dval; uint32_t sval; } clear_fold;
-static bool clear_fold_on(void) {  // SAVAGEWIND_VK_NO_CLEAR_FOLD=1: every clear is a vkCmdClearAttachments, as before
+static bool clear_fold_on(void) {  // PAPERCUT_VK_NO_CLEAR_FOLD=1: every clear is a vkCmdClearAttachments, as before
     static int v = -1;
-    if (v < 0) { v = getenv("SAVAGEWIND_VK_NO_CLEAR_FOLD") == NULL; LOG("[vk] clears folded into the load op: %s\n", v ? "on" : "off"); }
+    if (v < 0) { v = getenv("PAPERCUT_VK_NO_CLEAR_FOLD") == NULL; LOG("[vk] clears folded into the load op: %s\n", v ? "on" : "off"); }
     return v;
 }
 static bool draw_feedback;           // the current draw samples a target it writes (its pipeline allows the loop)
@@ -89,7 +89,7 @@ static uint64_t upload_unflushed;
 static uint64_t stat_sets, stat_sets_reused;  // descriptor sets asked for / shared with an identical one
 static struct { NvnTexture *t; TexBackend *img; float sx, sy; } scene_up;
 static NvnTexture *scene_depth;
-// SAVAGEWIND_VK_PROF=1: render-thread time per category in the fps log (exec = whole command lists, draw = draw(),
+// PAPERCUT_VK_PROF=1: render-thread time per category in the fps log (exec = whole command lists, draw = draw(),
 // sets = descriptor sets incl. cbuf copies, vtx = index scan + vertex copies, submit = vkQueueSubmit2)
 static int prof = -1;
 static uint64_t prof_exec, prof_draw, prof_sets, prof_vtx, prof_submit, prof_pre, prof_key, prof_dyn, prof_tex, prof_up, prof_gpu;
@@ -106,7 +106,7 @@ uint64_t prof_views_created;  // textures.c vk_image_view cache misses
 uint64_t prof_up_ns = ~0ull;  // textures.c upload checks (~0: profiling off)
 #define PROF_T0() uint64_t prof_t0_ = prof ? SDL_GetTicksNS() : 0
 #define PROF_ADD(v) do { if (prof) v += SDL_GetTicksNS() - prof_t0_; } while (0)
-// The per-draw timers (draw, pre, key, dyn, sets, tex, vtx) cost ~0.3 us a draw themselves: SAVAGEWIND_VK_PROF=2
+// The per-draw timers (draw, pre, key, dyn, sets, tex, vtx) cost ~0.3 us a draw themselves: PAPERCUT_VK_PROF=2
 // keeps only the whole-list ones (exec, submit, gpu), for timing the draw path itself.
 static int profd;
 #define PROFD_T0() uint64_t prof_t0_ = profd ? SDL_GetTicksNS() : 0
@@ -124,7 +124,7 @@ static uint64_t cum_draws;  // draws so far (vk_pso_wait_needed)
 
 // Command buffer state draw_ recorded last, so a draw records only what differs (one draw set ~20 pieces of state;
 // the open world has ~5000 draws a frame). dyn_epoch changes with each command buffer begun and wherever other code
-// binds a graphics pipeline or sets this state (vk_dyn_forget). SAVAGEWIND_VK_NO_DYN_CACHE=1: everything every draw.
+// binds a graphics pipeline or sets this state (vk_dyn_forget). PAPERCUT_VK_NO_DYN_CACHE=1: everything every draw.
 uint64_t dyn_epoch = 1;
 int no_dyn_cache = -1;
 ExecDrawCache dc;
@@ -132,7 +132,7 @@ ExecPass ps = {.sx = 1, .sy = 1, .samples = 1, .mvec = -1};
 void vk_dyn_forget(void) { dyn_epoch++; }
 // Bumped by every command that changes what goes into the program and pipeline keys (exec_list) and by passes
 // (begin_pass): while it stays, a draw takes the last draw's program and pipeline without building and comparing the
-// keys (~1.4 KB a draw). SAVAGEWIND_VK_NO_KEY_GEN=1: keys every draw.
+// keys (~1.4 KB a draw). PAPERCUT_VK_NO_KEY_GEN=1: keys every draw.
 uint64_t key_gen = 1;
 uint64_t setc_gen;  // bumped to drop the shared descriptor sets (set_finish) of the submission in progress
 static _Atomic int stat_compiles;  // programs and pipelines built where first needed
@@ -276,7 +276,7 @@ VkCommandBuffer vk_upload_cmd(void) {
 // those images instead of all memory: on AMD a global barrier after attachment writes also writes back and
 // invalidates the whole L2, as the driver can't tell the writes were coherent with it (RADV: radv_src_access_flush
 // adds AC_BARRIER_INV_L2 without an image), an image barrier doesn't (radv_image_is_l2_coherent).
-// SAVAGEWIND_VK_FULL_PASS_BARRIER=1: a full barrier before every pass, as before.
+// PAPERCUT_VK_FULL_PASS_BARRIER=1: a full barrier before every pass, as before.
 static bool bar_other = true;
 static VkImage bar_img[64];
 static VkImageAspectFlags bar_aspect[64];
@@ -284,7 +284,7 @@ static int bar_n;
 
 void vk_pass_barrier_forget(void) { bar_other = true; }
 
-// Pass barriers (begin_pass, SAVAGEWIND_VK_BARRIER_FRAG): GPU work outside passes (copies, dispatches, clears; each
+// Pass barriers (begin_pass, PAPERCUT_VK_BARRIER_FRAG): GPU work outside passes (copies, dispatches, clears; each
 // preceded by a full barrier, below) or a draw that stores to memory may have written what a later pass's vertex stage
 // reads (vertex data, instance data a compute shader culled): the next pass begins behind a full barrier then.
 static bool vtx_hazard = true;
@@ -306,7 +306,7 @@ void vk_full_barrier(VkCommandBuffer cb) {
 
 static void pass_barrier(VkCommandBuffer cb) {
     static int full = -1;
-    if (full < 0) full = getenv("SAVAGEWIND_VK_FULL_PASS_BARRIER") != NULL;
+    if (full < 0) full = getenv("PAPERCUT_VK_FULL_PASS_BARRIER") != NULL;
     if (full || bar_other) {
         vk_full_barrier(cb);
         bar_other = false;  // (a pass follows)
@@ -343,7 +343,7 @@ static void pass_barrier_note(TexBackend *b) {  // a target of the pass begun
 
 static void ring_retire(void);
 
-// ---- SAVAGEWIND_GPUPROF_AT=<frame>: GPU time per pass / dispatch / copy of that frame, logged as "[gpuprof]".
+// ---- PAPERCUT_GPUPROF_AT=<frame>: GPU time per pass / dispatch / copy of that frame, logged as "[gpuprof]".
 // A timestamp (ALL_COMMANDS: after everything before it) at each mark; a row = the work since the previous mark.
 bool g_gpuprof_frame;
 // ---- GPU time per pass, in the profiler's capture (runtime/prof.h)
@@ -359,7 +359,7 @@ typedef struct {
     uint32_t site[GPQ], draws[GPQ];
 } GpSub;
 static GpSub gp_sub[SUBS];
-static VkQueryPool gp_qp;  // (the one frame of SAVAGEWIND_GPUPROF_AT)
+static VkQueryPool gp_qp;  // (the one frame of PAPERCUT_GPUPROF_AT)
 static VkQueryPool gpp_qp;  // (the profiler's capture: GPQ timestamps for each submission)
 static int gp_n;
 #define GP_MAX 4096  // (an open-world frame has ~1500 marks)
@@ -370,13 +370,13 @@ static uint8_t gp_fifo[SUBS];  // submissions with timestamps not read yet, olde
 static unsigned gp_head, gp_tail;
 static uint64_t gp_prev_end;  // CPU ticks where the GPU finished its last read submission (0: none in this capture)
 static uint32_t gp_prev_gen;
-// SAVAGEWIND_VK_DEVLOST_TRACE=1: the last 64 GPU operations, dumped on device loss (with SAVAGEWIND_SYNC_SUBMIT=1 the
+// PAPERCUT_VK_DEVLOST_TRACE=1: the last 64 GPU operations, dumped on device loss (with PAPERCUT_SYNC_SUBMIT=1 the
 // dump ends with the command list that faulted).
 static char dl_ring[64][128];
 static unsigned dl_n;
 int dl_on = -1;
 void dl_note(const char *fmt, ...) {
-    if (dl_on < 0) dl_on = getenv("SAVAGEWIND_VK_DEVLOST_TRACE") ? atoi(getenv("SAVAGEWIND_VK_DEVLOST_TRACE")) : 0;
+    if (dl_on < 0) dl_on = getenv("PAPERCUT_VK_DEVLOST_TRACE") ? atoi(getenv("PAPERCUT_VK_DEVLOST_TRACE")) : 0;
     if (!dl_on) return;
     va_list ap;
     va_start(ap, fmt);
@@ -401,7 +401,7 @@ static bool gp_ready(void) {
 // that after a device loss the log says which of them the GPU had begun and finished (#252, #307: "address write
 // invalid" and nothing else to go on). The marker is the count of marks made: a record is still in the ring while fewer
 // than CK_N marks came after it. Records hold numbers only, written out by the report (text for ~200 marks a frame cost
-// ~0.2 ms of the render thread). SAVAGEWIND_VK_CHECKPOINTS=0 (device.c): none.
+// ~0.2 ms of the render thread). PAPERCUT_VK_CHECKPOINTS=0 (device.c): none.
 #define CK_N 4096
 typedef struct { const char *what; uint32_t a, b, c, d, e; uint64_t code; } CkRec;  // what: "pass", "dispatch", a post shader
 static CkRec ck_rec[CK_N];
@@ -452,7 +452,7 @@ static void gpp_mark(VkCommandBuffer cb, const char *label) {
     g->n++;
 }
 
-// A mark for both: the one frame of SAVAGEWIND_GPUPROF_AT / `gpuprof` (the "[gpuprof]" log lines), and the profiler's capture.
+// A mark for both: the one frame of PAPERCUT_GPUPROF_AT / `gpuprof` (the "[gpuprof]" log lines), and the profiler's capture.
 void gp_mark(VkCommandBuffer cb, const char *fmt, ...) {
     bool legacy = g_gpuprof_frame && gp_n < GP_MAX - 1;
     if (!legacy && !prof_enabled()) return;
@@ -545,7 +545,7 @@ static bool gp_clocks(uint64_t *gpu, uint64_t *cpu, uint64_t *deviation) {
     return true;
 }
 
-// (SAVAGEWIND_GPUPROF_AT) a mark from code outside this file: the FidelityFX backend's job labels (vulkan/fsr3.cpp)
+// (PAPERCUT_GPUPROF_AT) a mark from code outside this file: the FidelityFX backend's job labels (vulkan/fsr3.cpp)
 void vk_gpuprof_mark(VkCommandBuffer cb, const char *what) {
     gp_mark(cb, "%s", what);
 }
@@ -733,23 +733,23 @@ uint64_t renderer_fence_seq(void) {
 // queued and a fence already reached is never deferred. What the game writes meanwhile is its next frame's data, which
 // a game built to overlap on the console double-buffers; constant buffers are copied at translation. The render
 // targets the CPU reads back (readback_schedule) arrive a frame later, except a one-off one (a photo): a wait on its
-// submission is never deferred. SAVAGEWIND_GPU_OVERLAP=0: off (the wait on the frame's own fence, as before).
+// submission is never deferred. PAPERCUT_GPU_OVERLAP=0: off (the wait on the frame's own fence, as before).
 static int gsnap_mode(void);
 // (device.c, before any translation) the translator's switches that depend on the device: global memory in two bindings
 // where one binding of the whole heap is past maxStorageBufferRange (Mali-G610: 2 GB, the heap 3.25 GB), and read-only
 // global memory through copied ranges where gsnap is on (with the GPU overlap, #263). The split is for Mali and AMD's
 // Windows driver: other drivers with a smaller limit keep the one binding of the whole heap they had
-// (SAVAGEWIND_VK_GMEM_SPLIT=0/1 turns it off or on). On Turnip (Adreno) even two bindings are past the limit (128 MB):
+// (PAPERCUT_VK_GMEM_SPLIT=0/1 turns it off or on). On Turnip (Adreno) even two bindings are past the limit (128 MB):
 // a binding past maxStorageBufferRange reads zeros there (BOTW's text came out blank), so the heap is read through its
 // buffer device address, which has no such limit. Turnip only by default, as the split is for Mali and AMD
-// (SAVAGEWIND_VK_GMEM_BDA=0/1 turns it off or on). AMD's driver (26.10, RX 9070 XT) lost the device seconds into every
+// (PAPERCUT_VK_GMEM_BDA=0/1 turns it off or on). AMD's driver (26.10, RX 9070 XT) lost the device seconds into every
 // boot with one 3 GB binding and gsnap's shaders, a "read invalid" GPU page fault (#331): it ran with both bindings
 // under 2 GB, with gsnap off, or with gsnap copying in every pass, so the in-place read of GLD, not the copies.
 void vk_translator_setup(void) {
     VkPhysicalDeviceDriverProperties drv = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
     VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &drv};
     vkGetPhysicalDeviceProperties2(g_vk.phys, &p2);
-    const char *split = getenv("SAVAGEWIND_VK_GMEM_SPLIT"), *bda = getenv("SAVAGEWIND_VK_GMEM_BDA");
+    const char *split = getenv("PAPERCUT_VK_GMEM_SPLIT"), *bda = getenv("PAPERCUT_VK_GMEM_BDA");
     uint32_t lim = g_vk.props.limits.maxStorageBufferRange;
     VkPhysicalDeviceVulkan12Features f12 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
     VkPhysicalDeviceFeatures2 f = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f12};
@@ -760,7 +760,7 @@ void vk_translator_setup(void) {
     bool big = HEAP_MAX > HEAP_MAX_CONSOLE && HEAP_MAX > lim;
     bool past = lim < GMEM_SPLIT || HEAP_MAX - GMEM_SPLIT > lim;
     maxwell_gmem_bda = can_bda && (bda ? atoi(bda) != 0 : (drv.driverID == VK_DRIVER_ID_MESA_TURNIP || big) && past);
-    if (bda && atoi(bda) && !can_bda) LOG("[vk] SAVAGEWIND_VK_GMEM_BDA=1: the driver lacks bufferDeviceAddress or shaderInt64\n");
+    if (bda && atoi(bda) && !can_bda) LOG("[vk] PAPERCUT_VK_GMEM_BDA=1: the driver lacks bufferDeviceAddress or shaderInt64\n");
     if (big && past && !maxwell_gmem_bda) LOG("[vk] the game's memory (%llu MB) is past what the shaders can read here\n",
                                               (unsigned long long)(HEAP_MAX >> 20));
     maxwell_gmem_split = maxwell_gmem_bda ? false : split ? atoi(split) != 0 : (g_vk.is_mali && HEAP_MAX > g_vk.props.limits.maxStorageBufferRange) ||
@@ -777,7 +777,7 @@ void vk_translator_setup(void) {
         static const float gain[STARS_COUNT] = {1.0f, 4.0f, 6.0f, 8.0f}, size[STARS_COUNT] = {1.0f, 2.0f, 2.5f, 3.0f};
         int lv = g_settings.stars >= 0 && g_settings.stars < STARS_COUNT ? g_settings.stars : 0;
         maxwell_star_gain = gain[lv], maxwell_star_size = size[lv];
-        const char *eg = getenv("SAVAGEWIND_STAR_GAIN"), *es = getenv("SAVAGEWIND_STAR_SIZE");  // (testing: other values)
+        const char *eg = getenv("PAPERCUT_STAR_GAIN"), *es = getenv("PAPERCUT_STAR_SIZE");  // (testing: other values)
         if (eg && atof(eg) > 0) maxwell_star_gain = (float)atof(eg);
         if (es && atof(es) > 0) maxwell_star_size = (float)atof(es);
         if (maxwell_star_gain != 1.0f || maxwell_star_size != 1.0f)
@@ -791,8 +791,8 @@ void vk_translator_setup(void) {
 static bool gpu_overlap(void) {
     static int on = -1;
     if (on < 0) {
-        on = !getenv("SAVAGEWIND_GPU_OVERLAP") || atoi(getenv("SAVAGEWIND_GPU_OVERLAP"));
-        LOG("[vk] GPU overlap %s (the game's frame fence waited one frame late; SAVAGEWIND_GPU_OVERLAP=0: off)\n", on ? "on" : "off");
+        on = !getenv("PAPERCUT_GPU_OVERLAP") || atoi(getenv("PAPERCUT_GPU_OVERLAP"));
+        LOG("[vk] GPU overlap %s (the game's frame fence waited one frame late; PAPERCUT_GPU_OVERLAP=0: off)\n", on ? "on" : "off");
     }
     return on;
 }
@@ -804,15 +804,15 @@ static bool gpu_overlap(void) {
 // up to that submission, the rest of the frame still overlapped, fixed it at 30 (a copy back of a photo, the other
 // one-off wait, is in its submission too). Neither helped written early with the count before, nor any wait on other
 // GPU results. (Waiting only up to the one-off submission is what renderer_wait_seq does for every one-off wait, on
-// every GPU: the PR's SAVAGEWIND_VK_OVERLAP_SYNC_PARTIAL switch is not needed.) On by default on Mali:
-// SAVAGEWIND_VK_OVERLAP_SYNC_QUERIES=0/1 turns it off or on.
+// every GPU: the PR's PAPERCUT_VK_OVERLAP_SYNC_PARTIAL switch is not needed.) On by default on Mali:
+// PAPERCUT_VK_OVERLAP_SYNC_QUERIES=0/1 turns it off or on.
 static bool mali_default(const char *env) {
     const char *e = getenv(env);
     return e ? atoi(e) != 0 : g_vk.is_mali;
 }
 static bool oneshot_queries(void) {
     static int on = -1;
-    if (on < 0) { on = mali_default("SAVAGEWIND_VK_OVERLAP_SYNC_QUERIES"); if (on) LOG("[vk] GPU overlap: query reports waited for\n"); }
+    if (on < 0) { on = mali_default("PAPERCUT_VK_OVERLAP_SYNC_QUERIES"); if (on) LOG("[vk] GPU overlap: query reports waited for\n"); }
     return on;
 }
 
@@ -823,14 +823,14 @@ static bool oneshot_queries(void) {
 // the recorder there, and the frame the game was told was done had not even been submitted when the game wrote into
 // what it reads. Rain and torch particles (vertex data both the CPU and storing shaders write, read in place, which
 // vdyn can't copy) came out stretched across the screen for a frame (#620, #629, #683, #717, #776; reproduced with
-// SAVAGEWIND_DEBUG_PRESENT_LIMIT=60 on an RTX 3060, and gone with the recorder off or presents on a thread of their own).
-// Measured with SAVAGEWIND_VK_RACE_PROBE=1 in Lanayru's heavy rain: ~20% of that vertex data was written by the CPU
+// PAPERCUT_DEBUG_PRESENT_LIMIT=60 on an RTX 3060, and gone with the recorder off or presents on a thread of their own).
+// Measured with PAPERCUT_VK_RACE_PROBE=1 in Lanayru's heavy rain: ~20% of that vertex data was written by the CPU
 // between its translation and its submission with the limiter, ~0% without. Waiting here for the submission costs
 // nothing without such a limiter (the recorder is done with it by then), and with one, the game waits in its own frame
-// fence, as it did with presents on the translating thread. SAVAGEWIND_VK_OVERLAP_HANDOVER=0: not waited for.
+// fence, as it did with presents on the translating thread. PAPERCUT_VK_OVERLAP_HANDOVER=0: not waited for.
 static void deferred_handed_over(uint64_t seq) {
     static int on = -1;
-    if (on < 0) on = !getenv("SAVAGEWIND_VK_OVERLAP_HANDOVER") || atoi(getenv("SAVAGEWIND_VK_OVERLAP_HANDOVER"));
+    if (on < 0) on = !getenv("PAPERCUT_VK_OVERLAP_HANDOVER") || atoi(getenv("PAPERCUT_VK_OVERLAP_HANDOVER"));
     if (on && rec_on() && seq > rec_submitted()) rec_wait_submitted(seq);
 }
 
@@ -843,9 +843,9 @@ void renderer_wait_seq(uint64_t seq) {
         // A one-off readback in what this waits for: its own submission now (the CPU reads this frame's pixels), and
         // the deferred fence; this one stays deferred, so the rest of the frame stays queued. Waiting for everything
         // up to this fence drained the GPU: ~5 ms hitches, 1 frame in 20 at Hyrule Castle, where BOTW reads ~20 small
-        // targets back every 20-200 frames, each a "one-off" here. SAVAGEWIND_ONESHOT_FULL=1: that full wait.
+        // targets back every 20-200 frames, each a "one-off" here. PAPERCUT_ONESHOT_FULL=1: that full wait.
         static int full = -1;
-        if (full < 0) full = getenv("SAVAGEWIND_ONESHOT_FULL") != NULL;
+        if (full < 0) full = getenv("PAPERCUT_ONESHOT_FULL") != NULL;
         uint64_t prev = deferred_seq, need = full ? seq : oneshot_seq > prev ? oneshot_seq : prev;
         deferred_seq = need >= seq ? 0 : seq;
         pthread_mutex_unlock(&seq_lock);
@@ -1202,7 +1202,7 @@ static VkSpan guest_copy(uint64_t addr, uint64_t size) {
 
 // ================================================================== worker threads (shader / pipeline builds)
 // First-use compiles run off the render thread; draws needing them are skipped until ready (as on Metal).
-// SAVAGEWIND_SYNC_SHADERS=1 builds on first use, blocking (deterministic tests).
+// PAPERCUT_SYNC_SHADERS=1 builds on first use, blocking (deterministic tests).
 typedef struct Job { void (*fn)(void *); void *arg; struct Job *next; } Job;
 static Job *jobs_head, *jobs_tail;
 static pthread_mutex_t jobs_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1242,10 +1242,10 @@ static bool job_run_one(void) {
 // an effect appears), unless the "Asynchronous shaders" setting is on: then they compile on other threads and draws
 // that need them are skipped meanwhile. That loses what the game draws only once: the save file's screenshot (a
 // blit into a 256x144 texture, read back right after) came out as whatever the GPU memory held.
-// SAVAGEWIND_SYNC_SHADERS / SAVAGEWIND_ASYNC_SHADERS override the setting.
+// PAPERCUT_SYNC_SHADERS / PAPERCUT_ASYNC_SHADERS override the setting.
 static bool sync_shaders(void) {
     static int env = -1;
-    if (env < 0) env = getenv("SAVAGEWIND_SYNC_SHADERS") ? 1 : getenv("SAVAGEWIND_ASYNC_SHADERS") ? 0 : 2;
+    if (env < 0) env = getenv("PAPERCUT_SYNC_SHADERS") ? 1 : getenv("PAPERCUT_ASYNC_SHADERS") ? 0 : 2;
     return env == 2 ? !g_settings.async_shaders : env;
 }
 
@@ -1313,7 +1313,7 @@ uint32_t nvn_window_origin(void);
 uint32_t nvn_depth_mode(void);
 bool renderer_origin_lower_left(void) { return nvn_window_origin() == 0; }
 
-// (SAVAGEWIND_VK_PROF) called once per presented frame: frames over 50 ms are logged with where their time went.
+// (PAPERCUT_VK_PROF) called once per presented frame: frames over 50 ms are logged with where their time went.
 // present_ns: time in backend_present's acquire/blit/present.
 extern uint64_t g_pace_sleep_ns;  // (objects.c present_pace)
 void vk_prof_frame(uint64_t frame, uint64_t present_ns) {
@@ -1322,7 +1322,7 @@ void vk_prof_frame(uint64_t frame, uint64_t present_ns) {
     upload_unflushed = 0;
     if (!prof) return;
     static uint64_t last_t, l_exec, l_wait, l_xwait, l_draws, l_subs, l_comp, l_valloc, hitch_ns;
-    if (!hitch_ns) hitch_ns = getenv("SAVAGEWIND_HITCH_MS") ? (uint64_t)atoi(getenv("SAVAGEWIND_HITCH_MS")) * 1000000ull : 50000000ull;
+    if (!hitch_ns) hitch_ns = getenv("PAPERCUT_HITCH_MS") ? (uint64_t)atoi(getenv("PAPERCUT_HITCH_MS")) * 1000000ull : 50000000ull;
     uint64_t now = SDL_GetTicksNS();
     uint64_t comp = prof_c_tr + prof_c_prog + prof_c_pipe + prof_c_comp, valloc = atomic_load(&g_vram_alloc_ns);
     if (comp < l_comp) l_comp = 0;  // (the fps line took the counters)
@@ -1348,7 +1348,7 @@ void vk_prof_frame(uint64_t frame, uint64_t present_ns) {
 
 const char *renderer_stats(void) {
     static int dumps, always = -1;
-    if (always < 0) always = getenv("SAVAGEWIND_LOG_CMD_COUNTS") != NULL;  // (debugging) every interval, not just the first 3
+    if (always < 0) always = getenv("PAPERCUT_LOG_CMD_COUNTS") != NULL;  // (debugging) every interval, not just the first 3
     if (dumps++ < 3 || always) {
         LOG("[vk] command counts:");
         for (int i = 0; i < CMD_COUNT; i++) if (op_counts[i]) LOG(" %d:%llu", i, (unsigned long long)op_counts[i]);
@@ -1473,10 +1473,10 @@ static void st_defaults(void) {
 }
 
 void vk_exec_init(void) {
-    prof = getenv("SAVAGEWIND_VK_PROF") != NULL;
-    profd = prof && atoi(getenv("SAVAGEWIND_VK_PROF")) != 2;
+    prof = getenv("PAPERCUT_VK_PROF") != NULL;
+    profd = prof && atoi(getenv("PAPERCUT_VK_PROF")) != 2;
     prof_gpu_finish_hook(gp_finish_capture);
-    no_dyn_cache = getenv("SAVAGEWIND_VK_NO_DYN_CACHE") != NULL;
+    no_dyn_cache = getenv("PAPERCUT_VK_NO_DYN_CACHE") != NULL;
     if (prof) {
         prof_up_ns = 0;
         VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = SUBS * 2};
@@ -1638,7 +1638,7 @@ static TexBackend *mvec_pass_target(NvnTexture *depth, uint32_t minw, uint32_t m
     rt_jitter_set_size(mw, mh);
     return mvec_target_img;
 }
-// (debugging) SAVAGEWIND_TRACE_TEX (textures.c): texture write histories
+// (debugging) PAPERCUT_TRACE_TEX (textures.c): texture write histories
 bool vk_trace_tex(NvnTexture *t);
 void vk_trace_event(NvnTexture *t, uint64_t key, NvnTexture *const *srcs, int nsrcs, const char *fmt, ...);
 void vk_trace_dump(NvnTexture *t);
@@ -1716,7 +1716,7 @@ static bool linear_target_behind(NvnTexture *t) {
 // to guest memory, as the GPU writes it (nothing before then). Samples are counted in guest pixels (divided by the
 // draw's render-target scale). BOTW draws its sun disc that way once a frame (main 0x7000ea74a8: depth tested and
 // clamped, no color writes, three result slots in turn) for its sun glare / lens flare. They reported 0 samples: the
-// sun counted as hidden. SAVAGEWIND_NO_OCCLUSION_QUERY=1: 0 at once, as before.
+// sun counted as hidden. PAPERCUT_NO_OCCLUSION_QUERY=1: 0 at once, as before.
 #define OQ_SLOTS 1024
 #define OQ_RUN 64
 static VkQueryPool oq_pool;
@@ -1732,7 +1732,7 @@ static int oq_nreports;
 
 static bool oq_on(void) {
     static int on = -1;
-    if (on < 0) on = getenv("SAVAGEWIND_NO_OCCLUSION_QUERY") == NULL;
+    if (on < 0) on = getenv("PAPERCUT_NO_OCCLUSION_QUERY") == NULL;
     if (!g_settings.lens_flare) return false;
     if (on && !oq_pool) {
         VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_OCCLUSION,
@@ -1756,7 +1756,7 @@ static void oq_apply(void) {  // (readback_lock held) reports whose submission c
                 sum += v / (double)oq_scale[p->q[j]];
         }
         static int nlog, logon = -1;
-        if (logon < 0) logon = getenv("SAVAGEWIND_LOG_OCCLUSION") ? atoi(getenv("SAVAGEWIND_LOG_OCCLUSION")) : 0;
+        if (logon < 0) logon = getenv("PAPERCUT_LOG_OCCLUSION") ? atoi(getenv("PAPERCUT_LOG_OCCLUSION")) : 0;
         if (nlog < logon) { nlog++; LOG("[oq] %d queries: %.0f samples -> %llx\n", p->nq, sum, (unsigned long long)p->addr); }
         kernel_watch_write("ReportCounter", p->addr, 16);
         hc_cpu_wrote(p->addr, 16);
@@ -1779,8 +1779,8 @@ static void readbacks_apply(void) {
             kernel_watch_write("linear render target", r->addr, r->stride * r->rows);
             vmaInvalidateAllocation(g_vk.vma, r->mem, 0, VK_WHOLE_SIZE);  // (see below)
             hc_cpu_wrote(r->addr, r->stride * r->rows);
-            static int dump = -1;  // (debugging) SAVAGEWIND_DUMP_LINEAR=1: the first copies of each target as raw files
-            if (dump < 0) dump = getenv("SAVAGEWIND_DUMP_LINEAR") != NULL;
+            static int dump = -1;  // (debugging) PAPERCUT_DUMP_LINEAR=1: the first copies of each target as raw files
+            if (dump < 0) dump = getenv("PAPERCUT_DUMP_LINEAR") != NULL;
             if (dump) {
                 static struct { uint64_t addr; int n; } dumped[32];
                 int d = 0;
@@ -1796,8 +1796,8 @@ static void readbacks_apply(void) {
                         (unsigned long long)r->fs, path);
                 }
             }
-            static int lexp = -1;  // (debugging) SAVAGEWIND_LOG_EXPOSURE=1: small RGBA32F targets (exposure) as read back
-            if (lexp < 0) lexp = getenv("SAVAGEWIND_LOG_EXPOSURE") != NULL;
+            static int lexp = -1;  // (debugging) PAPERCUT_LOG_EXPOSURE=1: small RGBA32F targets (exposure) as read back
+            if (lexp < 0) lexp = getenv("PAPERCUT_LOG_EXPOSURE") != NULL;
             if (lexp && r->fmt == 0x2e && (uint64_t)r->row * r->rows <= 9 * 16) {
                 static struct { uint64_t addr, n; } seen[16];
                 int d = 0;
@@ -1832,7 +1832,7 @@ static void readbacks_apply(void) {
 
 static void readback_schedule(VkCommandBuffer cb, NvnTexture *t, const NvnTextureView *v, bool has_view) {
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_NO_LINEAR_READBACK") != NULL;  // (A/B tests)
+    if (off < 0) off = getenv("PAPERCUT_NO_LINEAR_READBACK") != NULL;  // (A/B tests)
     TexBackend *b = t->backend;
     const FormatInfo *fi = nvn_format_info(t->format);
     if (off || !b || !b->image || !fi || !fi->bpb || fi->bpb == 3 || fi->bw != 1 || b->samples > 1 || b->scalable || b->depth > 1 ||
@@ -1880,7 +1880,7 @@ static void readback_schedule(VkCommandBuffer cb, NvnTexture *t, const NvnTextur
         // in 14), and none in 11 with the first 30 reads waited for. Only those, after a loading screen: waiting for them
         // in every frame cost the overlap's gain at 4K (21 -> 16 fps), and the 300 first reads it used to wait for cost a
         // GPU at its limit several seconds of low frame rate after every load (#639).
-        // SAVAGEWIND_VK_WAIT_TINY_READBACKS=<n>: n reads (0: as before, -1: always).
+        // PAPERCUT_VK_WAIT_TINY_READBACKS=<n>: n reads (0: as before, -1: always).
         extern uint64_t vk_frame_counter(void);
         extern bool framepace_loading_ui(void);
         static struct { uint64_t addr, frame, n; } last[64];
@@ -1895,7 +1895,7 @@ static void readback_schedule(VkCommandBuffer cb, NvnTexture *t, const NvnTextur
         last[k].frame = fr;
         last[k].n++;
         static int tiny_wait = -1;
-        if (tiny_wait < 0) tiny_wait = getenv("SAVAGEWIND_VK_WAIT_TINY_READBACKS") ? atoi(getenv("SAVAGEWIND_VK_WAIT_TINY_READBACKS")) : 30;
+        if (tiny_wait < 0) tiny_wait = getenv("PAPERCUT_VK_WAIT_TINY_READBACKS") ? atoi(getenv("PAPERCUT_VK_WAIT_TINY_READBACKS")) : 30;
         if (!streaming || (w * h <= 16 && (tiny_wait < 0 || last[k].n <= (uint64_t)tiny_wait))) {
             pthread_mutex_lock(&seq_lock);
             if (r->seq > oneshot_seq) oneshot_seq = r->seq;
@@ -1932,7 +1932,7 @@ static void feedback_layout_move(VkCommandBuffer cb, TexBackend *b, bool to_loop
 
 // Whether a view of format f may be sampled with depth comparison (a shadow sampler): its format features in Vulkan
 // 1.3 (VkFormatProperties3) carry SAMPLED_IMAGE_DEPTH_COMPARISON. Depth formats do; colour formats may not (an RTX
-// 3060 gives it to neither R16_UNORM nor R32_SFLOAT, nor does AMD). SAVAGEWIND_DEPTH_TWIN_ALL=1: taken as missing for
+// 3060 gives it to neither R16_UNORM nor R32_SFLOAT, nor does AMD). PAPERCUT_DEPTH_TWIN_ALL=1: taken as missing for
 // every colour format (test).
 static bool format_depth_compare(VkFormat f) {
     static VkFormat known[16];
@@ -1945,7 +1945,7 @@ static bool format_depth_compare(VkFormat f) {
     // (VkFormatProperties3 is Vulkan 1.3's: a 1.2 driver is not asked and gets the copy that is always right)
     if (!g_vk.api12) vkGetPhysicalDeviceFormatProperties2(g_vk.phys, f, &p2);
     bool r = (p3.optimalTilingFeatures & VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_DEPTH_COMPARISON_BIT) != 0;
-    if (getenv("SAVAGEWIND_DEPTH_TWIN_ALL")) r = false;
+    if (getenv("PAPERCUT_DEPTH_TWIN_ALL")) r = false;
     if (n < 16) known[n] = f, ok[n++] = r;
     LOG("[shadow] format %d under a shadow sampler: depth comparison %s\n", f, r ? "supported" : "not supported");
     return r;
@@ -1959,7 +1959,7 @@ static bool format_depth_compare(VkFormat f) {
 // through a buffer outside any render pass, and its shadow readers sample the twin:
 // - the shadow copy: after every pass that draws into it (depth_twin_after_pass, from vk_end_pass);
 // - in a compute pass: right before the dispatch, which is outside any render pass (depth_twin_sample).
-// A draw reads the twin as the last such pass left it. SAVAGEWIND_NO_DEPTH_TWIN=1: off (the colour image, as before).
+// A draw reads the twin as the last such pass left it. PAPERCUT_NO_DEPTH_TWIN=1: off (the colour image, as before).
 typedef struct {
     uint64_t serial;  // (the source image: TexBackend.serial)
     VkImage img;
@@ -1973,7 +1973,7 @@ static unsigned depth_twin_next;
 
 static bool depth_twin_off(void) {
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_NO_DEPTH_TWIN") != NULL;
+    if (off < 0) off = getenv("PAPERCUT_NO_DEPTH_TWIN") != NULL;
     return off;
 }
 
@@ -2089,7 +2089,7 @@ static VkImageView depth_twin_sample(TexBackend *b, int textype, bool update) {
     DepthTwin *t = update ? depth_twin_update(vk_cmd(), b) : depth_twin_find(b);
     return t ? t->view[textype == TEXTYPE_2D_ARRAY ? 1 : 0] : VK_NULL_HANDLE;
 }
-// ---- Color targets a pass never draws into, left out of it (Mali-G610 / tilers; SAVAGEWIND_VK_DETACH=0: off, 1: on
+// ---- Color targets a pass never draws into, left out of it (Mali-G610 / tilers; PAPERCUT_VK_DETACH=0: off, 1: on
 // elsewhere too). A tiler loads every attachment into tile memory when a pass begins and stores it all back when it
 // ends: BOTW's lighting passes keep the whole G-buffer bound (6-8 full-screen targets, channel masks off) and draw
 // into one of them, ~20 MB moved per pass for nothing. Which targets a pass writes is known only once its draws have
@@ -2107,7 +2107,7 @@ static uint64_t stat_frag_barriers, stat_frag_restarts;
 static int det_on(void) {
     static int on = -1;
     if (on < 0) {
-        const char *e = getenv("SAVAGEWIND_VK_DETACH");
+        const char *e = getenv("PAPERCUT_VK_DETACH");
         on = e ? atoi(e) != 0 : g_vk.is_mali;
         LOG("[vk] color targets a pass doesn't draw into left out of it: %s\n", on ? "on" : "off");
     }
@@ -2170,17 +2170,17 @@ static void vk_end_pass_at(int line) {
         char path[256];
         static uint64_t debug_pass_frame = ~0ull;
         static int multi = -1;
-        if (multi < 0) multi = getenv("SAVAGEWIND_DEBUG_FRAMES") != NULL;
+        if (multi < 0) multi = getenv("PAPERCUT_DEBUG_FRAMES") != NULL;
         if (multi && renderer_present_count() != debug_pass_frame) { debug_pass_frame = renderer_present_count(); debug_pass_no = 0; }
         if (multi) snprintf(path, sizeof path, "build/pass_%llu_%03d.png", (unsigned long long)debug_pass_frame, debug_pass_no++);
         else snprintf(path, sizeof path, "build/pass_%03d.png", debug_pass_no++);
         LOG("[pass] %s: %d targets, %d draws\n", path, ps.dbg_n, ps.dbg_draws);
-        // a frame saves hundreds of images (minutes, the window stalls meanwhile): SAVAGEWIND_DEBUG_PASS_FROM=<n> /
-        // SAVAGEWIND_DEBUG_PASS_TO=<n> save only those passes, SAVAGEWIND_DEBUG_MAIN_ONLY only each pass's first target
+        // a frame saves hundreds of images (minutes, the window stalls meanwhile): PAPERCUT_DEBUG_PASS_FROM=<n> /
+        // PAPERCUT_DEBUG_PASS_TO=<n> save only those passes, PAPERCUT_DEBUG_MAIN_ONLY only each pass's first target
         static int from = -1, to = -1, main_only = -1;
-        if (from < 0) from = getenv("SAVAGEWIND_DEBUG_PASS_FROM") ? atoi(getenv("SAVAGEWIND_DEBUG_PASS_FROM")) : 0;
-        if (to < 0) to = getenv("SAVAGEWIND_DEBUG_PASS_TO") ? atoi(getenv("SAVAGEWIND_DEBUG_PASS_TO")) : 1 << 30;
-        if (main_only < 0) main_only = getenv("SAVAGEWIND_DEBUG_MAIN_ONLY") != NULL;
+        if (from < 0) from = getenv("PAPERCUT_DEBUG_PASS_FROM") ? atoi(getenv("PAPERCUT_DEBUG_PASS_FROM")) : 0;
+        if (to < 0) to = getenv("PAPERCUT_DEBUG_PASS_TO") ? atoi(getenv("PAPERCUT_DEBUG_PASS_TO")) : 1 << 30;
+        if (main_only < 0) main_only = getenv("PAPERCUT_DEBUG_MAIN_ONLY") != NULL;
         if (debug_pass_no - 1 < from || debug_pass_no - 1 > to) return;
         renderer_save_texture_tex(ps.dbg[0]->backend, path);
         for (int i = 1; i < ps.dbg_n && !main_only; i++) {  // the other targets of a multi-target pass: pass_NNN_c<i>.png
@@ -2222,21 +2222,21 @@ static void begin_pass(void) {
     ps.ds_written = false;
     ps.color_written = ps.color_unsynced = ps.feedback = 0;
     det_written = 0;
-    if (dl_on == 2) renderer_flush();  // (SAVAGEWIND_VK_DEVLOST_TRACE=2: each pass its own submission)
+    if (dl_on == 2) renderer_flush();  // (PAPERCUT_VK_DEVLOST_TRACE=2: each pass its own submission)
     // BOTW records a whole frame into one command list. Submitted only at its end, the GPU sat idle while the list was
     // translated (~13 ms in the open world) and only then rendered it, and the game waits for the GPU to finish a frame
     // (nvnSyncWait) before it goes on: the two times added up, a fifth of the frames ran over 31.7 ms, and the game
     // went to 20 fps. A submission at a pass boundary every ~300 draws lets the GPU work on the frame meanwhile.
-    // SAVAGEWIND_VK_SUBMIT_DRAWS=<n> sets the count (0: one submission per command list, as before).
+    // PAPERCUT_VK_SUBMIT_DRAWS=<n> sets the count (0: one submission per command list, as before).
     static int submit_draws = -1;
-    if (submit_draws < 0) submit_draws = getenv("SAVAGEWIND_VK_SUBMIT_DRAWS") ? atoi(getenv("SAVAGEWIND_VK_SUBMIT_DRAWS")) : 300;
+    if (submit_draws < 0) submit_draws = getenv("PAPERCUT_VK_SUBMIT_DRAWS") ? atoi(getenv("PAPERCUT_VK_SUBMIT_DRAWS")) : 300;
     // Not once the list has recorded a shader that stores to guest memory (global memory, the imported heap): run
     // on the GPU while the rest of the list is translated, it wrote memory this thread was copying for later draws and
     // dispatches (uniforms, vertices), they got half-written data, and the GPU faulted on a write (~1 world load in
     // 7). The rest of such a list goes in one piece at its end and sees the memory as it was, as before. (Waiting for
     // the piece instead cost more: the GPU is ~13 ms behind the translation at that point of BOTW's frame.)
-    static int no_hold = -1;  // (debugging) SAVAGEWIND_VK_NO_HOLD=1: pieces go on after such a shader too
-    if (no_hold < 0) no_hold = getenv("SAVAGEWIND_VK_NO_HOLD") != NULL;
+    static int no_hold = -1;  // (debugging) PAPERCUT_VK_NO_HOLD=1: pieces go on after such a shader too
+    if (no_hold < 0) no_hold = getenv("PAPERCUT_VK_NO_HOLD") != NULL;
     if (submit_draws > 0 && chunk_draws >= (uint32_t)submit_draws && (!chunk_hold || no_hold))
         vk_submit_extra(VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE);
     st.rt_dirty = false;
@@ -2246,12 +2246,12 @@ static void begin_pass(void) {
             break;
         }
     VkCommandBuffer cb = vk_cmd();
-    // SAVAGEWIND_VK_BARRIER_FRAG=1 (test, Mali-G610 performance): the barrier at a pass's start waits for everything
+    // PAPERCUT_VK_BARRIER_FRAG=1 (test, Mali-G610 performance): the barrier at a pass's start waits for everything
     // before it, but holds back only the new pass's fragment work, not its vertex / tiling work, so a tiler overlaps the
     // two passes. Wrong where the pass's vertex stage reads what the previous work wrote (a measurement, not a fix).
     static int bfrag = -1;
     if (bfrag < 0) {  // (on by default on Mali; =0: off)
-        const char *e = getenv("SAVAGEWIND_VK_BARRIER_FRAG");
+        const char *e = getenv("PAPERCUT_VK_BARRIER_FRAG");
         bfrag = e ? atoi(e) != 0 : g_vk.is_mali;
         LOG("[vk] pass barriers hold back only fragment work where they can: %s\n", bfrag ? "on" : "off");
     }
@@ -2307,9 +2307,9 @@ static void begin_pass(void) {
     ps.ncolor = (uint32_t)st.rt.ncolor;
     ps.dbg_n = st.rt.ncolor > 8 ? 8 : st.rt.ncolor;
     for (int i = 0; i < ps.dbg_n; i++) ps.dbg[i] = st.rt.color[i];
-    {   // (debugging) SAVAGEWIND_LOG_RENDER_TEX=<w>x<h>: passes that draw into textures of that size
+    {   // (debugging) PAPERCUT_LOG_RENDER_TEX=<w>x<h>: passes that draw into textures of that size
         static int lw = -1, lh;
-        if (lw < 0) { lw = 0; if (getenv("SAVAGEWIND_LOG_RENDER_TEX")) sscanf(getenv("SAVAGEWIND_LOG_RENDER_TEX"), "%dx%d", &lw, &lh); }
+        if (lw < 0) { lw = 0; if (getenv("PAPERCUT_LOG_RENDER_TEX")) sscanf(getenv("PAPERCUT_LOG_RENDER_TEX"), "%dx%d", &lw, &lh); }
         static int n;
         for (int i = 0; lw && i < ps.dbg_n && n < 5000; i++)
             if (st.rt.color[i] && (int)st.rt.color[i]->width == lw && (int)st.rt.color[i]->height == lh)
@@ -2348,8 +2348,8 @@ static void begin_pass(void) {
         // #385: RenderDoc also shows duplicate G-buffer attachments on RADV Phoenix.
         // Opt-in test of the existing Mali correction, without enabling unrelated Mali paths.
         static int dedup = -1;
-        if (dedup < 0) dedup = getenv("SAVAGEWIND_VK_DEDUP_ATTACHMENTS") &&
-                              atoi(getenv("SAVAGEWIND_VK_DEDUP_ATTACHMENTS")) != 0;
+        if (dedup < 0) dedup = getenv("PAPERCUT_VK_DEDUP_ATTACHMENTS") &&
+                              atoi(getenv("PAPERCUT_VK_DEDUP_ATTACHMENTS")) != 0;
         // (MoltenVK too: Apple's GPUs are tilers like Mali. Each attachment has its own tile memory and both store at
         // the end of every 32x32 tile in no set order, so the G-buffer took the unwritten duplicate's contents in random
         // tiles - square blocks of wrong lighting over the scene.)
@@ -2393,7 +2393,7 @@ static void begin_pass(void) {
                       ? vk_format(st.rt.cview[i].format) : b->format;
         ps.color[i] = vk_view_format(b, ps.color[i]);  // (g_vk.lean_usage: the format its view really has)
         // Drawn into through a view of a compressed image's blocks: the pipeline's format is the block image's, the one
-        // attached. (The same as above for a real BC image. For Mali's R8 images (SAVAGEWIND_VK_BC4_CPU) the line above
+        // attached. (The same as above for a real BC image. For Mali's R8 images (PAPERCUT_VK_BC4_CPU) the line above
         // gives R8_UNORM, so the NPC speech bubbles' encode draws ran pipelines made for one UNORM channel into the
         // RGBA16 UINT block image: undefined in Vulkan (VUID-vkCmdDraw-colorAttachmentCount-06180), and the G / B / A
         // channels are the blocks' 48 index bits - what shapes the bubble's edges and rounded ends.)
@@ -2438,10 +2438,10 @@ static void begin_pass(void) {
     }
     if (!w) { ps.sx = ps.sy = 1; minw = minh = 16; }
     ps.w = minw; ps.h = minh;
-    {   // (debugging) SAVAGEWIND_LOG_NULL_VIEWS=1: each new shape of pass with a target slot that has no view
+    {   // (debugging) PAPERCUT_LOG_NULL_VIEWS=1: each new shape of pass with a target slot that has no view
         static int on = -1, nseen;
         static uint32_t seen[64];
-        if (on < 0) on = getenv("SAVAGEWIND_LOG_NULL_VIEWS") != NULL;
+        if (on < 0) on = getenv("PAPERCUT_LOG_NULL_VIEWS") != NULL;
         uint32_t unbound = 0, noview = 0, vol = 0, lin = 0;
         for (uint32_t i = 0; on && i < ps.ncolor && i < 8; i++) {
             if (!st.rt.color[i]) unbound |= 1u << i;
@@ -2473,9 +2473,9 @@ static void begin_pass(void) {
     // A pass with nothing to draw into: every color target without a view and no depth (BOTW draws into a 32x32x32
     // BC4 volume, whose blocks this backend can't render to). Its draws land nowhere, so it is not begun and they are
     // skipped: Intel's Windows driver (UHD 620, API 1.3.215) crashed in vkCmdBeginRendering on such a pass, a null
-    // dereference in the first seconds of the game (#132). SAVAGEWIND_VK_EMPTY_PASS=1: begun anyway, as before.
+    // dereference in the first seconds of the game (#132). PAPERCUT_VK_EMPTY_PASS=1: begun anyway, as before.
     static int empty_pass = -1;
-    if (empty_pass < 0) empty_pass = getenv("SAVAGEWIND_VK_EMPTY_PASS") != NULL;
+    if (empty_pass < 0) empty_pass = getenv("PAPERCUT_VK_EMPTY_PASS") != NULL;
     ps.void_ = !w && !empty_pass;
     if (ps.void_) {
         ps.open = true;
@@ -2774,8 +2774,8 @@ static VkPipeline clear_pipeline(int index, int kind, uint32_t mask, bool depth,
 // ---- cpuopts bit 512: the shadow cascades' draw budget
 // BOTW draws the sun's shadow cascades (a depth 2D array of 3 layers, a pass of depth-only draws for each layer) in every
 // frame: ~810 of the ~4,400 draws a frame in the open world, ~0.2 ms of GPU but a share of the render thread (a draw
-// costs it about the same wherever it goes). With the bit set, the layers named by SAVAGEWIND_SHADOW_BUDGET_LAYERS (a
-// mask of layer numbers, default 4: layer 2) are drawn only every SAVAGEWIND_SHADOW_BUDGET_PERIOD-th frame (default 2);
+// costs it about the same wherever it goes). With the bit set, the layers named by PAPERCUT_SHADOW_BUDGET_LAYERS (a
+// mask of layer numbers, default 4: layer 2) are drawn only every PAPERCUT_SHADOW_BUDGET_PERIOD-th frame (default 2);
 // in the frames between, the pass's draws and its clear are left out and the layer keeps the last frame's picture,
 // which the frame's shadow lookups read with this frame's matrices. The cost: a far cascade lags the camera by a
 // frame. Which layer is the farthest is not known without a run: the counts the control command reports (cpuopts: sb_*)
@@ -2809,9 +2809,9 @@ static bool shadow_budget_skip(bool is_draw) {
     if (!b || layer >= SB_LAYERS) return false;
     static uint32_t layers = ~0u, period = 2;
     if (layers == ~0u) {
-        const char *e = getenv("SAVAGEWIND_SHADOW_BUDGET_LAYERS");
+        const char *e = getenv("PAPERCUT_SHADOW_BUDGET_LAYERS");
         layers = e ? (uint32_t)strtoul(e, NULL, 0) & 0xff : 4;
-        e = getenv("SAVAGEWIND_SHADOW_BUDGET_PERIOD");
+        e = getenv("PAPERCUT_SHADOW_BUDGET_PERIOD");
         period = e ? (uint32_t)strtoul(e, NULL, 0) : 2;
         if (period < 1) period = 1;
         if (period > 8) period = 8;
@@ -2947,7 +2947,7 @@ typedef struct Prog {
     // program, [1] the reactive mask's. (Looked up through get_program for every scene draw, their keys made anew
     // each time, they cost the translating thread ~0.2 ms a frame.)
     void *mv[2][8];
-    // The fragment material cache (stage_set_reuse, SAVAGEWIND_VK_STAGE_REUSE): whether set 1 can be kept, and the
+    // The fragment material cache (stage_set_reuse, PAPERCUT_VK_STAGE_REUSE): whether set 1 can be kept, and the
     // uniform buffers it compares. (Last: in the middle they moved the fields every draw reads, ~2% of the render
     // thread at 720p with the cache off.)
     bool reuse_stage[2];
@@ -2970,9 +2970,9 @@ static void prog_index_sets(Prog *p) {
     }
 }
 
-// CPU preparation switches. One mask, set by SAVAGEWIND_VK_CPU_OPTS (any base) or live by the cpuopts command
-// (SAVAGEWIND_CONTROL + SAVAGEWIND_VK_CPU_BENCH=1). Its two low bits are the material cache mode (0 off, 1 the
-// conservative reuse, 2 reuse across vertex programs), which SAVAGEWIND_VK_STAGE_REUSE=0..2 also sets (it wins over
+// CPU preparation switches. One mask, set by PAPERCUT_VK_CPU_OPTS (any base) or live by the cpuopts command
+// (PAPERCUT_CONTROL + PAPERCUT_VK_CPU_BENCH=1). Its two low bits are the material cache mode (0 off, 1 the
+// conservative reuse, 2 reuse across vertex programs), which PAPERCUT_VK_STAGE_REUSE=0..2 also sets (it wins over
 // the low bits of the mask). The other bits:
 // 16 throughput-bound descriptor-set hash, 32 texture change detection from the write watch (textures.c),
 // 64 cache-line guest copy table and prefetches ahead of a draw's constant buffers and textures,
@@ -2987,7 +2987,7 @@ static void prog_index_sets(Prog *p) {
 #define CPU_OPTS_REUSE 3
 #define CPU_OPTS_VALID (CPU_OPTS_REUSE | 3824)  // (3824 = 16 + 32 + 64 + 128 + 512 + 1024 + 2048)
 #define CPU_OPTS_USAGE "cpuopts [mask]"
-// The default with no SAVAGEWIND_VK_CPU_OPTS: every bit but 512, the material cache off (Beta 1, 5600X + RTX 3060,
+// The default with no PAPERCUT_VK_CPU_OPTS: every bit but 512, the material cache off (Beta 1, 5600X + RTX 3060,
 // 1080p, the same build either way: Plateau +6.0%, Castle +4.7%, Hateno +2.1%, Rito +1.9% over 0). =0 runs the code as
 // it was before the mask.
 #define CPU_OPTS_DEFAULT 3312
@@ -3000,9 +3000,9 @@ static void stage_cpu_publish(int mask) {
 }
 
 static __attribute__((noinline)) int stage_cpu_opts_init(void) {
-    const char *e = getenv("SAVAGEWIND_VK_CPU_OPTS");
+    const char *e = getenv("PAPERCUT_VK_CPU_OPTS");
     int opts = e ? (int)(strtoul(e, NULL, 0) & CPU_OPTS_VALID) : CPU_OPTS_DEFAULT;
-    const char *r = getenv("SAVAGEWIND_VK_STAGE_REUSE");
+    const char *r = getenv("PAPERCUT_VK_STAGE_REUSE");
     if (r) {
         int m = atoi(r);
         opts = (opts & ~CPU_OPTS_REUSE) | (m < 0 || m > 2 ? 0 : m);
@@ -3066,7 +3066,7 @@ static void stage_cpu_control_init(void) {
     static bool looked;  // (registered, or not asked for: the environment doesn't change)
     if (looked || !control_enabled()) return;
     looked = true;
-    if (!getenv("SAVAGEWIND_VK_CPU_BENCH")) return;
+    if (!getenv("PAPERCUT_VK_CPU_BENCH")) return;
     static const ControlCmd cmd[] = {{"cpuopts", "[mask]", "CPU preparation experiment mask", stage_cpu_command, 0}};
     control_register(cmd, 1);
 }
@@ -3118,7 +3118,7 @@ static VkPipelineLayout make_layout(const VkBindingInfo *binds, int nbinds, VkDe
 
 static uint64_t hmix(uint64_t h, const void *p, size_t n);
 static void save_glsl(const char *src, uint64_t addr, const char *suffix) {
-    if (!getenv("SAVAGEWIND_SAVE_MSL")) return;
+    if (!getenv("PAPERCUT_SAVE_MSL")) return;
     mkdir("build/glsl", 0755);
     char path[256];
     uint64_t h = addr ? hmix(1469598103934665603ull, (const void *)(uintptr_t)(addr + 0x30), 0x200) : 0;  // ([draw]'s fs hash)
@@ -3154,11 +3154,11 @@ static void stage_layouts(StageBuild *b, int stage);
 // read takes the copy's four texels around the place weighted by how near their depth (the shader's own depth texture
 // at each texel's centre) is to the pixel's: the blur stays, the other side's colour doesn't come in. Found by its translated source (the two reads and the sky test), compiled as
 // a copy: the translation and its caches are untouched, and with another translation the blur is left as it is.
-// SAVAGEWIND_NO_BLUR_EDGE_FIX=1: the game's own read.
+// PAPERCUT_NO_BLUR_EDGE_FIX=1: the game's own read.
 #define BLUR_READ "textureLod(t1, vec2(uintBitsToFloat(r4), uintBitsToFloat(r5)), uintBitsToFloat(r7))"
 static char *blur_edge_source(const ShaderInfo *si, int stage) {
     static int on = -1;
-    if (on < 0) on = getenv("SAVAGEWIND_NO_BLUR_EDGE_FIX") == NULL;
+    if (on < 0) on = getenv("PAPERCUT_NO_BLUR_EDGE_FIX") == NULL;
     if (!on || stage != STAGE_FRAGMENT || !si->msl || si->ntex != 2) return NULL;
     const char *s = si->msl, *read = strstr(s, BLUR_READ), *body = strstr(s, "void main()");
     if (!read || !body || strstr(read + 1, BLUR_READ) ||
@@ -3166,7 +3166,7 @@ static char *blur_edge_source(const ShaderInfo *si, int stage) {
         !strstr(s, ">= uintBitsToFloat(cb3[0][2])") || !strstr(s, "uniform sampler2D t1;"))
         return NULL;
     static const char fn[] =
-        "// (SavageWind: the half-size copy's four texels around uv, weighted by their depth's nearness to this pixel's)\n"
+        "// (PaperCut: the half-size copy's four texels around uv, weighted by their depth's nearness to this pixel's)\n"
         "vec4 sw_blur_read(vec2 uv, float lod) {\n"
         "  vec2 hs = vec2(textureSize(t1, 0)), p = uv * hs - 0.5, f = fract(p), base = (floor(p) + 0.5) / hs;\n"
         "  float d0 = textureLod(t0, uv, 0.0).x;\n"
@@ -3203,11 +3203,11 @@ static char *blur_edge_source(const ShaderInfo *si, int stage) {
 // cut is moved per pixel by up to +-SPLIT_DITHER/2 of its distance (interleaved gradient noise on the mask's pixel), so
 // the two cascades mix over a band instead of meeting on a line. Found by its translated source (the cascades' array
 // sampler and the two cut compares, once each), compiled as a copy like blur_edge_source.
-// SAVAGEWIND_NO_CASCADE_BLEND=1: the game's own cuts.
+// PAPERCUT_NO_CASCADE_BLEND=1: the game's own cuts.
 #define SPLIT_DITHER "0.3"
 static char *cascade_blend_source(const ShaderInfo *si, int stage) {
     static int on = -1;
-    if (on < 0) on = getenv("SAVAGEWIND_NO_CASCADE_BLEND") == NULL;
+    if (on < 0) on = getenv("PAPERCUT_NO_CASCADE_BLEND") == NULL;
     if (!on || stage != STAGE_FRAGMENT || !si->msl) return NULL;
     const char *s = si->msl, *body = strstr(s, "void main()");
     static const char *const cut[2] = {" > uintBitsToFloat(cb3[58][0])))", " > uintBitsToFloat(cb3[58][1])))"};
@@ -3218,7 +3218,7 @@ static char *cascade_blend_source(const ShaderInfo *si, int stage) {
     for (int k = 0; k < 2; k++)
         if (!(at[k] = strstr(body, cut[k])) || strstr(at[k] + 1, cut[k])) return NULL;
     static const char fn[] =
-        "// (SavageWind: the cascades' cuts moved per pixel, so the cascades mix over a band)\n"
+        "// (PaperCut: the cascades' cuts moved per pixel, so the cascades mix over a band)\n"
         "float sw_cut() {\n"
         "  return 1.0 + " SPLIT_DITHER " * (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5);\n"
         "}\n";
@@ -3309,10 +3309,10 @@ static uint32_t pair_slot(const void *a, const void *b) {
 // vkCmdBindDescriptorSets instead of into the set. A draw's copies sit at new offsets almost every draw (per-object
 // constants), which made its sets differ every draw (~4000 allocated and written a frame in the open world); now draws
 // with the same textures and copy sizes share them. Vertex stage first, up to the device's limit for a layout
-// (NVIDIA: 15). SAVAGEWIND_VK_NO_UBO_DYNAMIC=1: off.
+// (NVIDIA: 15). PAPERCUT_VK_NO_UBO_DYNAMIC=1: off.
 static bool ubo_dynamic_on(void) {
     static int on = -1;
-    if (on < 0) on = getenv("SAVAGEWIND_VK_NO_UBO_DYNAMIC") == NULL;
+    if (on < 0) on = getenv("PAPERCUT_VK_NO_UBO_DYNAMIC") == NULL;
     return on;
 }
 static void ubo_dynamic_mark(VkBindingInfo *b, int n) {
@@ -3442,11 +3442,11 @@ static void compile_program(void *arg) {
     atomic_store(&p->state, 1);
 }
 
-// SAVAGEWIND_SHADER_DUMP=1: the Maxwell code of shaders that fail to translate -> build/shaders/<stage>_<addr>.bin
+// PAPERCUT_SHADER_DUMP=1: the Maxwell code of shaders that fail to translate -> build/shaders/<stage>_<addr>.bin
 // (from the shader's first word, at most 64 KB: past its end is other data)
 static void dump_failed_shader(uint64_t code, uint64_t max, const char *stage) {
     static int on = -1;
-    if (on < 0) on = getenv("SAVAGEWIND_SHADER_DUMP") != NULL;
+    if (on < 0) on = getenv("PAPERCUT_SHADER_DUMP") != NULL;
     if (!on || !code) return;
     mkdir("build/shaders", 0755);
     char path[96];
@@ -3488,7 +3488,7 @@ static void translate_program(void *arg) {
     maxwell_gmem_base = HEAP_BASE;
     maxwell_gmem_size = HEAP_MAX;
     pthread_mutex_lock(&translate_lock);
-    {   // SAVAGEWIND_DBG_FS=<fs code addr hex>:<pc hex>:<reg>: that register after that instruction, as every output
+    {   // PAPERCUT_DBG_FS=<fs code addr hex>:<pc hex>:<reg>: that register after that instruction, as every output
         // (pc ffffffff: 1.0, where the shader runs at all), as in renderer.m. The shader can also be named
         // w<pc hex>=<word hex> (see FsSel) in place of its address, which changes from run to run.
         static unsigned long long dbg_addr;
@@ -3497,7 +3497,7 @@ static void translate_program(void *arg) {
         static FsSel sel;
         if (!parsed) {
             parsed = 1;
-            const char *e = getenv("SAVAGEWIND_DBG_FS");
+            const char *e = getenv("PAPERCUT_DBG_FS");
             if (e && *e == 'w') { fs_sel_parse(e, &sel, 1); e = strchr(e, ':'); if (e) sscanf(e, ":%x:%d", &dbg_pc, &dbg_reg); }
             else if (e) sscanf(e, "%llx:%x:%d", &dbg_addr, &dbg_pc, &dbg_reg);
         }
@@ -3547,8 +3547,8 @@ static void translate_program(void *arg) {
 // the translator thread got to it: ~4500 draws in the 2 s after Continue, warm caches and all (the dense grass and
 // cloud layers missing for a moment, the scene looked flat). Only real translations and compiles wait on the threads.
 static bool program_ready_now(Prog *p) {
-    static int dbg = -1;  // (SAVAGEWIND_DBG_FS changes translations: always through the translator thread)
-    if (dbg < 0) dbg = getenv("SAVAGEWIND_DBG_FS") != NULL;
+    static int dbg = -1;  // (PAPERCUT_DBG_FS changes translations: always through the translator thread)
+    if (dbg < 0) dbg = getenv("PAPERCUT_DBG_FS") != NULL;
     if (dbg) return false;
     ShaderInfo *vi = vk_translate_peek((const uint8_t *)(uintptr_t)p->code[0], p->cmax[0], STAGE_VERTEX, &p->vkey);
     if (!vi || !vi->msl) return false;
@@ -3960,7 +3960,7 @@ static void cache_feedback(const VkPipelineCreationFeedback *fb) {
 
 // The game shaders' specialization: GATHER_BIAS (translate.c glsl_gather), how far a gather's coordinates move to pick
 // the texels Maxwell picks: 0 on NVIDIA, which rounds as Maxwell does, else 1 / 2^(subTexelPrecisionBits + 1) of a texel.
-// SAVAGEWIND_VK_GATHER_BIAS=0: none, =1: that bias on NVIDIA too (A/B).
+// PAPERCUT_VK_GATHER_BIAS=0: none, =1: that bias on NVIDIA too (A/B).
 // The game's pipelines take flat outputs from the last vertex, as NVN, where the device can (device.c provoking_last)
 static const void *vk_provoking_state(void) {
     static const VkPipelineRasterizationProvokingVertexStateCreateInfoEXT pv = {
@@ -3971,7 +3971,7 @@ static const void *vk_provoking_state(void) {
 static float gather_bias = -1;
 static float vk_gather_bias(void) {
     if (gather_bias < 0) {
-        const char *e = getenv("SAVAGEWIND_VK_GATHER_BIAS");
+        const char *e = getenv("PAPERCUT_VK_GATHER_BIAS");
         bool on = e ? atoi(e) != 0 : g_vk.props.vendorID != 0x10DE;
         uint32_t bits = g_vk.props.limits.subTexelPrecisionBits;
         gather_bias = on ? 1.0f / (float)(1u << ((bits ? bits : 8) + 1)) : 0.0f;
@@ -4117,7 +4117,7 @@ static VkResult create_pipeline_in(const PipeState *k, VkShaderModule vsm, VkSha
 // Pipelines whose fragment shader reads a target it writes (feedback loops) are made whole, as before. The
 // precompiled shaders' libraries are in a cache of their own (g_vk.pcache_pre, device.c), only read while playing:
 // a shader's library is looked up there first, failing instead of compiling, then made into the pipeline cache.
-// SAVAGEWIND_VK_NO_GPL=1: whole pipelines for all (device.c).
+// PAPERCUT_VK_NO_GPL=1: whole pipelines for all (device.c).
 static const VkDynamicState DYN_VI[] = {VK_DYNAMIC_STATE_PRIMITIVE_TOPOLOGY, VK_DYNAMIC_STATE_PRIMITIVE_RESTART_ENABLE};
 static const VkDynamicState DYN_PRE[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_DEPTH_BIAS,
                                          VK_DYNAMIC_STATE_DEPTH_BIAS_ENABLE, VK_DYNAMIC_STATE_CULL_MODE, VK_DYNAMIC_STATE_FRONT_FACE,
@@ -4218,9 +4218,9 @@ static VkPipeline gpl_stage_lib(StageBuild *b, int stage, const PipeState *s) {
     uint64_t have = atomic_load(&b->lib[variant]);
     if (have) return (VkPipeline)(uintptr_t)have;
     VkPipeline p = g_vk.pcache_pre ? gpl_shader_lib(b->m, stage, b->lib_layout, variant, g_vk.pcache_pre, true) : VK_NULL_HANDLE;
-    // (testing) SAVAGEWIND_LOG_LIBS=1: each shader library the precompiled shaders' cache did not have (precompile.c)
+    // (testing) PAPERCUT_LOG_LIBS=1: each shader library the precompiled shaders' cache did not have (precompile.c)
     static int log_libs = -1;
-    if (log_libs < 0) log_libs = getenv("SAVAGEWIND_LOG_LIBS") != NULL;
+    if (log_libs < 0) log_libs = getenv("PAPERCUT_LOG_LIBS") != NULL;
     if (!p && log_libs && g_vk.pcache_pre)
         LOG("[vk] library not precompiled: %s variant %d, %u instructions%s%s%s\n", stage == STAGE_VERTEX ? "vertex" : "fragment",
             variant, b->si->num_insts, b->si->mvec ? ", motion vector" : "", b->si->mvec_still ? ", still" : "",
@@ -4453,14 +4453,14 @@ static bool snap_ok[8];
 static const char *snap_why[8];
 const char *snap_reason = "?";
 // A snapshot of texture object t, or of its image through another object (BOTW reaches some targets through more than
-// one), is stale once t is written. SAVAGEWIND_VK_SNAP_BY_OBJECT=1: by object only, as before.
+// one), is stale once t is written. PAPERCUT_VK_SNAP_BY_OBJECT=1: by object only, as before.
 static uint64_t snap_wpass[8];  // (the pass the latest write into the slot's target was in, since its snapshot; 0: none)
 static uint8_t snap_mask;
 static uint64_t snap_pass_now(void);
 void snapshots_invalidate(NvnTexture *t) {
     if (!snap_mask) return;
     static int by_obj = -1;
-    if (by_obj < 0) by_obj = getenv("SAVAGEWIND_VK_SNAP_BY_OBJECT") ? atoi(getenv("SAVAGEWIND_VK_SNAP_BY_OBJECT")) != 0 : !g_vk.is_mali;
+    if (by_obj < 0) by_obj = getenv("PAPERCUT_VK_SNAP_BY_OBJECT") ? atoi(getenv("PAPERCUT_VK_SNAP_BY_OBJECT")) != 0 : !g_vk.is_mali;
     TexBackend *be = t && !by_obj ? (TexBackend *)t->backend : NULL;
     for (uint32_t m = snap_mask; m; m &= m - 1) {
         int i = __builtin_ctz(m);
@@ -4481,7 +4481,7 @@ static void snapshots_invalidate_clear(NvnTexture *t) {  // (clear(), defined be
 
 // (also Video > Scene copies: the row is shown where this is on)
 bool vk_feedback_once(void) {
-    const char *e = getenv("SAVAGEWIND_VK_FEEDBACK_ONCE");
+    const char *e = getenv("PAPERCUT_VK_FEEDBACK_ONCE");
     return e ? atoi(e) != 0 : !g_vk.feedback_loop;
 }
 
@@ -4593,14 +4593,14 @@ static void debug_save_depth(TexBackend *b, const char *path) {
     LOG("[vk] saved %s (%ux%u depth %.6f..%.6f)\n", path, b->width, b->height, lo, hi);
 }
 
-// (debugging) SAVAGEWIND_FEEDBACK_DUMP=<frame>: the color targets that draws of that frame sampled while writing them,
+// (debugging) PAPERCUT_FEEDBACK_DUMP=<frame>: the color targets that draws of that frame sampled while writing them,
 // raw (level 0, layer 0), once the targets change after them: build/fbdump_<n>_<w>x<h>_f<vkformat>.bin. Compares
 // the copies with the feedback loop pixel for pixel.
 static NvnTexture *fbrun_tex[4];
 static int nfbrun;
 static bool fbdump_on(void) {
     static long at = -2;
-    if (at == -2) at = getenv("SAVAGEWIND_FEEDBACK_DUMP") ? atol(getenv("SAVAGEWIND_FEEDBACK_DUMP")) : -1;
+    if (at == -2) at = getenv("PAPERCUT_FEEDBACK_DUMP") ? atol(getenv("PAPERCUT_FEEDBACK_DUMP")) : -1;
     return at >= 0 && renderer_present_count() == (uint64_t)at;
 }
 static void fbdump_note(NvnTexture *t) {
@@ -4635,7 +4635,7 @@ static void fbdump_flush(void) {
 
 // #385: repeated G-buffer slots can alias one image, but only the first slot writes it.
 // Selecting the last (masked-off) alias incorrectly takes the read-only path and skips feedback barriers.
-// On by default since 0.5.1 (#614 ROG Ally, #684 Steam Machine): SAVAGEWIND_VK_FEEDBACK_ALIAS_FIX=0 brings back the
+// On by default since 0.5.1 (#614 ROG Ally, #684 Steam Machine): PAPERCUT_VK_FEEDBACK_ALIAS_FIX=0 brings back the
 // last slot.
 static int feedback_color_slot(Prog *pr, NvnTexture *t) {
     int last = -1, writable = -1;
@@ -4645,7 +4645,7 @@ static int feedback_color_slot(Prog *pr, NvnTexture *t) {
         if (feedback_draw_writes_color(pr->fi->out_mask, st.channel_mask, k)) writable = k;
     }
     static int fix = -1;
-    if (fix < 0) fix = !getenv("SAVAGEWIND_VK_FEEDBACK_ALIAS_FIX") || atoi(getenv("SAVAGEWIND_VK_FEEDBACK_ALIAS_FIX")) != 0;
+    if (fix < 0) fix = !getenv("PAPERCUT_VK_FEEDBACK_ALIAS_FIX") || atoi(getenv("PAPERCUT_VK_FEEDBACK_ALIAS_FIX")) != 0;
     if (fix && writable >= 0) {
         static int nlog;
         if (last != writable && nlog++ < 8)
@@ -4671,13 +4671,13 @@ static bool depth_read_only(void) {
     return true;
 }
 
-static long logfb = -1, fbskip;  // (SAVAGEWIND_LOG_FEEDBACK)
+static long logfb = -1, fbskip;  // (PAPERCUT_LOG_FEEDBACK)
 static unsigned fb_draws;
 static void resolve_feedback(Prog *pr) {
     nfeedback = 0;
     draw_feedback = false;
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_NO_FEEDBACK") != NULL;
+    if (off < 0) off = getenv("PAPERCUT_NO_FEEDBACK") != NULL;
     if (off) return;
     static struct { const ShaderInfo *vi, *fi; const void *tpool; uint64_t rt_gen, tgen0, tgen1; } rf_clean;
     if (rf_clean.vi == pr->vi && rf_clean.fi == pr->fi && rf_clean.tpool == st.tpool &&
@@ -4692,7 +4692,7 @@ static void resolve_feedback(Prog *pr) {
             for (int k = 0; k < nfeedback; k++) have |= feedback_tex[k] == t;
             if (have || nfeedback == 4) continue;
             static int nosnap = -1;
-            if (nosnap < 0) nosnap = getenv("SAVAGEWIND_NO_SNAPSHOT_REUSE") != NULL;
+            if (nosnap < 0) nosnap = getenv("PAPERCUT_NO_SNAPSHOT_REUSE") != NULL;
             int si = -1;
             for (int k = 0; k < 8; k++) if (snap_tex[k] == t) si = k;
             bool is_depth = feedback_same_image(t, st.rt.depth);  // (this object, or another of the bound depth image)
@@ -4707,15 +4707,15 @@ static void resolve_feedback(Prog *pr) {
             // each time also ended the pass: ~500 copies a frame in the Shrine of Resurrection.) Depth written earlier
             // in this pass needs a barrier first: the pass ends, without a copy.
             static int nolive = -1;
-            if (nolive < 0) nolive = getenv("SAVAGEWIND_NO_LIVE_DEPTH") != NULL;
-            // SAVAGEWIND_VK_SNAP_DEPTH=1 / SAVAGEWIND_VK_SNAP_GBUFFER=1 (Mali-G610 blue patches): the two reads of a bound
+            if (nolive < 0) nolive = getenv("PAPERCUT_NO_LIVE_DEPTH") != NULL;
+            // PAPERCUT_VK_SNAP_DEPTH=1 / PAPERCUT_VK_SNAP_GBUFFER=1 (Mali-G610 blue patches): the two reads of a bound
             // attachment below (read-only depth; a color target the draw doesn't write) take a snapshot copy instead.
             // On a tiler the attachment lives in tile memory during the pass, and the lighting read it wrong (walls,
-            // rocks and barricades lit as sky); SAVAGEWIND_NO_LIVE_DEPTH=1 (all live reads) fixed it but lost the terrain.
+            // rocks and barricades lit as sky); PAPERCUT_NO_LIVE_DEPTH=1 (all live reads) fixed it but lost the terrain.
             static int snap_depth = -1, snap_gbuf = -1;
             if (snap_depth < 0) {  // (on by default on Mali; =0 turns one off)
                 bool mali = g_vk.is_mali;
-                const char *d = getenv("SAVAGEWIND_VK_SNAP_DEPTH"), *g = getenv("SAVAGEWIND_VK_SNAP_GBUFFER");
+                const char *d = getenv("PAPERCUT_VK_SNAP_DEPTH"), *g = getenv("PAPERCUT_VK_SNAP_GBUFFER");
                 snap_depth = d ? atoi(d) != 0 : false;  // (not needed: the G-buffer half fixed the blue patches)
                 snap_gbuf = g ? atoi(g) != 0 : mali;
                 if (snap_depth || snap_gbuf) LOG("[vk] bound attachments read through snapshots: depth %d, G-buffer %d\n", snap_depth, snap_gbuf);
@@ -4813,7 +4813,7 @@ static void resolve_feedback(Prog *pr) {
             // the extension requires for it). The first such draw ends the pass: it begins again with the loop enabled, and
             // from then on every pass with that target does.
             static int nofbl = -1;
-            if (nofbl < 0) nofbl = getenv("SAVAGEWIND_VK_FEEDBACK_COPY") != NULL;  // (debugging) copies, as before
+            if (nofbl < 0) nofbl = getenv("PAPERCUT_VK_FEEDBACK_COPY") != NULL;  // (debugging) copies, as before
             if (!nofbl && sg == 1 && !is_depth && src->feedback_ok) {
                 int ci = feedback_color_slot(pr, t);
                 if (ci >= 0) {
@@ -4854,23 +4854,23 @@ static void resolve_feedback(Prog *pr) {
             // older, Intel's integrated GPUs, AMD's Windows driver for Polaris: #332): a copy before each of the
             // terrain's ~200 draws that sample their own target halved the frame rate (RTX 3060 with the loops off,
             // 1280x720: castle 65 -> 133 fps, Great Plateau 66 -> 141; the picture the same as with the loops).
-            // SAVAGEWIND_VK_FEEDBACK_ONCE=0: a copy each time; =1: on wherever copies are made.
+            // PAPERCUT_VK_FEEDBACK_ONCE=0: a copy each time; =1: on wherever copies are made.
             static int once = -1;
             static uint64_t snap_frame[8], snap_pass[8];
             if (once < 0) {
                 once = vk_feedback_once();
                 if (once) LOG("[vk] feedback snapshots: one per target per frame, until written%s\n",
-                              getenv("SAVAGEWIND_VK_FEEDBACK_ONCE") ? "" : " (no feedback loops)");
+                              getenv("PAPERCUT_VK_FEEDBACK_ONCE") ? "" : " (no feedback loops)");
             }
             // (once: reused past draws into the target since - that is its point, a pass break and a copy saved each
             // time, ~450 a frame in the open world: refusing every one took Mali-G610 from 30 to 7 FPS. But not for
-            // targets of the formats in SAVAGEWIND_VK_ONCE_STRICT_FMT (NVN format codes, default 0xa,0x25: R32F and
+            // targets of the formats in PAPERCUT_VK_ONCE_STRICT_FMT (NVN format codes, default 0xa,0x25: R32F and
             // RGBA16F), nor past a clear of the target (snap_cleared): every few seconds BOTW makes ~155
             // more draws with a shader that samples its bound 1600x900 R32F target, drawn into since its snapshot - the
             // frames where the water lost its sky reflection - and waterfall base refraction samples the RGBA16F
-            // target after earlier passes drew into it (#848). SAVAGEWIND_VK_ONCE_STRICT=1: not past any write; =0: past
-            // anything, as before. SAVAGEWIND_DEBUG_ONCE=1: the reuses by what came between and by format, every 2 s.)
-            // Video > Scene copies, Fast (Automatic): the formats in SAVAGEWIND_VK_ONCE_FRAME_FMT (default 0x25, RGBA16F)
+            // target after earlier passes drew into it (#848). PAPERCUT_VK_ONCE_STRICT=1: not past any write; =0: past
+            // anything, as before. PAPERCUT_DEBUG_ONCE=1: the reuses by what came between and by format, every 2 s.)
+            // Video > Scene copies, Fast (Automatic): the formats in PAPERCUT_VK_ONCE_FRAME_FMT (default 0x25, RGBA16F)
             // are new past a later pass's write once a frame for each shader that reads them, not at every such read.
             // At every one, ~100 copies of the 1920x1080 scene a frame in the open world, most of them for two shaders
             // that read it ~30 and ~15 times a frame between other passes, and each copy broke the pass: the R32F target
@@ -4879,9 +4879,9 @@ static void resolve_feedback(Prog *pr) {
             static int strict = -1, odbg = -1, nsf, nff;
             static uint32_t sfmt[8], ffmt[8];
             if (once && strict < 0) {  // (all of it only with once on: other GPUs as before)
-                const char *e = getenv("SAVAGEWIND_VK_ONCE_STRICT"), *f = getenv("SAVAGEWIND_VK_ONCE_STRICT_FMT");
+                const char *e = getenv("PAPERCUT_VK_ONCE_STRICT"), *f = getenv("PAPERCUT_VK_ONCE_STRICT_FMT");
                 strict = e ? atoi(e) : 2;  // (2: by format and past clears)
-                odbg = getenv("SAVAGEWIND_DEBUG_ONCE") != NULL;
+                odbg = getenv("PAPERCUT_DEBUG_ONCE") != NULL;
                 if (!f) f = "0xa,0x25";
                 for (const char *q = f; *q && nsf < 8;) {
                     char *end;
@@ -4892,7 +4892,7 @@ static void resolve_feedback(Prog *pr) {
                 }
                 LOG("[vk] once-a-frame snapshots not reused past a write for %d format(s) (first %#x), strict %d\n", nsf,
                     nsf ? sfmt[0] : 0, strict);
-                const char *g = getenv("SAVAGEWIND_VK_ONCE_FRAME_FMT");
+                const char *g = getenv("PAPERCUT_VK_ONCE_FRAME_FMT");
                 if (!g) g = "0x25";
                 for (const char *q = g; *q && nff < 8;) {
                     char *end;
@@ -4914,14 +4914,14 @@ static void resolve_feedback(Prog *pr) {
             // frame rate - but not past a write in a later pass: the copy then predates a whole pass of drawing)
             bool later = si >= 0 && !fresh && snap_wpass[si] > snap_pass[si];
             // ... and, within one pass, a new copy when a shader that hasn't read the target for a while (the last
-            // SAVAGEWIND_VK_ONCE_NEW_FRAMES frames, 60) reads it stale; its later reads take that copy. The ~155 extra
+            // PAPERCUT_VK_ONCE_NEW_FRAMES frames, 60) reads it stale; its later reads take that copy. The ~155 extra
             // draws of the frames the water lost its sky reflection are one such shader, run every ~10 s: one copy more
             // on those frames. The shaders that read it every frame keep the old copy, as before (a new copy for each
             // of them, every frame, cost frames near water).
             static struct { uint64_t fs; TexBackend *be; uint64_t frame, copied; } rd[64];  // (copied: a frame format's)
             static int new_frames = -1;
             static uint64_t n_refresh, n_frame_copy;
-            if (new_frames < 0) { const char *e = getenv("SAVAGEWIND_VK_ONCE_NEW_FRAMES"); new_frames = e && atoi(e) > 0 ? atoi(e) : 60; }
+            if (new_frames < 0) { const char *e = getenv("PAPERCUT_VK_ONCE_NEW_FRAMES"); new_frames = e && atoi(e) > 0 ? atoi(e) : 60; }
             bool new_reader = false, frame_copy = false;
             if (once && (fmt_strict || fmt_frame) && !fresh && si >= 0 && strict == 2) {
                 uint64_t fr = renderer_present_count() + 1;
@@ -4981,11 +4981,11 @@ static void resolve_feedback(Prog *pr) {
             }
             // Mali: a snapshot is reused within a pass (or frame) only. Carried into the next frame it was stale wherever the
             // frame's own invalidations missed a change (puddles white, reflections flickering as the camera turned).
-            // SAVAGEWIND_VK_SNAP_REUSE=pass (Mali's default): within the pass that follows it only; =frame: within its
+            // PAPERCUT_VK_SNAP_REUSE=pass (Mali's default): within the pass that follows it only; =frame: within its
             // frame; =any: until a write invalidates it (elsewhere's default)
             static int reuse = -1;
             if (reuse < 0) {
-                const char *e = getenv("SAVAGEWIND_VK_SNAP_REUSE");
+                const char *e = getenv("PAPERCUT_VK_SNAP_REUSE");
                 reuse = e ? (!strcmp(e, "pass") ? 2 : !strcmp(e, "frame") ? 1 : 0) : g_vk.is_mali ? 2 : 0;
                 LOG("[vk] feedback snapshots reused: %s\n", reuse == 2 ? "within one pass" : reuse == 1 ? "within one frame" : "until written");
             }
@@ -4999,8 +4999,8 @@ static void resolve_feedback(Prog *pr) {
             }
             stat_feedback_copies++;
             if (!is_depth) fbdump_note(t);
-            // SAVAGEWIND_LOG_FEEDBACK=<n>: 200 snapshots after the first n (what is sampled while bound)
-            if (logfb < 0) logfb = getenv("SAVAGEWIND_LOG_FEEDBACK") ? (fbskip = atol(getenv("SAVAGEWIND_LOG_FEEDBACK")), 200) : 0;
+            // PAPERCUT_LOG_FEEDBACK=<n>: 200 snapshots after the first n (what is sampled while bound)
+            if (logfb < 0) logfb = getenv("PAPERCUT_LOG_FEEDBACK") ? (fbskip = atol(getenv("PAPERCUT_LOG_FEEDBACK")), 200) : 0;
             if (logfb > 0 && fbskip > 0) fbskip--;
             else if (logfb > 0) {
                 logfb--;
@@ -5079,8 +5079,8 @@ static bool sdw_patch(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *out)
     }
     *m = (__typeof__(*m)){.addr = addr, .size = size, .gen = gen, .serial = uub_serial, .seq = seq, .gw = sdw_fix.gw,
                           .gh = sdw_fix.gh, .s = sdw_fix.s};
-    static long long off = -1;  // SAVAGEWIND_NO_SHADOW_TEXEL_FIX=<presented frame>: the game's value from then on (A/B)
-    if (off < 0) off = getenv("SAVAGEWIND_NO_SHADOW_TEXEL_FIX") ? atoll(getenv("SAVAGEWIND_NO_SHADOW_TEXEL_FIX")) : 0;
+    static long long off = -1;  // PAPERCUT_NO_SHADOW_TEXEL_FIX=<presented frame>: the game's value from then on (A/B)
+    if (off < 0) off = getenv("PAPERCUT_NO_SHADOW_TEXEL_FIX") ? atoll(getenv("PAPERCUT_NO_SHADOW_TEXEL_FIX")) : 0;
     if (off && renderer_present_count() + 1 >= (uint64_t)off) return false;
     const float *g = (const float *)(uintptr_t)addr;
     float tx = 1.0f / (float)sdw_fix.gw, ty = 1.0f / (float)sdw_fix.gh;
@@ -5116,7 +5116,7 @@ static bool sdw_patch(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *out)
 // vertex constant row (w, h, 1/w, 1/h) with (w, h) the target's size times 1/4 .. 4 is made that size times the
 // gathered texture's own scale (its allocated size over the game's: each scaled size is rounded on its own), and a
 // fragment constant pair (1/w, 1/h) of the gathered texture's size becomes its allocated texel: the same choice in the
-// scaled image's texels. At the game's own size nothing changes. SAVAGEWIND_NO_UPSAMPLE_FIX=1: as before.
+// scaled image's texels. At the game's own size nothing changes. PAPERCUT_NO_UPSAMPLE_FIX=1: as before.
 static struct { uint32_t gw, gh; float sx, sy; uint32_t tw, th, aw, ah; } up_fix;  // (the draw in progress; sx 0: not such a draw)
 
 static bool up_patch(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *out) {
@@ -5210,7 +5210,7 @@ static bool up_patch_frag(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *
 // In a copy of the buffer, as rt_persp makes them: m00 / shape on a wider window, m11 x shape on a narrower one.
 // - a pane wholly past the edges (a layout's parts kept off screen: a pane with a texture nothing draws into, at the
 //   inventory's description box) is not drawn (hud_clip, scissor_rect), as it is never seen on the console.
-// SAVAGEWIND_NO_HUD_FIX=1: off (Gameplay > HUD size, hud_scale.h, stays).
+// PAPERCUT_NO_HUD_FIX=1: off (Gameplay > HUD size, hud_scale.h, stays).
 static bool hud_frame_end(const float *g, const float *mv, const float *rc, float m00, float shape) {
     if (!framepace_menu_ui() || mv[8] || mv[9] || mv[11] >= 0) return false;
     // ui2d's window block has four border margins at c3[26] and its parent window size at c3[27].
@@ -5255,7 +5255,7 @@ static bool map_capture_patch(const float *g, uint64_t size, float shape, VkDesc
 
 static bool hud_patch(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *out) {
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_NO_HUD_FIX") != NULL;
+    if (off < 0) off = getenv("PAPERCUT_NO_HUD_FIX") != NULL;
     extern float output_view_shape(void);
     float shape = off ? 1 : output_view_shape();
     if (size < 64 || !st.rt.ncolor || !st.rt.color[0]) return false;
@@ -5648,7 +5648,7 @@ static VkDescriptorBufferInfo cbuf_info(int stage, ShaderInfo *si, int k, uint32
 
 // Global memory (shader LDG/STG, maxwell_gmem_base = HEAP_BASE): on Windows, sparse-bind committed guest pages
 // imported with VK_EXT_external_memory_host; other paths retain the whole-heap import. GPU writes land in guest
-// memory. SAVAGEWIND_VK_NO_GMEM=1: no import, reads return zero.
+// memory. PAPERCUT_VK_NO_GMEM=1: no import, reads return zero.
 static VkBuffer gmem_buf;
 static VkDeviceMemory gmem_mem;
 static uint64_t gmem_size;
@@ -6016,22 +6016,22 @@ struct dma_heap_allocation_data {
 // there the heap is GPU memory from the start: the first SetHeapSize (kernel.c), before the game has touched the
 // heap, backs the heap's addresses with a dma-buf the GPU also has as a buffer; the shaders' global memory and the
 // vertex reads use it in place, as they did the import. ARM's Mali blob (RK3588) faults on the import instead
-// (TRANSLATION_FAULT reading it within seconds), so the backing is chosen with SAVAGEWIND_VK_HEAP:
-//   import   the host-pointer import (gmem_import), no backing here (also SAVAGEWIND_VK_HEAP_IMPORT=1)
+// (TRANSLATION_FAULT reading it within seconds), so the backing is chosen with PAPERCUT_VK_HEAP:
+//   import   the host-pointer import (gmem_import), no backing here (also PAPERCUT_VK_HEAP_IMPORT=1)
 //   export   Vulkan memory exported as a dma-buf and mapped over the heap (the default on RADV)
-//   dmaheap  a dma-buf from the kernel's dma-buf heap (SAVAGEWIND_VK_DMA_HEAP: its name, default "system"), mapped over
+//   dmaheap  a dma-buf from the kernel's dma-buf heap (PAPERCUT_VK_DMA_HEAP: its name, default "system"), mapped over
 //            the heap and imported into Vulkan, as the Mali wrapper ICDs' WSI shares its images
 // Unset: export on RADV and Turnip (which has no host-pointer import: without a backing the shaders' global memory read
 // zeros), import elsewhere.
 enum { HEAP_IMPORT, HEAP_EXPORT, HEAP_DMAHEAP };
 
 static int heap_mode(void) {
-    const char *e = getenv("SAVAGEWIND_VK_HEAP");
+    const char *e = getenv("PAPERCUT_VK_HEAP");
     if (e && !strcmp(e, "export")) return HEAP_EXPORT;
     if (e && !strcmp(e, "dmaheap")) return HEAP_DMAHEAP;
     if (e && !strcmp(e, "import")) return HEAP_IMPORT;
-    if (e && *e) LOG("[vk] SAVAGEWIND_VK_HEAP=%s: not import / export / dmaheap, the default instead\n", e);
-    if (getenv("SAVAGEWIND_VK_HEAP_IMPORT")) return HEAP_IMPORT;
+    if (e && *e) LOG("[vk] PAPERCUT_VK_HEAP=%s: not import / export / dmaheap, the default instead\n", e);
+    if (getenv("PAPERCUT_VK_HEAP_IMPORT")) return HEAP_IMPORT;
     return g_vk.radv || g_vk.turnip ? HEAP_EXPORT : HEAP_IMPORT;
 }
 
@@ -6118,7 +6118,7 @@ static void heap_export(uint64_t size) {
 
 // dmaheap: a dma-buf from /dev/dma_heap/<name>, mapped over the heap, imported into Vulkan (it then owns the fd).
 static void heap_dmaheap(uint64_t size) {
-    const char *name = getenv("SAVAGEWIND_VK_DMA_HEAP");
+    const char *name = getenv("PAPERCUT_VK_DMA_HEAP");
     if (!name || !*name) name = "system";
     char path[128];
     snprintf(path, sizeof path, "/dev/dma_heap/%s", name);
@@ -6185,7 +6185,7 @@ static void heap_dmaheap(uint64_t size) {
 void backend_heap_set(uint64_t size) {
     if (!ui_backend_use_vulkan()) return;  // bring-up path: no Vulkan device exists, so no heap wait can be satisfied
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_VK_NO_GMEM") != NULL;
+    if (off < 0) off = getenv("PAPERCUT_VK_NO_GMEM") != NULL;
     if (gmem_mapped && size > gmem_size)
         LOG("[vk] guest heap grew to %llu MB past the %llu MB mapped: the rest is copied, not shared\n",
             (unsigned long long)(size >> 20), (unsigned long long)(gmem_size >> 20));
@@ -6204,7 +6204,7 @@ void backend_heap_set(uint64_t size) { (void)size; }
 
 static VkDescriptorBufferInfo gmem_info(void) {
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_VK_NO_GMEM") != NULL || !g_vk.host_import;
+    if (off < 0) off = getenv("PAPERCUT_VK_NO_GMEM") != NULL || !g_vk.host_import;
     uint64_t want = (kernel_heap_size() + 0xFFFF) & ~0xFFFFull;
     if (want > HEAP_MAX) want = HEAP_MAX;
     if (!off && !gmem_mapped) {
@@ -6234,18 +6234,18 @@ static VkDescriptorBufferInfo gmem_info(void) {
                     g_settings.sparse_heap = SPARSE_HEAP_OFF;
                     settings_save();
                     char message[1024];
-                    snprintf(message, sizeof message, "%s\n\nAdapter: %s\nSparse heap has been turned off in savagewind.ini. The game will restart when you close this message.",
+                    snprintf(message, sizeof message, "%s\n\nAdapter: %s\nSparse heap has been turned off in papercut.ini. The game will restart when you close this message.",
                              reason, g_vk.props.deviceName);
                     if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Sparse heap unavailable", message, NULL))
                         LOG("[vk] could not show sparse heap error dialog: %s\n", SDL_GetError());
-                    if (setenv("SAVAGEWIND_VK_SPARSE_HEAP", "0", 1) != 0)
+                    if (setenv("PAPERCUT_VK_SPARSE_HEAP", "0", 1) != 0)
                         FATAL("could not disable the sparse heap for the automatic restart\n");
                     plat_exec(NULL);
                     FATAL("could not restart with the sparse heap disabled\n");
                 }
                 LOG("[vk] sparse guest heap initialization failed with sparse_heap=on; leaving the setting unchanged\n");
                 FATAL("sparse guest heap initialization failed (the lines above say why): this GPU or driver can't use "
-                      "it. Set sparse_heap = auto in savagewind.ini, or start without SAVAGEWIND_VK_SPARSE_HEAP=1\n");
+                      "it. Set sparse_heap = auto in papercut.ini, or start without PAPERCUT_VK_SPARSE_HEAP=1\n");
             }
         } else
 #endif
@@ -6293,12 +6293,12 @@ static VkDescriptorBufferInfo gmem_info_hi(void) {
 
 // Vertex / index data read in place from the imported guest heap (renderer.m bind_guest does the same with
 // g_guest_buffer): no per-draw copy, no index scan for the copy size. The game fences its CPU writes as on the
-// Switch. Falls back to copies outside the heap or without the import; SAVAGEWIND_VK_COPY_VERTICES=1 forces copies.
+// Switch. Falls back to copies outside the heap or without the import; PAPERCUT_VK_COPY_VERTICES=1 forces copies.
 static bool gsnap_verts(void);
 static uint64_t gsnap_verts_max(void);
 static bool guest_direct(uint64_t addr, uint64_t size, VkBuffer *buf, VkDeviceSize *off) {
     static int copy = -1;
-    if (copy < 0) copy = getenv("SAVAGEWIND_VK_COPY_VERTICES") != NULL;
+    if (copy < 0) copy = getenv("PAPERCUT_VK_COPY_VERTICES") != NULL;
     if (copy || addr < HEAP_BASE) return false;
 #ifdef _WIN32
     if (plat_guest_sparse_heap_enabled() && g_vk.sparse_buffer && g_vk.sparse_queue &&
@@ -6344,7 +6344,7 @@ static bool guest_direct(uint64_t addr, uint64_t size, VkBuffer *buf, VkDeviceSi
 // indices outside the heap, a constant buffer that can't be bound in place) first waits for the GPU to finish what
 // was submitted. The list goes on to the GPU in pieces. A storing shader without storage buffers (it writes through
 // other pointers), or a full set, holds the rest of its list as before.
-// SAVAGEWIND_VK_GMEM_HOLD=1: hold after every storing shader (as before).
+// PAPERCUT_VK_GMEM_HOLD=1: hold after every storing shader (as before).
 #define GW_MAX 4096
 static struct { uint64_t lo, hi; } gw[GW_MAX];  // sorted, disjoint, not touching
 static int ngw;
@@ -6361,7 +6361,7 @@ static int gw_find(uint64_t addr) {  // the first range ending after addr
 
 // The set changes rarely (it lasts the boot) while the same buffers are looked up every frame: answers are kept by
 // range, until the set changes (gw_gen). The search was 3% of the render thread's time (4 cores, Rito).
-// SAVAGEWIND_VK_NO_GW_MEMO=1: search every time.
+// PAPERCUT_VK_NO_GW_MEMO=1: search every time.
 static uint32_t gw_gen = 1;
 static bool gw_overlaps_exact(uint64_t lo, uint64_t hi);
 
@@ -6396,7 +6396,7 @@ static bool gw_overlaps_exact(uint64_t lo, uint64_t hi) {
     if (!ngw || hi <= gw_lo || lo >= gw_hi) return false;
     static struct { uint64_t lo, hi; uint32_t gen; bool r; } memo[1024];
     static int on = -1;
-    if (on < 0) on = getenv("SAVAGEWIND_VK_NO_GW_MEMO") == NULL;
+    if (on < 0) on = getenv("PAPERCUT_VK_NO_GW_MEMO") == NULL;
     uint32_t k = (uint32_t)(((lo >> 6) ^ (hi >> 4)) * 0x9E3779B1u) >> 22;
     if (on && memo[k].gen == gw_gen && memo[k].lo == lo && memo[k].hi == hi) return memo[k].r;
     int i = gw_find(lo);
@@ -6435,7 +6435,7 @@ static void gw_note(int stage) {  // a shader of this stage that stores to globa
     if (gsnap_mode()) gsnap_gpu_note(stage);  // (the GPU data list is read only by the copies: gsnap on)
     vtx_hazard = true;  // (the next pass's vertex stage may read it)
     static int hold = -1;
-    if (hold < 0) hold = getenv("SAVAGEWIND_VK_GMEM_HOLD") != NULL;
+    if (hold < 0) hold = getenv("PAPERCUT_VK_GMEM_HOLD") != NULL;
     if (chunk_hold) return;  // (the rest of the list goes in one piece anyway)
     bool ok = !hold;
     int n = 0;
@@ -6472,9 +6472,9 @@ static bool gw_ubo_direct(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *
 // magenta or white and textures flickered (#332: Vega 7 RADV with the recorder off every time, an RTX 3060 1 boot in 3).
 // The overlap is worth more than the in-place reads (4 cores, 720p: in place without it 112 / 90 / 110 fps at the
 // plateau / Rito / the castle, copies with it 125 / 96 / 141).
-// SAVAGEWIND_VK_UBO_DIRECT=0/1: off / on whatever the GPU (on a discrete GPU the reads cross PCIe; with the overlap,
+// PAPERCUT_VK_UBO_DIRECT=0/1: off / on whatever the GPU (on a discrete GPU the reads cross PCIe; with the overlap,
 // wrong constants now and then).
-// SAVAGEWIND_VK_UBO_CHECK=1: each direct range hashed when bound and again once its submission is done, mismatches
+// PAPERCUT_VK_UBO_CHECK=1: each direct range hashed when bound and again once its submission is done, mismatches
 // counted (the CPU wrote it while the GPU could still read it; a write after the GPU finished counts too).
 static int ubo_direct_on = -1, ubo_check;
 #define UBOC_N 65536
@@ -6509,11 +6509,11 @@ static void ubo_check_done(bool report) {  // (the stats line) the ranges whose 
 }
 static bool ubo_direct(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *out) {
     if (ubo_direct_on < 0) {
-        const char *e = getenv("SAVAGEWIND_VK_UBO_DIRECT");
+        const char *e = getenv("PAPERCUT_VK_UBO_DIRECT");
         bool igpu = g_vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
         ubo_direct_on = e ? atoi(e) != 0 : (igpu || plat_cpu_count() <= 4) && !gpu_overlap();
-        ubo_check = getenv("SAVAGEWIND_VK_UBO_CHECK") != NULL;
-        LOG("[vk] constant buffers: %s%s\n", ubo_direct_on ? "read in place" : "copied per list (SAVAGEWIND_VK_UBO_DIRECT=1: in place)",
+        ubo_check = getenv("PAPERCUT_VK_UBO_CHECK") != NULL;
+        LOG("[vk] constant buffers: %s%s\n", ubo_direct_on ? "read in place" : "copied per list (PAPERCUT_VK_UBO_DIRECT=1: in place)",
             ubo_direct_on && ubo_check ? ", checked" : "");
     }
     if (!ubo_direct_on || addr % g_vk.props.limits.minUniformBufferOffsetAlignment) return false;
@@ -6608,8 +6608,8 @@ static void gw_check(const uint32_t cbufs[6], bool vertices, uint64_t iaddr, uin
 // WRITE_WATCH_FLAG_RESET) costs ~10-15 us a call and ~1 us a MB it covers; one that only looks, ~0.6 us a call. So
 // the spans hug the geometry (up to 128 of them: ~140 MB for BOTW's ~50 MB), each is looked at first, and only the
 // ones written since (~8 a list) are queried and reset: 0.33 ms a list instead of 0.54 (6 spans over ~450 MB).
-// SAVAGEWIND_VK_HEAP_COPY_SPANS=<n>: at most n spans; SAVAGEWIND_VK_HEAP_COPY_PEEK=0: every span queried and reset.
-// Two shapes. One buffer the heap's size, made at once: only with SAVAGEWIND_VK_HEAP_COPY=1 now. It was the shape of
+// PAPERCUT_VK_HEAP_COPY_SPANS=<n>: at most n spans; PAPERCUT_VK_HEAP_COPY_PEEK=0: every span queried and reset.
+// Two shapes. One buffer the heap's size, made at once: only with PAPERCUT_VK_HEAP_COPY=1 now. It was the shape of
 // cards with room for the whole heap and 4 GB besides it (8 GB and up), but the 3120 MB of video memory are also
 // 3120 MB of the process's commit charge (NVIDIA's Windows driver backs video memory with committed, untouched system
 // memory; AMD's too), which a PC with 8 GB of RAM cannot cover: private bytes 8348 MB against 5868 MB in chunks at the
@@ -6624,11 +6624,11 @@ static void gw_check(const uint32_t cbufs[6], bool vertices, uint64_t iaddr, uin
 // within it, chunks refused before may be made; and a chunk the GPU read in place much more than the least fetched
 // live one takes its place. BOTW's geometry (25-56 MB of the 3120 MB heap) sat in 17-20 chunks of 32 MB (~0.6 GB) in
 // every place tried, with ~1 fetch a list across a chunk's edge.
-// Off on integrated GPUs (the import is already their memory), outside Windows, and with SAVAGEWIND_VK_HEAP_COPY=0
-// (=1: one buffer whatever the room, =2: chunks whatever the room). SAVAGEWIND_VK_HEAP_COPY_BUDGET_MB=<n>: plan for a
+// Off on integrated GPUs (the import is already their memory), outside Windows, and with PAPERCUT_VK_HEAP_COPY=0
+// (=1: one buffer whatever the room, =2: chunks whatever the room). PAPERCUT_VK_HEAP_COPY_BUDGET_MB=<n>: plan for a
 // card of n MB of video memory (the shape, the chunks' plan and size: a smaller card simulated). _CHUNK_MB=<n>: the
-// chunk size (a power of 2, 4-1024). SAVAGEWIND_VK_HEAP_COPY_LOG=<lists>: what was copied, every that many lists.
-// (Approach from Demetter's fork, savagewind-native-28oct; reimplemented; chunks ours.)
+// chunk size (a power of 2, 4-1024). PAPERCUT_VK_HEAP_COPY_LOG=<lists>: what was copied, every that many lists.
+// (Approach from Demetter's fork, papercut-native-28oct; reimplemented; chunks ours.)
 #define HC_PAGE 4096ull
 #define HC_SPANS_MAX 256
 #define HC_MAXCH 1024
@@ -6656,14 +6656,14 @@ static int hc_state = -1;  // -1: not decided yet, 0: off, 1: one buffer, 2: chu
 static HcChunk hc_ch[HC_MAXCH];
 static int hc_nch;              // chunks the heap spans (one buffer: 1); 0: no copy
 static unsigned hc_shift;       // a heap offset's chunk: offset >> hc_shift
-static uint64_t hc_vram;        // video memory planned for (the device's, or SAVAGEWIND_VK_HEAP_COPY_BUDGET_MB)
+static uint64_t hc_vram;        // video memory planned for (the device's, or PAPERCUT_VK_HEAP_COPY_BUDGET_MB)
 static uint64_t hc_size;          // bytes of the heap it mirrors (gmem_size when made)
 static uint64_t *hc_geo, *hc_ok;  // a bit per page: geometry / held by the copy as it is now
 static size_t hc_words;
 static uint64_t *hc_pages;  // (written pages, plat_written_pages)
 static size_t hc_pages_max;
 static struct { uint64_t lo, hi; } hc_span[HC_SPANS_MAX];  // heap offsets the write-watch queries cover
-static int hc_nspans, hc_spans_cap = 128;  // (SAVAGEWIND_VK_HEAP_COPY_SPANS)
+static int hc_nspans, hc_spans_cap = 128;  // (PAPERCUT_VK_HEAP_COPY_SPANS)
 static bool hc_geo_new;  // pages became geometry (or their chunk live) since the spans were made
 static bool hc_want_any, hc_dying_any;
 static uint64_t hc_lists;  // (chunks: lists since made, for HC_LOOK)
@@ -6707,19 +6707,19 @@ static uint64_t hc_limit(uint64_t *usage) {
 
 static bool hc_on(void) {
     if (hc_state >= 0) return hc_state;
-    const char *e = getenv("SAVAGEWIND_VK_HEAP_COPY");
+    const char *e = getenv("PAPERCUT_VK_HEAP_COPY");
     int force = e ? atoi(e) : -1;
     uint64_t probe;
     bool ww = plat_written_pages(HEAP_BASE, HC_PAGE, &probe, 2) >= 0;
     vk_tex_range_written(HEAP_BASE, HC_PAGE);  // (a texture there lost its flag to the probe)
     uint64_t vram;
     vram_device_local(NULL, NULL, &vram);
-    const char *bm = getenv("SAVAGEWIND_VK_HEAP_COPY_BUDGET_MB");
+    const char *bm = getenv("PAPERCUT_VK_HEAP_COPY_BUDGET_MB");
     hc_vram = bm && atoll(bm) > 0 ? (uint64_t)atoll(bm) << 20 : vram;
     bool discrete = g_vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
     uint64_t heap = kernel_heap_size();
     hc_state = force == 0 || gmem_mapped || !ww ? 0 : force == 1 ? 1 : force == 2 ? 2 : !discrete ? 0 : 2;
-    const char *cm = getenv("SAVAGEWIND_VK_HEAP_COPY_CHUNK_MB");
+    const char *cm = getenv("PAPERCUT_VK_HEAP_COPY_CHUNK_MB");
     unsigned def = hc_vram <= VRAM_SMALL_HEAP ? HC_CHUNK_SMALL_MB : HC_CHUNK_MB;
     unsigned mb = cm ? (unsigned)atoi(cm) : def;
     if (mb < 4 || mb > 1024 || (mb & (mb - 1))) mb = def;
@@ -6727,7 +6727,7 @@ static bool hc_on(void) {
     uint64_t usage, lim = hc_limit(&usage);
     LOG("[vk] heap copy in video memory: %s (%s GPU, %llu MB of video memory%s, heap %llu MB, write watch %s)\n",
         hc_state == 1 ? "on, one buffer" : hc_state == 2 ? "on, in chunks" : "off", discrete ? "discrete" : "not a discrete",
-        (unsigned long long)(hc_vram >> 20), bm ? " (SAVAGEWIND_VK_HEAP_COPY_BUDGET_MB)" : "", (unsigned long long)(heap >> 20),
+        (unsigned long long)(hc_vram >> 20), bm ? " (PAPERCUT_VK_HEAP_COPY_BUDGET_MB)" : "", (unsigned long long)(heap >> 20),
         ww ? "yes" : "no");
     if (hc_state == 2)
         LOG("[vk] heap copy: chunks of %u MB while video memory in use stays within %llu MB (%llu MB in use now, budget %s)\n",
@@ -6856,7 +6856,7 @@ static void hc_spans_make(void) {
     static bool env;
     if (!env) {
         env = true;
-        const char *e = getenv("SAVAGEWIND_VK_HEAP_COPY_SPANS");
+        const char *e = getenv("PAPERCUT_VK_HEAP_COPY_SPANS");
         if (e && atoi(e) > 0) hc_spans_cap = atoi(e) < HC_SPANS_MAX ? atoi(e) : HC_SPANS_MAX;
     }
     for (size_t gap = 1;; gap *= 2) {
@@ -6988,7 +6988,7 @@ static void hc_list_begin(void) {
     if (hc_geo_new) hc_spans_make();
     if (hc_all_stale) memset(hc_ok, 0, hc_words * 8), hc_all_stale = false;
     static int peek = -1;
-    if (peek < 0) peek = !getenv("SAVAGEWIND_VK_HEAP_COPY_PEEK") || atoi(getenv("SAVAGEWIND_VK_HEAP_COPY_PEEK"));
+    if (peek < 0) peek = !getenv("PAPERCUT_VK_HEAP_COPY_PEEK") || atoi(getenv("PAPERCUT_VK_HEAP_COPY_PEEK"));
     for (int i = 0; i < hc_nspans; i++) {
         // (a write after the look is in the next list's query, as one after the query is)
         if (peek && plat_any_written(HEAP_BASE + hc_span[i].lo, hc_span[i].hi - hc_span[i].lo) == 0) continue;
@@ -7042,7 +7042,7 @@ static void hc_list_begin(void) {
             (unsigned long long)(hc_stat_runs - r0), remade ? ", spans remade" : "", all ? ", all stale" : "");
     }
     static int every = -1;
-    if (every < 0) every = getenv("SAVAGEWIND_VK_HEAP_COPY_LOG") ? atoi(getenv("SAVAGEWIND_VK_HEAP_COPY_LOG")) : 0;
+    if (every < 0) every = getenv("PAPERCUT_VK_HEAP_COPY_LOG") ? atoi(getenv("PAPERCUT_VK_HEAP_COPY_LOG")) : 0;
     if (every > 0 && ++hc_stat_lists >= (uint64_t)every) {
         size_t geo = 0, geo_held = 0;
         for (size_t w = 0; w < hc_words; w++) {
@@ -7094,7 +7094,7 @@ static void hc_list_begin(void) {
 // streaks across the screen (#956: an RTX 2060 at 120 fps; its 6 GB heap copy in chunks). Only a region seen changed
 // while read in VDYN_HITS frames is copied, as for the rest (the rain's ring: one region); every small GPU-written fetch
 // is sampled, not one in 32, so that ring is learned in the rain's first frames.
-// SAVAGEWIND_VK_VDYN=0: off; =2: every fetch up to 4 KB copied (no learning, the cost above).
+// PAPERCUT_VK_VDYN=0: off; =2: every fetch up to 4 KB copied (no learning, the cost above).
 #define VDYN_N 4096
 #define VDYN_SAMPLE_MAX 4096
 #define VDYN_SHIFT 20  // (a region: 1 MB; 64 KB ones took 10 marks to cover the ring instead of 2)
@@ -7113,7 +7113,7 @@ static pthread_mutex_t vdyn_lock = PTHREAD_MUTEX_INITIALIZER;  // (the readers)
 
 static int vdyn_on(void) {
     if (vdyn_mode < 0) {
-        const char *e = getenv("SAVAGEWIND_VK_VDYN");
+        const char *e = getenv("PAPERCUT_VK_VDYN");
         vdyn_mode = !gpu_overlap() ? 0 : e ? atoi(e) : 1;
         LOG("[vk] vertex data the CPU rewrites while it is read: %s\n",
             vdyn_mode == 2 ? "every fetch up to 4 KB copied" : vdyn_mode ? "its regions learned and copied" : "read in place");
@@ -7167,7 +7167,7 @@ static void vdyn_check(uint64_t seq) {
     pthread_mutex_unlock(&vdyn_lock);
 }
 
-// (testing) SAVAGEWIND_VK_RACE_PROBE=1: what the GPU reads of guest memory in place (or through the heap copy, which
+// (testing) PAPERCUT_VK_RACE_PROBE=1: what the GPU reads of guest memory in place (or through the heap copy, which
 // the GPU fills when it gets to the list) changing between translation and the real wait on its submission, by kind
 // and size, whatever vdyn does: one fetch in 8 of every size up to 256 KB hashed when recorded and again after the
 // wait. A "[race]" line every 600 checks: samples, changes, and the biggest changed fetches.
@@ -7186,7 +7186,7 @@ static uint64_t rp_big_addr, rp_big_size;
 static pthread_mutex_t rp_lock = PTHREAD_MUTEX_INITIALIZER;
 static void race_probe_note(uint64_t addr, uint64_t size, bool index) {
     if (rp_on < 0) {
-        rp_on = getenv("SAVAGEWIND_VK_RACE_PROBE") && atoi(getenv("SAVAGEWIND_VK_RACE_PROBE"));
+        rp_on = getenv("PAPERCUT_VK_RACE_PROBE") && atoi(getenv("PAPERCUT_VK_RACE_PROBE"));
         if (rp_on) LOG("[race] probe on: in-place vertex / index fetches hashed at translation and after their wait\n");
     }
     if (!rp_on || !size || size > RP_MAX || addr < HEAP_BASE || addr + size > HEAP_BASE + HEAP_MAX || (++rp_tick & 7)) return;
@@ -7370,11 +7370,11 @@ static void fg_draw(Prog *pr, CmdRec *r);  // (frame generation, below: the came
 static void fg_before_draw(void);
 static bool freecam_hud_drop(Prog *pr, CmdRec *r);
 
-// SAVAGEWIND_ANISO_ALL=<presented frame>: from then on every texture takes Video > Anisotropic filtering's override,
+// PAPERCUT_ANISO_ALL=<presented frame>: from then on every texture takes Video > Anisotropic filtering's override,
 // as before texture_info left some out (same-view A/B in one run)
 static bool aniso_all(void) {
     static long long at = -1;
-    if (at < 0) at = getenv("SAVAGEWIND_ANISO_ALL") ? atoll(getenv("SAVAGEWIND_ANISO_ALL")) : 0;
+    if (at < 0) at = getenv("PAPERCUT_ANISO_ALL") ? atoll(getenv("PAPERCUT_ANISO_ALL")) : 0;
     return at && renderer_present_count() >= (uint64_t)at;
 }
 
@@ -7391,7 +7391,7 @@ static void texture_info_(int stage, ShaderInfo *si, int i, VkDescriptorImageInf
 // (materials, the G-buffer), and each lookup hashed its view, probed the view memo and the sampler table (~5 % of the
 // render thread at Rito). Not for depth-compare textures (their shadow copies and depth twins come and go within a
 // frame), nor while this draw has feedback copies or a scene composite in play; a view that may have been destroyed
-// bumps vk_view_gen, which drops them all. SAVAGEWIND_VK_NO_TEX_MEMO=1: off, with the view memo.
+// bumps vk_view_gen, which drops them all. PAPERCUT_VK_NO_TEX_MEMO=1: off, with the view memo.
 // Ahead of texture_info (cpuopts bit 64), which meets a texture's pool entry, the texture and its backend as three loads
 // that each wait for the one before, for every texture of every draw (the line of its guard was 0.25 ms a frame of the
 // queue thread in a profile capture). level 0: the pool entries of the stage's textures, all asked for at once; level 1,
@@ -7416,7 +7416,7 @@ static void texture_info(int stage, ShaderInfo *si, int i, VkDescriptorImageInfo
     extern uint32_t vk_view_gen;
     extern uint64_t vk_frame_counter(void);
     static int nomemo = -1;
-    if (nomemo < 0) nomemo = getenv("SAVAGEWIND_VK_NO_TEX_MEMO") != NULL;
+    if (nomemo < 0) nomemo = getenv("PAPERCUT_VK_NO_TEX_MEMO") != NULL;
     uint32_t tic = h & 0xFFFFF;
     NvnTexEntry *te = st.tpool && tic < (uint32_t)st.tpool->count ? &((NvnTexEntry *)st.tpool->entries)[tic] : NULL;
     TexBackend *tb = te && te->tex ? (TexBackend *)te->tex->backend : NULL;
@@ -7477,11 +7477,11 @@ static void texture_info_(int stage, ShaderInfo *si, int i, VkDescriptorImageInf
             aniso_ok = aniso_ok && (all || (e->has_view && (e->view.setmask & 1) ? e->view.num_levels : et->levels) > 1);
             // Per-frame memo: ~2400 lookups per overworld frame recomputed the view (format / range math, cache
             // probe). The first lookup of a frame still runs vk_view (upload check); a view that may have been
-            // destroyed (eviction, image re-created) bumps vk_view_gen. SAVAGEWIND_VK_NO_TEX_MEMO=1 disables.
+            // destroyed (eviction, image re-created) bumps vk_view_gen. PAPERCUT_VK_NO_TEX_MEMO=1 disables.
             extern uint32_t vk_view_gen;
             extern uint64_t vk_frame_counter(void);
             static int nomemo = -1;
-            if (nomemo < 0) nomemo = getenv("SAVAGEWIND_VK_NO_TEX_MEMO") != NULL;
+            if (nomemo < 0) nomemo = getenv("PAPERCUT_VK_NO_TEX_MEMO") != NULL;
             static struct { NvnTexture *tex; uint64_t vh, frame; uint32_t gen; uint8_t type, has_view; VkImageView view; } memo[1024];
             uint64_t vh = e->has_view ? hash_words(0, &e->view, sizeof e->view) : 0, frame = vk_frame_counter();
             uint32_t ms = (uint32_t)((((uintptr_t)et >> 4) ^ vh ^ (uint64_t)st_->type * 0x9E3779B97F4A7C15ull) & 1023);
@@ -7544,7 +7544,7 @@ static void texture_info_(int stage, ShaderInfo *si, int i, VkDescriptorImageInf
 }
 
 // Descriptor sets of identical contents within one submission are one set (the open world draws many objects with
-// the same material textures and constants): saves the allocation and the update. SAVAGEWIND_VK_NO_SET_CACHE=1: off.
+// the same material textures and constants): saves the allocation and the update. PAPERCUT_VK_NO_SET_CACHE=1: off.
 // Entries are told apart by two independent 64-bit hashes of the contents (no stored key: comparing ~700-byte keys
 // from a 3 MB table cost more than the hashing).
 #define SETC_TAB 4096
@@ -7559,7 +7559,7 @@ static inline uint64_t mum64(uint64_t a, uint64_t b) {
 
 static VkDescriptorSet set_finish(VkDescriptorSetLayout layout, VkWriteDescriptorSet *w, int n) {
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_VK_NO_SET_CACHE") != NULL;
+    if (off < 0) off = getenv("PAPERCUT_VK_NO_SET_CACHE") != NULL;
     stat_sets++;
     SetEnt *e = NULL;
     uint64_t seq = vk_pending_seq() + (setc_gen << 40), h = 0, h2 = 0;
@@ -7631,9 +7631,9 @@ static VkDescriptorSet set_finish(VkDescriptorSetLayout layout, VkWriteDescripto
 // own from the prompt's text, and at 120 fps that pass read glyph positions the game had already rewritten - a shadow
 // out of place for as long as the prompt kept its text. In Kakariko uncapped (RTX 3060) 175.1 -> 173.4 fps, ~1.7 ms of
 // CPU in 2 s: every global memory read the game makes is the HUD's.
-// Only with the overlap on, on every GPU. SAVAGEWIND_VK_GSNAP=0: off, =1: final image only; =all (default): every pass
-// (the vertex data still only the HUD's); SAVAGEWIND_VK_GSNAP_MAX=<KB>: the largest storage buffer copied (1024);
-// SAVAGEWIND_DEBUG_GSNAP=1: counts every 2 s.
+// Only with the overlap on, on every GPU. PAPERCUT_VK_GSNAP=0: off, =1: final image only; =all (default): every pass
+// (the vertex data still only the HUD's); PAPERCUT_VK_GSNAP_MAX=<KB>: the largest storage buffer copied (1024);
+// PAPERCUT_DEBUG_GSNAP=1: counts every 2 s.
 // GPU data (ranges a storing shader had bound): kept as sorted, merged intervals. When full, the two closest are
 // joined (the gap between them counts as GPU data too: fewer copies, never a stale one).
 #define GSNAP_GPU_MAX 512
@@ -7644,7 +7644,7 @@ static uint64_t gsnap_gpu_stores;  // (debug: storing stages seen)
 static int gsnap_mode(void) {
     static int m = -1;
     if (m < 0) {
-        const char *e = getenv("SAVAGEWIND_VK_GSNAP");
+        const char *e = getenv("PAPERCUT_VK_GSNAP");
         m = !gpu_overlap() ? 0 : !e || !strcmp(e, "all") ? 2 : atoi(e) ? 1 : 0;
         LOG("[vk] global memory the HUD reads: %s\n",
             m == 2 ? "copied at translation (every pass, vertex data the HUD's)" : m ? "copied at translation (final image)" : "in place");
@@ -7716,17 +7716,17 @@ static bool gsnap_gpu_hit(Range r) {
 }
 
 // The HUD's vertex and index data copied too (guest_fetch), in passes into the final image: fetches of up to
-// SAVAGEWIND_VK_GSNAP_VERTS_MAX KB (64) that no storing shader wrote. Every fetch there copied, with constant buffers
+// PAPERCUT_VK_GSNAP_VERTS_MAX KB (64) that no storing shader wrote. Every fetch there copied, with constant buffers
 // and fetches in the set of GPU writes waiting for the GPU, cost 30 -> 17 FPS on Mali-G610 and 176 -> 94 fps in
-// Kakariko uncapped (RTX 3060); the small ones alone 174.2 -> 176.0 (noise). SAVAGEWIND_VK_GSNAP_VERTS=0: off.
+// Kakariko uncapped (RTX 3060); the small ones alone 174.2 -> 176.0 (noise). PAPERCUT_VK_GSNAP_VERTS=0: off.
 static bool gsnap_verts(void) {
     static int on = -1;
-    if (on < 0) on = !getenv("SAVAGEWIND_VK_GSNAP_VERTS") || atoi(getenv("SAVAGEWIND_VK_GSNAP_VERTS"));
+    if (on < 0) on = !getenv("PAPERCUT_VK_GSNAP_VERTS") || atoi(getenv("PAPERCUT_VK_GSNAP_VERTS"));
     return on && gsnap_mode() && ps.out;
 }
 static uint64_t gsnap_verts_max(void) {
     static int64_t kb = -1;
-    if (kb < 0) { const char *e = getenv("SAVAGEWIND_VK_GSNAP_VERTS_MAX"); kb = e ? atoll(e) : 64; }
+    if (kb < 0) { const char *e = getenv("PAPERCUT_VK_GSNAP_VERTS_MAX"); kb = e ? atoll(e) : 64; }
     return (uint64_t)kb << 10;
 }
 
@@ -7760,10 +7760,10 @@ static bool gsnap_linear_hit(Range r) {  // (render targets also written into th
 // (Tried first: the shader walking a table of the copied ranges at every read, as the HUD's shaders do. With every
 // bound buffer copied, 190 -> 170 fps, 2.2 MB in 250 copies a frame and a fifth more GPU time in the dispatches; with
 // only the buffers read and the table skipped for reads outside the span they lie in, 187.6 -> 183.6.)
-// Only with the overlap on (maxwell_gmem_snap). SAVAGEWIND_VK_GSNAP_CS=0: off (read in place, as before).
+// Only with the overlap on (maxwell_gmem_snap). PAPERCUT_VK_GSNAP_CS=0: off (read in place, as before).
 static void gsnap_cs_prepare(const ShaderInfo *si) {  // (dispatch_compute, before the stage's set is made)
     static int on = -1;
-    if (on < 0) on = !getenv("SAVAGEWIND_VK_GSNAP_CS") || atoi(getenv("SAVAGEWIND_VK_GSNAP_CS"));
+    if (on < 0) on = !getenv("PAPERCUT_VK_GSNAP_CS") || atoi(getenv("PAPERCUT_VK_GSNAP_CS"));
     memset(&gsnap_cs, 0, sizeof gsnap_cs);
     if (!si->uses_gmem || !maxwell_gmem_snap) return;  // (its translation has no such buffer)
     uint64_t lo = HEAP_BASE, hi = HEAP_BASE + kernel_heap_size(), total = 0, at[16];
@@ -7804,10 +7804,10 @@ static void gsnap_cs_prepare(const ShaderInfo *si) {  // (dispatch_compute, befo
 }
 
 // The ranges a read-only stage's global memory reads are copied from (translate.c GLD: up to GSNAP_N): its storage
-// buffers, each with SAVAGEWIND_VK_GSNAP_EXT bytes after it. BOTW's HUD text shader reads its glyphs past the size its storage
+// buffers, each with PAPERCUT_VK_GSNAP_EXT bytes after it. BOTW's HUD text shader reads its glyphs past the size its storage
 // buffer is bound with: copied at the bound size (~500 bytes) the prompt still broke, with the bytes after it it
-// didn't. (Where that reaches GPU data, the bound size only.) In every pass; SAVAGEWIND_VK_GSNAP=1: passes into the
-// final image only. SAVAGEWIND_VK_GSNAP_EXT=<KB>: the bytes after (16).
+// didn't. (Where that reaches GPU data, the bound size only.) In every pass; PAPERCUT_VK_GSNAP=1: passes into the
+// final image only. PAPERCUT_VK_GSNAP_EXT=<KB>: the bytes after (16).
 #define GSNAP_N 4
 static VkDescriptorBufferInfo gsnap_info(int stage) {
     if (stage == 5) return gsnap_cs.bi;  // (a compute shader's constant buffers: gsnap_cs_prepare)
@@ -7817,10 +7817,10 @@ static VkDescriptorBufferInfo gsnap_info(int stage) {
     static uint64_t n_draw, n_other, n_copy, n_bytes, n_reuse, n_skip, n_short, n_ns;
     static int dbg = -1;
     if (!maxsz) {
-        const char *e = getenv("SAVAGEWIND_VK_GSNAP_MAX"), *x = getenv("SAVAGEWIND_VK_GSNAP_EXT");
+        const char *e = getenv("PAPERCUT_VK_GSNAP_MAX"), *x = getenv("PAPERCUT_VK_GSNAP_EXT");
         maxsz = (e && atoi(e) > 0 ? (uint64_t)atoi(e) : 1024) << 10;
         ext = (x && atoi(x) >= 0 ? (uint64_t)atoi(x) : 16) << 10;
-        dbg = getenv("SAVAGEWIND_DEBUG_GSNAP") != NULL;
+        dbg = getenv("PAPERCUT_DEBUG_GSNAP") != NULL;
     }
     int m = gsnap_mode();
     bool here = m && (m == 2 || ps.out) && (stage == 0 || stage == 1) && gmem_size;
@@ -8081,7 +8081,7 @@ static __attribute__((noinline)) VkDescriptorSet stage_set_reuse_on(Prog *p, VkD
                                  uint32_t gz, const VkDescriptorImageInfo *pre_ii, uint32_t *dyn, int *ndyn) {
     int opts = stage_reuse_mode();
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_VK_NO_SET_CACHE") != NULL;
+    if (off < 0) off = getenv("PAPERCUT_VK_NO_SET_CACHE") != NULL;
     atomic_fetch_add_explicit(&stage_reuse_calls, 1, memory_order_relaxed);
     if (!opts || off || stage != 1 || set != 1 || !p->reuse_stage[1] || si->uses_gmem || si->writes_gmem ||
         si->ntex < 0 || si->ntex > 64 || !pre_ii || !rscale_row0 || !tint || !st.program ||
@@ -8322,7 +8322,7 @@ static CsProg *compute_program(NvnProgram *np) {
 // New records go to the end of the file every second (vk_pso_flush, from device.c's saver thread) and at exit. The
 // header names the GPU and the shader translator build the list is for (each record's check covers them too):
 // another, and it starts over. Not the driver: a new driver empties the pipeline cache, and the list is what rebuilds
-// it before the game needs it. SAVAGEWIND_NO_SHADER_WARM=1: no pre-warm (pipelines are still recorded).
+// it before the game needs it. PAPERCUT_NO_SHADER_WARM=1: no pre-warm (pipelines are still recorded).
 // A fresh install has no list: setup's precompilation makes every shader's libraries, but the final pipelines (a
 // program with the fixed state of a draw) are only known from play, so a first boot still linked every one where
 // first drawn (270-706 in the first 45 s on the Steam Deck). The pipeline seed (precompile.c, vk_pipelines.seed: the
@@ -8452,12 +8452,12 @@ static void pso_load(void) {
         long size = ftell(f);
         fseek(f, 0, SEEK_SET);
         if (size < (long)sizeof h || fread(&h, sizeof h, 1, f) != 1) why = "too short";
-        else if (getenv("SAVAGEWIND_PSO_ANY_VERSION")) {  // (the seed's export of another build's list: as the file names it)
+        else if (getenv("PAPERCUT_PSO_ANY_VERSION")) {  // (the seed's export of another build's list: as the file names it)
             memcpy(want.shaders, h.shaders, sizeof want.shaders);
             pso_seed = hash_words(0xcbf29ce484222325ull, &want, sizeof want);
         }
         if (!why && (memcmp(h.magic, want.magic, 8) || h.version != want.version || h.rec_size != want.rec_size)) why = "older format";
-        else if (!why && getenv("SAVAGEWIND_PSO_FOREIGN")) {  // (--seed-from-report: a player's list, any GPU and build)
+        else if (!why && getenv("PAPERCUT_PSO_FOREIGN")) {  // (--seed-from-report: a player's list, any GPU and build)
             memcpy(want.shaders, h.shaders, sizeof want.shaders);
             want.vendor = h.vendor, want.device = h.device;
             pso_seed = hash_words(0xcbf29ce484222325ull, &want, sizeof want);
@@ -8558,9 +8558,9 @@ static void *pso_worker(void *arg) {
     prof_thread_name("pso-worker");
     extern void vk_pipeline_cache_wait(void);
     vk_pipeline_cache_wait();  // (MoltenVK: the pipeline cache loading on a thread of its own, device.c)
-    // (debugging) SAVAGEWIND_PSO_SLOW_MS=<n>: each pipeline takes n ms longer, to see the wait and its bar (device.c
+    // (debugging) PAPERCUT_PSO_SLOW_MS=<n>: each pipeline takes n ms longer, to see the wait and its bar (device.c
     // then saves the first bar frame as build/pso_wait.png)
-    int slow = getenv("SAVAGEWIND_PSO_SLOW_MS") ? atoi(getenv("SAVAGEWIND_PSO_SLOW_MS")) : 0;
+    int slow = getenv("PAPERCUT_PSO_SLOW_MS") ? atoi(getenv("PAPERCUT_PSO_SLOW_MS")) : 0;
     for (int i; (i = atomic_fetch_add(&pso_next, 1)) < pso_nrecs;) {
         pso_warm_one(&pso_recs[i]);
         if (slow > 0) SDL_Delay((Uint32)slow);
@@ -8735,7 +8735,7 @@ bool vk_pso_warm(const ShaderInfo *vi, const ShaderInfo *fi, const uint8_t attr_
 static void pso_start(void) {  // the list read, and its pre-warm started
     pso_load();
     // (without the translation cache, draws translate anew and never meet what the pre-warm loads)
-    if (!pso_nrecs || getenv("SAVAGEWIND_NO_SHADER_WARM") || getenv("SAVAGEWIND_NO_XLATE_CACHE") || maxwell_translation_uncacheable())
+    if (!pso_nrecs || getenv("PAPERCUT_NO_SHADER_WARM") || getenv("PAPERCUT_NO_XLATE_CACHE") || maxwell_translation_uncacheable())
         return;
     // most of the CPU (as run_job), leaving some to the game booting meanwhile
     int n = plat_cpu_count() - 4;
@@ -8815,10 +8815,10 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
     // Right after another dispatch (BOTW runs chains of ~40 single-group ones a frame, reductions each reading the
     // last one's results: 0.6 ms of an RTX 3060, 1.3-1.6 ms of the Steam Deck's GPU), a compute-to-compute barrier
     // keeps them in order without the full barrier's flush of every cache (on AMD the whole L2). Anything else in
-    // between (a pass, a copy: their full barriers) takes the full one as before. SAVAGEWIND_VK_DISPATCH_CHAIN=0: always
+    // between (a pass, a copy: their full barriers) takes the full one as before. PAPERCUT_VK_DISPATCH_CHAIN=0: always
     // the full barrier.
     static int chain = -1;
-    if (chain < 0) chain = !getenv("SAVAGEWIND_VK_DISPATCH_CHAIN") || atoi(getenv("SAVAGEWIND_VK_DISPATCH_CHAIN"));
+    if (chain < 0) chain = !getenv("PAPERCUT_VK_DISPATCH_CHAIN") || atoi(getenv("PAPERCUT_VK_DISPATCH_CHAIN"));
     if (chain && after_dispatch) {
         VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                                .srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT, .dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
@@ -8849,7 +8849,7 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
     after_dispatch = true;
     chunk_draws++;
     if (cp->si->writes_gmem) {
-        if (ENV_ONCE("SAVAGEWIND_LOG_HOLD")) {
+        if (ENV_ONCE("PAPERCUT_LOG_HOLD")) {
             LOG("[hold] frame %llu draw %llu: cs %llx sbuf:", (unsigned long long)renderer_present_count(),
                 (unsigned long long)stat_draws, (unsigned long long)st.program->stages[5].code_addr);
             for (int i = 0; i < 16; i++)
@@ -8863,9 +8863,9 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
 // ================================================================== draws
 static void debug_draw(Prog *pr, CmdRec *r, bool indexed);
 
-// (debugging) SAVAGEWIND_DEBUG_PICK=<x>,<y>[;<x>,<y>...] (up to 4 points, first-target pixels): in a debug frame each
+// (debugging) PAPERCUT_DEBUG_PICK=<x>,<y>[;<x>,<y>...] (up to 4 points, first-target pixels): in a debug frame each
 // draw copies those pixels of its first target afterwards (its own pass), and vk_pick_report logs, per point, the
-// draws that changed it ("[pick]"): the last one is what the frame shows there. SAVAGEWIND_DEBUG_PICK_RT=<i>: target i
+// draws that changed it ("[pick]"): the last one is what the frame shows there. PAPERCUT_DEBUG_PICK_RT=<i>: target i
 // of each pass instead of the first (a G-buffer's albedo, say), skipping passes that have none.
 typedef struct { uint64_t vs, fs, hash; void *img; uint32_t w, h, fmt, no; } PickRec;
 static struct { VkBuffer buf; VmaAllocation mem; uint8_t *ptr; int n, npt, on, rt; int pt[4][2]; uint32_t draws; PickRec rec[4096]; } pick = {.on = -1};
@@ -8873,14 +8873,14 @@ static struct { VkBuffer buf; VmaAllocation mem; uint8_t *ptr; int n, npt, on, r
 static void pick_after_draw(void) {
     if (pick.on < 0) {
         pick.on = 0;
-        for (const char *e = getenv("SAVAGEWIND_DEBUG_PICK"); e && *e && pick.npt < 4;) {
+        for (const char *e = getenv("PAPERCUT_DEBUG_PICK"); e && *e && pick.npt < 4;) {
             if (sscanf(e, "%d,%d", &pick.pt[pick.npt][0], &pick.pt[pick.npt][1]) != 2) break;
             pick.npt++;
             e = strchr(e, ';');
             if (e) e++;
         }
         pick.on = pick.npt > 0;
-        const char *rt = getenv("SAVAGEWIND_DEBUG_PICK_RT");
+        const char *rt = getenv("PAPERCUT_DEBUG_PICK_RT");
         pick.rt = rt ? atoi(rt) : 0;
         if (pick.rt < 0 || pick.rt > 7) pick.rt = 0;
     }
@@ -8973,7 +8973,7 @@ static bool topology(uint32_t mode, VkPrimitiveTopology *t, uint8_t *cls) {
     }
 }
 
-static int lst_on = -1;  // (SAVAGEWIND_VK_LIST_STATS, see exec_list)
+static int lst_on = -1;  // (PAPERCUT_VK_LIST_STATS, see exec_list)
 static void lst_draw(Prog *pr);
 // With "Asynchronous shaders" on, a draw whose program or pipeline is still being built is skipped. That is fine for
 // what the game draws again every frame, not for what it draws once into a texture it keeps: BOTW copies each terrain
@@ -9082,14 +9082,14 @@ static bool one_shot_target(void) {
 // Asynchronous shaders, a pipeline whose stages' libraries are built already (the precompiled shaders', or a draw's
 // before): the draw links it here, now, instead of skipping a frame for a job that takes a fraction of a millisecond
 // (graphics pipeline libraries link without compiling; 0.2 ms each measured on the Steam Deck's RADV). Up to
-// SAVAGEWIND_PIPE_LINK_MS (default 3) per presented frame: a burst of hundreds of new pipelines (an area streamed in,
+// PAPERCUT_PIPE_LINK_MS (default 3) per presented frame: a burst of hundreds of new pipelines (an area streamed in,
 // a fight) links that much here and hands the rest to the workers, skipping their draws until built, so no frame
 // stalls on them - where a first boot linked 236 pipelines in one 109 ms frame. A stage library still to compile
-// (5-50 ms) always goes to a worker. SAVAGEWIND_PIPE_LINK_MS=0: every build on a worker, as before.
+// (5-50 ms) always goes to a worker. PAPERCUT_PIPE_LINK_MS=0: every build on a worker, as before.
 static void build_pipeline(void *arg);
 static bool link_now(Pipe *pp, bool must_happen) {
     static int64_t budget = -1;
-    if (budget < 0) budget = (getenv("SAVAGEWIND_PIPE_LINK_MS") ? atoi(getenv("SAVAGEWIND_PIPE_LINK_MS")) : 3) * 1000000ll;
+    if (budget < 0) budget = (getenv("PAPERCUT_PIPE_LINK_MS") ? atoi(getenv("PAPERCUT_PIPE_LINK_MS")) : 3) * 1000000ll;
     const Prog *pr = pp->k.prog;
     const PipeState *s = &pp->k.s;
     const StageBuild *v = pr->stages.v, *f = pr->stages.f;
@@ -9181,7 +9181,7 @@ static void draw_(CmdRec *r, bool indexed) {
     if (!st.program) { stat_skipped++; return; }
     if ((stage_cpu_opts() & 512) && shadow_budget_skip(true)) return;  // (a cascade layer left out of this frame, see there)
     static int no_key_gen = -1;
-    if (no_key_gen < 0) no_key_gen = getenv("SAVAGEWIND_VK_NO_KEY_GEN") != NULL;
+    if (no_key_gen < 0) no_key_gen = getenv("PAPERCUT_VK_NO_KEY_GEN") != NULL;
     static struct { uint64_t gen; uint32_t origin, dmode; NvnProgram *np; Prog *pr; bool points; } pm;
     uint32_t origin = nvn_window_origin(), dmode = nvn_depth_mode();
     Prog *pr;
@@ -9216,12 +9216,12 @@ static void draw_(CmdRec *r, bool indexed) {
         tex_prefetch(1, pr->fi, 0);
     }
     //if (profd) prof_program += SDL_GetTicksNS() - prof_program_start;
-    {   // fragment-shader hash: skip lists (SAVAGEWIND_SKIP_FSHASH), debug logs, GPU profile labels
+    {   // fragment-shader hash: skip lists (PAPERCUT_SKIP_FSHASH), debug logs, GPU profile labels
         static uint64_t last_fs, last_hash;
         static bool last_skip;
         static FsSel skip[16];
         static int nskip = -1;
-        if (nskip < 0) nskip = fs_sel_parse(getenv("SAVAGEWIND_SKIP_FSHASH"), skip, 16);
+        if (nskip < 0) nskip = fs_sel_parse(getenv("PAPERCUT_SKIP_FSHASH"), skip, 16);
         uint64_t fs = st.program->stages[1].code_addr;
         if (fs != last_fs) {
             last_fs = fs;
@@ -9240,7 +9240,7 @@ static void draw_(CmdRec *r, bool indexed) {
         extern volatile int g_skip_fs_off;
         if (last_skip && !g_skip_fs_off) { stat_skipped++; return; }
         if (freecam_hud_drop(pr, r)) { stat_skipped++; return; }
-        if (g_debug_frame && getenv("SAVAGEWIND_LOG_FSHASH")) LOG("[fshash] fs=%llx hash %016llx\n", (unsigned long long)fs, (unsigned long long)last_hash);
+        if (g_debug_frame && getenv("PAPERCUT_LOG_FSHASH")) LOG("[fshash] fs=%llx hash %016llx\n", (unsigned long long)fs, (unsigned long long)last_hash);
         g_cur_fs_hash = last_hash;
     }
     // Video > Advanced: Bloom off: the bloom's draws (bloom_scale.h) clear their images instead, so the glow added over
@@ -9330,7 +9330,7 @@ static void draw_(CmdRec *r, bool indexed) {
     // of emissive details; odd mip scratch sizes also stopped inheriting scale.
     // Recognize the actual bloom shaders, not arbitrary small HDR scene targets.
     static int bloom_scaled = -1;
-    if (bloom_scaled < 0) bloom_scaled = getenv("SAVAGEWIND_BLOOM_SCALED") != NULL;
+    if (bloom_scaled < 0) bloom_scaled = getenv("PAPERCUT_BLOOM_SCALED") != NULL;
     if (!bloom_scaled) {
         for (int i = 0; i < st.rt.ncolor; i++) {
             NvnTexture *t = st.rt.color[i];
@@ -9348,13 +9348,13 @@ static void draw_(CmdRec *r, bool indexed) {
     }
     map_background_before_cursor();
     if (g_debug_frame) { debug_draw(pr, r, indexed); ps.dbg_draws++; }
-    {   // (debugging) SAVAGEWIND_LOG_FS_CB=<fs hash>:<k>:<first float>:<count>: each frame, those floats of fragment cbuf k
+    {   // (debugging) PAPERCUT_LOG_FS_CB=<fs hash>:<k>:<first float>:<count>: each frame, those floats of fragment cbuf k
         // (c[k], as the debug frame's fcb<k>) at the first draw of that shader: a parameter's course over a scripted walk
         static int on = -1;
         static uint64_t want, last_frame = ~0ull;
         static unsigned k, first, count;
         if (on < 0) {
-            const char *e = getenv("SAVAGEWIND_LOG_FS_CB");
+            const char *e = getenv("PAPERCUT_LOG_FS_CB");
             unsigned long long h;
             on = e && sscanf(e, "%llx:%u:%u:%u", &h, &k, &first, &count) == 4 && k >= 3 && k < 21;
             want = on ? h : 0;
@@ -9369,7 +9369,7 @@ static void draw_(CmdRec *r, bool indexed) {
             LOG("%s\n", buf);
         }
     }
-    {   // (SAVAGEWIND_TRACE_TEX) a draw into a traced texture: its fragment shader and the textures it samples
+    {   // (PAPERCUT_TRACE_TEX) a draw into a traced texture: its fragment shader and the textures it samples
         bool any = false;
         for (int i = 0; i < st.rt.ncolor && i < 8 && !any; i++) any = vk_trace_tex(st.rt.color[i]);
         if (any) {
@@ -9404,10 +9404,10 @@ static void draw_(CmdRec *r, bool indexed) {
                                    pr->fi->out_mask, st.channel_mask, buf);
         }
     }
-    {   // (debugging) SAVAGEWIND_LOG_DRAW_INTO=<target address hex>: each draw into that texture, every frame: the layer,
+    {   // (debugging) PAPERCUT_LOG_DRAW_INTO=<target address hex>: each draw into that texture, every frame: the layer,
         // viewport and scissor, and per sampled texture its object, image state and a hash of its game memory now
         static uint64_t into = ~0ull;
-        if (into == ~0ull) { const char *e = getenv("SAVAGEWIND_LOG_DRAW_INTO"); into = e ? strtoull(e, NULL, 16) : 0; }
+        if (into == ~0ull) { const char *e = getenv("PAPERCUT_LOG_DRAW_INTO"); into = e ? strtoull(e, NULL, 16) : 0; }
         if (into && st.rt.ncolor && st.rt.color[0] && st.rt.color[0]->addr == into) {
             char buf[512];
             int o = 0;
@@ -9569,11 +9569,11 @@ static void draw_(CmdRec *r, bool indexed) {
     // ---- reactive mask (mvec.c): a blended effect in a pass with the motion target (not writing depth, not full-screen:
     // those are BOTW's fog and light composites) marks its pixels in the motion target's .z (its alpha, kept by MAX), for
     // a temporal upscaler to trust its history less there
-    // (debugging) SAVAGEWIND_MVEC_SHOW_UNMATCHED=1: the motion passes' depth-writing draws that got no vector of their
+    // (debugging) PAPERCUT_MVEC_SHOW_UNMATCHED=1: the motion passes' depth-writing draws that got no vector of their
     // own (no match in the previous frame: the camera's motion) marked as the reactive mask is, magenta in
-    // SAVAGEWIND_MVEC_VIEW
+    // PAPERCUT_MVEC_VIEW
     static int show_unmatched = -1;
-    if (show_unmatched < 0) show_unmatched = getenv("SAVAGEWIND_MVEC_SHOW_UNMATCHED") != NULL;
+    if (show_unmatched < 0) show_unmatched = getenv("PAPERCUT_MVEC_SHOW_UNMATCHED") != NULL;
     if (ps.mvec >= 0 && ((!(st.ds[0] && st.ds[1]) && (st.color_state[0] & 1)) || (show_unmatched && st.ds[0] && st.ds[1] && !mvec_draw)) && !fullscreen) {
         Prog *mp = pr->mv[1][ps.mvec];
         if (!mp) {
@@ -9724,18 +9724,18 @@ have_pipe:
 
     // ---- depth / stencil (dynamic)
     static int nodt = -1;
-    if (nodt < 0) nodt = getenv("SAVAGEWIND_NO_DEPTH_TEST") != NULL;
+    if (nodt < 0) nodt = getenv("PAPERCUT_NO_DEPTH_TEST") != NULL;
     bool dt = st.ds[0] && !nodt && ps.depth;
     if (!DYN_SAME(dt, (uint32_t)dt)) rec_CmdSetDepthTestEnable(cb, dt);
     if (!DYN_SAME(dw, (uint32_t)(dt && st.ds[1]))) rec_CmdSetDepthWriteEnable(cb, dt && st.ds[1]);
     VkCompareOp dop = dt ? compare_fn(st.ds[2]) : VK_COMPARE_OP_ALWAYS;
     // EQUAL against a depth pre-pass written by a different vertex shader (foliage, trees) needs both shaders to land
     // on identical depths. They do since the translator stopped using unpackHalf2x16 (NVIDIA ran the half math after
-    // it in fp16, differently per shader: black slashes in foliage). SAVAGEWIND_VK_EQUAL_TOL=1 brings back the old
+    // it in fp16, differently per shader: black slashes in foliage). PAPERCUT_VK_EQUAL_TOL=1 brings back the old
     // workaround: LESS_OR_EQUAL with a few ulps of bias towards the camera, which also let walls paint over the
     // plants stuck flat on them (beach) - so it is off.
     static int tol = -1;
-    if (tol < 0) tol = getenv("SAVAGEWIND_VK_EQUAL_TOL") != NULL;
+    if (tol < 0) tol = getenv("PAPERCUT_VK_EQUAL_TOL") != NULL;
     bool equal_tol = dop == VK_COMPARE_OP_EQUAL && tol;
     if (equal_tol) dop = VK_COMPARE_OP_LESS_OR_EQUAL;
     if (!DYN_SAME(dop, (uint32_t)dop)) rec_CmdSetDepthCompareOp(cb, dop);
@@ -9768,8 +9768,8 @@ have_pipe:
     VkCullModeFlags cm = cull == 1 ? VK_CULL_MODE_FRONT_BIT : cull == 2 ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
     if (!DYN_SAME(cull, (uint32_t)cm)) rec_CmdSetCullMode(cb, cm);
     bool ccw = st.poly[1] == 1;
-    static int flipw = -1;  // SAVAGEWIND_VK_FLIP_WINDING: invert the front-face mapping (A/B against Metal)
-    if (flipw < 0) flipw = getenv("SAVAGEWIND_VK_FLIP_WINDING") != NULL;
+    static int flipw = -1;  // PAPERCUT_VK_FLIP_WINDING: invert the front-face mapping (A/B against Metal)
+    if (flipw < 0) flipw = getenv("PAPERCUT_VK_FLIP_WINDING") != NULL;
     bool front_ccw = (ccw != vkey_flip) != (flipw != 0);
     VkFrontFace ff = front_ccw ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE;
     if (!DYN_SAME(front, (uint32_t)ff)) rec_CmdSetFrontFace(cb, ff);
@@ -9792,7 +9792,7 @@ have_pipe:
     {
         float f[3] = {0, 0, 0};
         static int off = -1;
-        if (off < 0) off = getenv("SAVAGEWIND_NO_DEPTH_BIAS") != NULL;
+        if (off < 0) off = getenv("PAPERCUT_NO_DEPTH_BIAS") != NULL;
         bool on = (st.poly[3] & 4) && !off;
         if (on) memcpy(f, st.poly_offset, sizeof f);
         if (equal_tol) { f[1] -= 8; on = true; }  // (see the EQUAL comment above: a few depth ulps nearer)
@@ -9850,7 +9850,7 @@ have_pipe:
     up_fix.sx = 0;
     {   // a scaled scene's half-size buffers brought back by nearest depth: the texel grid and step scaled (up_fix)
         static int off = -1;
-        if (off < 0) off = getenv("SAVAGEWIND_NO_UPSAMPLE_FIX") != NULL;
+        if (off < 0) off = getenv("PAPERCUT_NO_UPSAMPLE_FIX") != NULL;
         bool scaled = !off && st.rt.ncolor && st.rt.color[0] && (ps.sx > 1 || ps.sy > 1);
         if (scaled && !pr->fs_gather) {  // (the first gathered texture's slot, from the translated source: 2 + slot)
             const char *p = pr->fi->msl ? strstr(pr->fi->msl, "textureGather(t") : NULL;
@@ -9930,7 +9930,7 @@ have_pipe:
                 x >= lim->viewportBoundsRange[0] && y >= lim->viewportBoundsRange[0] &&
                 x + w <= lim->viewportBoundsRange[1] && y + h <= lim->viewportBoundsRange[1]) {
                 vp_sx = sx; vp_sy = sy; vp_ox = x; vp_oy = y;
-                if (ENV_ONCE("SAVAGEWIND_LOG_COPIES"))
+                if (ENV_ONCE("PAPERCUT_LOG_COPIES"))
                     LOG("[copy] fixed-aspect capture %ux%u backing %ux%u -> %ux%u: viewport %.3fx%.3f at %.3f,%.3f\n",
                         src->width, src->height, s->width, s->height, dst->width, dst->height, w, h, x, y);
             }
@@ -10136,7 +10136,7 @@ have_pipe:
         bar_other = true;
         if (pr->vi->writes_gmem) gw_note(0);
         if (pr->fi->writes_gmem) gw_note(1);
-        if (ENV_ONCE("SAVAGEWIND_LOG_HOLD")) LOG("[hold] frame %llu draw %llu: vs %llx (%d) fs %llx (%d) fs hash %016llx\n",
+        if (ENV_ONCE("PAPERCUT_LOG_HOLD")) LOG("[hold] frame %llu draw %llu: vs %llx (%d) fs %llx (%d) fs hash %016llx\n",
                                                (unsigned long long)renderer_present_count(), (unsigned long long)stat_draws,
                                                (unsigned long long)st.program->stages[0].code_addr, pr->vi->writes_gmem,
                                                (unsigned long long)st.program->stages[1].code_addr, pr->fi->writes_gmem,
@@ -10191,7 +10191,7 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
             LOG("[draw]   rt%d view: set %#x levels %u+%u layers %u+%u (texture target %u depth %u)\n", i, st.rt.cview[i].setmask,
                 st.rt.cview[i].base_level, st.rt.cview[i].num_levels, st.rt.cview[i].min_layer, st.rt.cview[i].num_layers,
                 st.rt.color[i]->target, st.rt.color[i]->depth);
-    if (getenv("SAVAGEWIND_DEBUG_DATA")) {  // vertex streams 0-1 and fragment cbufs: the first floats
+    if (getenv("PAPERCUT_DEBUG_DATA")) {  // vertex streams 0-1 and fragment cbufs: the first floats
         for (int s = 0; s < 2; s++) {
             if (!st.vbuf[s].addr) continue;
             const float *v = (const float *)(uintptr_t)st.vbuf[s].addr;
@@ -10256,16 +10256,16 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
             LOG("\n");
         }
     }
-    {   // SAVAGEWIND_DEBUG_TEXDUMP=<fs>[,...] (see FsSel): the first such draw of a debug frame saves its fragment
+    {   // PAPERCUT_DEBUG_TEXDUMP=<fs>[,...] (see FsSel): the first such draw of a debug frame saves its fragment
         // and vertex textures (build/dtex_<hash>_<i>... / _v<i>..., see debug_save_channels; depth as .pgm) and logs
         // its vertex layout, its first vertices and its uniform buffers
         static FsSel want[8];
         static uint64_t done[8];
         static int nwant = -1;
-        static int all = -1;  // SAVAGEWIND_DEBUG_TEXDUMP_ALL=1: every such draw also saves its textures whole (RGB),
+        static int all = -1;  // PAPERCUT_DEBUG_TEXDUMP_ALL=1: every such draw also saves its textures whole (RGB),
                               // build/dtex_<hash>_d<draw>_<i>.png, <draw> counting the frame's draws as [pick] does
-        if (nwant < 0) nwant = fs_sel_parse(getenv("SAVAGEWIND_DEBUG_TEXDUMP"), want, 8);
-        if (all < 0) all = getenv("SAVAGEWIND_DEBUG_TEXDUMP_ALL") != NULL;
+        if (nwant < 0) nwant = fs_sel_parse(getenv("PAPERCUT_DEBUG_TEXDUMP"), want, 8);
+        if (all < 0) all = getenv("PAPERCUT_DEBUG_TEXDUMP_ALL") != NULL;
         for (int k = 0; k < nwant && all; k++) {
             if (!fs_sel_match(&want[k], st.program->stages[1].code_addr, g_cur_fs_hash)) continue;
             for (int i = 0; i < pr->fi->ntex && i < 64; i++) {
@@ -10278,10 +10278,10 @@ static void debug_draw(Prog *pr, CmdRec *r, bool indexed) {
                 LOG("[draw]   tex%d %ux%u f%#x saved as %s\n", i, t->width, t->height, t->format, path);
             }
         }
-        static long only_draw = -1;  // SAVAGEWIND_DEBUG_TEXDUMP_DRAW=<n>: that draw (numbered as [pick] does), not the first
-        if (only_draw < 0) only_draw = getenv("SAVAGEWIND_DEBUG_TEXDUMP_DRAW") ? atol(getenv("SAVAGEWIND_DEBUG_TEXDUMP_DRAW")) : 0;
-        static long nth = -1;  // SAVAGEWIND_DEBUG_TEXDUMP_NTH=<n>: the n-th draw of that shader in the frame (from 1)
-        if (nth < 0) nth = getenv("SAVAGEWIND_DEBUG_TEXDUMP_NTH") ? atol(getenv("SAVAGEWIND_DEBUG_TEXDUMP_NTH")) : 0;
+        static long only_draw = -1;  // PAPERCUT_DEBUG_TEXDUMP_DRAW=<n>: that draw (numbered as [pick] does), not the first
+        if (only_draw < 0) only_draw = getenv("PAPERCUT_DEBUG_TEXDUMP_DRAW") ? atol(getenv("PAPERCUT_DEBUG_TEXDUMP_DRAW")) : 0;
+        static long nth = -1;  // PAPERCUT_DEBUG_TEXDUMP_NTH=<n>: the n-th draw of that shader in the frame (from 1)
+        if (nth < 0) nth = getenv("PAPERCUT_DEBUG_TEXDUMP_NTH") ? atol(getenv("PAPERCUT_DEBUG_TEXDUMP_NTH")) : 0;
         static uint64_t seen_frame[8];
         static long seen[8];
         for (int k = 0; k < nwant; k++) {
@@ -10855,11 +10855,11 @@ static bool freecam_hud_drop(Prog *pr, CmdRec *r) {
 }
 
 // The grading the settings ask for, as grade.frag's push constants, and the LUT's view (or NULL). false: nothing to do
-// (every setting neutral, or SAVAGEWIND_SCENE_GRADE=0): the pass doesn't run.
+// (every setting neutral, or PAPERCUT_SCENE_GRADE=0): the pass doesn't run.
 static bool grade_wanted(VkImageView *lut, float pc[16]) {
     *lut = VK_NULL_HANDLE;
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_SCENE_GRADE") && !atoi(getenv("SAVAGEWIND_SCENE_GRADE"));
+    if (off < 0) off = getenv("PAPERCUT_SCENE_GRADE") && !atoi(getenv("PAPERCUT_SCENE_GRADE"));
     ColorGrade g;
     if (off || !color_grade_get(&g)) return false;
     int n = 0;
@@ -10878,7 +10878,7 @@ static bool grade_wanted(VkImageView *lut, float pc[16]) {
 // scale the scene up bilinearly. Before that draw, EASU brings the scene to its size in the final image and RCAS
 // sharpens it; then CAS (RCAS after TAA), if on, sharpens the result (or the native scene, with the upscaler off), all
 // in the scene's own format (10-bit: no banding); the draw then samples that at 1:1 (texture_info).
-// SAVAGEWIND_SCENE_FSR=0: the game's own bilinear composite (A/B); SAVAGEWIND_SCENE_CAS=0: no sharpening whatever the
+// PAPERCUT_SCENE_FSR=0: the game's own bilinear composite (A/B); PAPERCUT_SCENE_CAS=0: no sharpening whatever the
 // setting. With DLSS (dlss_scene, below) NVIDIA's upscaler takes EASU's and RCAS's place (and TAA's: it is
 // temporal itself); a frame it can't do gets FSR 1.
 // Colour grading (Video > Colour) comes first, at the scene's own size (FSR 3 and DLSS start from the graded scene):
@@ -10929,7 +10929,7 @@ static bool dlss_wanted(void);
 static void hdr_make_tonemap_prog(Prog *pr) {
     if (pr->hdr || pr->hdr_tried) return;
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_HDR_TONEMAP") && !atoi(getenv("SAVAGEWIND_HDR_TONEMAP"));
+    if (off < 0) off = getenv("PAPERCUT_HDR_TONEMAP") && !atoi(getenv("PAPERCUT_HDR_TONEMAP"));
     if (off) return;
     static int why;
     if (!pr->fi || !pr->fi->msl) return;
@@ -11014,8 +11014,8 @@ static void scene_post(Prog *pr, CmdRec *r) {
     TexBackend *taa = NULL;  // (TAA's output for the scene taa_t: what FSR 1 and CAS start from)
     if (mvec_enabled() && mvec_scene_view(pr, r, &taa_t, &taa)) return;
     static int fsr_on = -1, cas_on = -1;
-    if (fsr_on < 0) fsr_on = getenv("SAVAGEWIND_SCENE_FSR") ? atoi(getenv("SAVAGEWIND_SCENE_FSR")) : 1;
-    if (cas_on < 0) cas_on = getenv("SAVAGEWIND_SCENE_CAS") ? atoi(getenv("SAVAGEWIND_SCENE_CAS")) : 1;
+    if (fsr_on < 0) fsr_on = getenv("PAPERCUT_SCENE_FSR") ? atoi(getenv("PAPERCUT_SCENE_FSR")) : 1;
+    if (cas_on < 0) cas_on = getenv("PAPERCUT_SCENE_CAS") ? atoi(getenv("PAPERCUT_SCENE_CAS")) : 1;
     bool dlss = dlss_wanted();
     bool fsr = fsr_on && g_settings.upscaler == UPSCALE_FSR1, cas = cas_on && g_settings.sharpening > 0;
     // (once a frame: this runs for every draw, and only the scene's composite uses it)
@@ -11049,8 +11049,8 @@ static void scene_post(Prog *pr, CmdRec *r) {
         dlss = dlss && b->width <= ow && b->height <= oh;
         if (t != taa_t || dlss) taa = NULL;
         scene_mip_bias = (taa || fsr3 || xess || dlss) && ow && b->width ? log2f((float)b->width / (float)ow) - 1.0f : 0.0f;
-        static const char *bias_env = (const char *)1;  // (testing) SAVAGEWIND_MIP_BIAS=<levels>: in place of that
-        if (bias_env == (const char *)1) bias_env = getenv("SAVAGEWIND_MIP_BIAS");
+        static const char *bias_env = (const char *)1;  // (testing) PAPERCUT_MIP_BIAS=<levels>: in place of that
+        if (bias_env == (const char *)1) bias_env = getenv("PAPERCUT_MIP_BIAS");
         if (bias_env && (taa || fsr3 || xess || dlss)) scene_mip_bias = (float)atof(bias_env);
         if (!up && !dlss && !cas && !taa && !fsr3 && !xess && !grade) return;
         VkFormatProperties fp;
@@ -11099,9 +11099,9 @@ static void scene_post(Prog *pr, CmdRec *r) {
             TexBackend *e = post_image(5, ow, oh, b->format), *o = post_image(6, ow, oh, b->format);
             float iw = (float)b->width, ih = (float)b->height;
             // (the scene is linear light - the composite gamma-encodes it -: EASU and RCAS work on its gamma 2.0 in
-            // between, b.z = 1; SAVAGEWIND_SCENE_FSR_LINEAR=1: in linear light, as before)
+            // between, b.z = 1; PAPERCUT_SCENE_FSR_LINEAR=1: in linear light, as before)
             static int lin = -1;
-            if (lin < 0) lin = getenv("SAVAGEWIND_SCENE_FSR_LINEAR") != NULL;
+            if (lin < 0) lin = getenv("PAPERCUT_SCENE_FSR_LINEAR") != NULL;
             float g2 = lin ? 0.0f : 1.0f;
             float pe[8] = {iw / ow, ih / oh, 0.5f * iw / ow - 0.5f, 0.5f * ih / oh - 0.5f, iw, ih, g2};
             VkImageView in[3] = {src};
@@ -11123,11 +11123,11 @@ static void scene_post(Prog *pr, CmdRec *r) {
             out = c;
         }
         vk_full_barrier(cb);
-        {   // (debug) SAVAGEWIND_SCENE_POST_DUMP=<frame> (counted as SAVAGEWIND_SHOT_AT): that frame's scene, its EASU
+        {   // (debug) PAPERCUT_SCENE_POST_DUMP=<frame> (counted as PAPERCUT_SHOT_AT): that frame's scene, its EASU
             // and its RCAS output
             extern uint64_t framepace_script_frame(uint64_t presented);
             static long long dump_at = -2;
-            if (dump_at == -2) dump_at = getenv("SAVAGEWIND_SCENE_POST_DUMP") ? atoll(getenv("SAVAGEWIND_SCENE_POST_DUMP")) : -1;
+            if (dump_at == -2) dump_at = getenv("PAPERCUT_SCENE_POST_DUMP") ? atoll(getenv("PAPERCUT_SCENE_POST_DUMP")) : -1;
             if (dump_at >= 0 && framepace_script_frame(renderer_present_count() + 1) >= (uint64_t)dump_at) {
                 LOG("[post] scene dump at frame %llu\n", (unsigned long long)renderer_present_count());
                 dump_at = -1;
@@ -11159,7 +11159,7 @@ static void scene_post(Prog *pr, CmdRec *r) {
 // ================================================================== frame generation (Video > Frame generation)
 // AMD FSR 3 frame interpolation (framegen.cpp) makes a frame between each two the game draws, from the two frames'
 // final images, the newer one's 3D scene depth, its HUD-less image and motion vectors made here from the camera
-// (BOTW has none). device.c presents it, then the game's frame half a frame later. See docs/SAVAGE-WIND.md.
+// (BOTW has none). device.c presents it, then the game's frame half a frame later. See docs/papercut.md.
 //   - The camera: the world's draws into the 3D scene's depth read a context constant buffer (c3) that holds, as
 //     floats, the view (0-11, 3x4 rows), view-projection (12-27), projection (28-43, OpenGL style), the camera's own
 //     matrix (44-55: right, up, back, position in its columns) and near / far (56, 57). The world camera's is the
@@ -11330,7 +11330,7 @@ static int cam_best(uint32_t w, uint32_t h) {
 static float fg_ysign(void) {
     static float ysign;
     if (!ysign) {
-        const char *e = getenv("SAVAGEWIND_FG_YSIGN");  // (testing: the image rows' direction)
+        const char *e = getenv("PAPERCUT_FG_YSIGN");  // (testing: the image rows' direction)
         ysign = e ? (float)atof(e) : renderer_origin_lower_left() ? 1.0f : -1.0f;
     }
     return ysign;
@@ -11360,15 +11360,15 @@ static bool cam_motion(VkCommandBuffer cb, const float *m, const double *prev_vp
         for (int c = 0; c < 4; c++) pc[c * 4 + r] = (float)mm[r * 4 + c];  // (GLSL: column-major)
     bool gl_depth = nvn_depth_mode() == 0;
     pc[16] = (float)db->width, pc[17] = (float)db->height, pc[18] = ysign, pc[19] = gl_depth ? 1.0f : 0.0f;
-    if (getenv("SAVAGEWIND_FG_MV_DEBUG")) pc[19] = 2;  // (testing: Link's box in the motion vector image)
+    if (getenv("PAPERCUT_FG_MV_DEBUG")) pc[19] = 2;  // (testing: Link's box in the motion vector image)
     // Link: the pixels in his box (1.4 m wide, his feet + 0.1 to 1.9 m: on screen and in depth) move as he does,
     // not as a still object there. The camera orbits him: on screen he stays where he is, and the camera's
     // vectors alone took him along with the world behind, which the interpolation smeared. His limbs and
     // what he holds are still the optical flow's.
     pc[20] = pc[21] = 2, pc[22] = pc[23] = -1;  // (an empty box: none)
     const float *lk = link;
-    static int no_link = -1;  // (A/B) SAVAGEWIND_FG_NO_LINK=1: camera motion only
-    if (no_link < 0) no_link = getenv("SAVAGEWIND_FG_NO_LINK") != NULL;
+    static int no_link = -1;  // (A/B) PAPERCUT_FG_NO_LINK=1: camera motion only
+    if (no_link < 0) no_link = getenv("PAPERCUT_FG_NO_LINK") != NULL;
     if (!no_link && link) {
         // Riding (a horse, the Master Cycle Zero): what he rides moves with him, below and around him, and was left to
         // the camera's vectors (it went back and forth in the generated frames): the box takes it in, 3.2 m across and
@@ -11393,7 +11393,7 @@ static bool cam_motion(VkCommandBuffer cb, const float *m, const double *prev_vp
         }
         static int lg = -1;
         static uint64_t k;
-        if (lg < 0) lg = getenv("SAVAGEWIND_FG_LOG") != NULL;
+        if (lg < 0) lg = getenv("PAPERCUT_FG_LOG") != NULL;
         if (lg && k++ % 60 == 0)
             LOG("[fg] Link%s at %.2f %.2f %.2f: box uv %.3f..%.3f x %.3f..%.3f, depth %.6f..%.6f, motion %.4f %.4f\n",
                 mounted ? " (riding)" : "", lk[0], lk[1], lk[2], pc[20], pc[22], pc[21], pc[23], pc[24], pc[25], pc[26], pc[27]);
@@ -11431,7 +11431,7 @@ int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
     {   // (the backend changed: the other one's contexts and images freed. DLSS's feature holds ~0.5 GB at 4K)
         static int last;
         int now_b = g_fg_want ? g_fg_want : last;  // (not over the menus: kept for when play goes on)
-        if (g_settings.frame_gen == FG_OFF && !getenv("SAVAGEWIND_FG")) now_b = FG_OFF;
+        if (g_settings.frame_gen == FG_OFF && !getenv("PAPERCUT_FG")) now_b = FG_OFF;
         if (now_b != last && (last == FG_FSR3 || (last == FG_DLSS && vk_dlssg_live()))) {
             vk_wait_idle_for_contexts();
             if (last == FG_FSR3) fg_destroy();
@@ -11475,7 +11475,7 @@ int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
         {
             static int lg = -1;
             static uint64_t k;
-            if (lg < 0) lg = getenv("SAVAGEWIND_FG_LOG") != NULL;
+            if (lg < 0) lg = getenv("PAPERCUT_FG_LOG") != NULL;
             if (lg && k++ % 60 < 4)
                 LOG("[fg] camera %d of %d (%d draws) at %.1f %.1f %.1f, moved %.2f m, turn %.4f%s\n", best, fg.ncand,
                     fg.cand[best].draws, pos[0], pos[1], pos[2], sqrtf(dp), dot, reset ? ", reset" : "");
@@ -11487,7 +11487,7 @@ int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
         TexBackend *mv = NULL;
         bool link = fg.cand[best].has_link && !reset && fg.have_prev_link;
         // The scene's per-object motion vectors (mvec.c: everything that moves, jitter taken out) when they were made
-        // this frame, at the depth's size, with SAVAGEWIND_FG_OBJECT_VECTORS=1: in place of the camera's and Link's box.
+        // this frame, at the depth's size, with PAPERCUT_FG_OBJECT_VECTORS=1: in place of the camera's and Link's box.
         // Their .xy are clip-space NDC differences (y up, the image's y down), FSR's uv offset over the render size
         // (-x / 2, y / 2), as for the FSR 3 upscaler (fsr3_scene).
         bool objv = mvec_filled == renderer_present_count() && mvec_vectors_img && mvec_vectors_img->width == db->width &&
@@ -11506,9 +11506,9 @@ int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
         }
         if (ok) {
             TexBackend *hl = fg_image(0, b->width, b->height, srgb_of(unorm_of(b->format)), VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-            {   // (testing) SAVAGEWIND_FG_INPUTS_AT=<n>: the n-th generated frame's HUD-less image and motion vectors
+            {   // (testing) PAPERCUT_FG_INPUTS_AT=<n>: the n-th generated frame's HUD-less image and motion vectors
                 static long at = -1;
-                if (at < 0) at = getenv("SAVAGEWIND_FG_INPUTS_AT") ? atol(getenv("SAVAGEWIND_FG_INPUTS_AT")) : 0;
+                if (at < 0) at = getenv("PAPERCUT_FG_INPUTS_AT") ? atol(getenv("PAPERCUT_FG_INPUTS_AT")) : 0;
                 if (at && (long)fg.frame_id + 1 == at) {
                     mkdir("build/frames", 0755);
                     save_view_png(hl, raw_view(hl), "build/frames/fg_hudless.png");
@@ -11525,7 +11525,7 @@ int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
             TexBackend *o = outs[0];
             FgConfig cfg = {b->width, b->height, db->width, db->height, unorm_of(b->format), unorm_of(hl->format), false};
             static int dbg = -1;
-            if (dbg < 0) dbg = getenv("SAVAGEWIND_FG_DEBUG_VIEW") != NULL;
+            if (dbg < 0) dbg = getenv("PAPERCUT_FG_DEBUG_VIEW") != NULL;
             FgFrame f = {.color = {b->image, unorm_of(b->format), b->width, b->height},
                          .hudless = {hl->image, unorm_of(hl->format), hl->width, hl->height},
                          .depth = {db->image, db->format, db->width, db->height},
@@ -11544,8 +11544,8 @@ int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
             if (!g_fg_vk.dev) g_fg_vk = (FgVk){g_vk.phys, g_vk.dev, vk_wait_idle_for_contexts};
             vk_full_barrier(cb);
             gp_mark(cb, dlss ? "frame generation: DLSS" : "frame generation: FSR 3 optical flow + interpolation");
-            static int test = -1;  // (measuring) SAVAGEWIND_FG_TEST=2: no interpolation (the HUD-less copy shown instead)
-            if (test < 0) test = getenv("SAVAGEWIND_FG_TEST") ? atoi(getenv("SAVAGEWIND_FG_TEST")) : 0;
+            static int test = -1;  // (measuring) PAPERCUT_FG_TEST=2: no interpolation (the HUD-less copy shown instead)
+            if (test < 0) test = getenv("PAPERCUT_FG_TEST") ? atoi(getenv("PAPERCUT_FG_TEST")) : 0;
             if (test == 2) {
                 outs[0] = hl, n = 1;
                 ok = true;
@@ -11607,10 +11607,10 @@ int vk_fg_generate(NvnTexture *t, TexBackend *b, TexBackend **gens) {
 // jittered (output_scale.c rt_persp_offset: Halton, 8 x the upscale's area phases, as NVIDIA's guide has it) and the
 // textures' LOD biased (scene_mip_bias), so the history adds detail beyond the render size. The motion vectors are
 // the scene's per-object ones (mvec.c, as FSR 3's: fsr3_scene) when they were made this frame at the scene's size,
-// else the camera's. SAVAGEWIND_DLSS_HISTORY=0: the history reset every frame (A/B); SAVAGEWIND_DLSS_VECTORS=camera:
-// (A/B) the camera's vectors always; SAVAGEWIND_DLSS_JITTER_AT=<frame>:<pp|nn|np|pn|off>,...: (testing) the jitter's
+// else the camera's. PAPERCUT_DLSS_HISTORY=0: the history reset every frame (A/B); PAPERCUT_DLSS_VECTORS=camera:
+// (A/B) the camera's vectors always; PAPERCUT_DLSS_JITTER_AT=<frame>:<pp|nn|np|pn|off>,...: (testing) the jitter's
 // signs as NGX gets them (pp: FSR 3's, the default) from that presented frame on, the camera's jitter unchanged
-// (same-view A/B in one run); SAVAGEWIND_DLSS_LOG=1: the camera now and then.
+// (same-view A/B in one run); PAPERCUT_DLSS_LOG=1: the camera now and then.
 static struct {
     double prev_vp[16];
     float prev_pos[3], prev_fwd[3], prev_link[3];
@@ -11642,11 +11642,11 @@ static TexBackend *dlss_scene(VkCommandBuffer cb, TexBackend *color, uint32_t ow
         return NULL;
     }
     static int history = -1, lg = -1;
-    if (history < 0) history = getenv("SAVAGEWIND_DLSS_HISTORY") ? atoi(getenv("SAVAGEWIND_DLSS_HISTORY")) : 1;
-    if (lg < 0) lg = getenv("SAVAGEWIND_DLSS_LOG") != NULL;
+    if (history < 0) history = getenv("PAPERCUT_DLSS_HISTORY") ? atoi(getenv("PAPERCUT_DLSS_HISTORY")) : 1;
+    if (lg < 0) lg = getenv("PAPERCUT_DLSS_LOG") != NULL;
     uint64_t frame = renderer_present_count();
     static int camv = -1;
-    if (camv < 0) camv = getenv("SAVAGEWIND_DLSS_VECTORS") && !strcmp(getenv("SAVAGEWIND_DLSS_VECTORS"), "camera");
+    if (camv < 0) camv = getenv("PAPERCUT_DLSS_VECTORS") && !strcmp(getenv("PAPERCUT_DLSS_VECTORS"), "camera");
     // (the object vectors, with their own depth: clip-space NDC differences, FSR's scale; fsr3_scene)
     TexBackend *ov = mvec_vectors_img, *od = mvec_depth ? vk_tex(mvec_depth, false) : NULL;
     float jit[2] = {0, 0}, nr, fr, fov;
@@ -11702,10 +11702,10 @@ static TexBackend *dlss_scene(VkCommandBuffer cb, TexBackend *color, uint32_t ow
     dl.frame = frame;
     // DLSS's Bias Current Color mask: FSR 3's reactive mask, from the object vectors' .z (the blended effects: the night
     // mist, fog, particles), which without it trailed and smeared in DLSS's history while FSR 3 and XeSS kept them
-    // (#1030). Post image 15, FSR 3's own (one upscaler runs a frame). SAVAGEWIND_DLSS_REACTIVE=0: (testing) without it.
+    // (#1030). Post image 15, FSR 3's own (one upscaler runs a frame). PAPERCUT_DLSS_REACTIVE=0: (testing) without it.
     TexBackend *bias = NULL;
     static int reactive = -1;
-    if (reactive < 0) reactive = !getenv("SAVAGEWIND_DLSS_REACTIVE") || atoi(getenv("SAVAGEWIND_DLSS_REACTIVE")) != 0;
+    if (reactive < 0) reactive = !getenv("PAPERCUT_DLSS_REACTIVE") || atoi(getenv("PAPERCUT_DLSS_REACTIVE")) != 0;
     if (objv && reactive) {
         bias = post_image(15, color->width, color->height, VK_FORMAT_R8_UNORM);
         VkImageView ri[3] = {post_view(ov)};
@@ -11726,7 +11726,7 @@ static TexBackend *dlss_scene(VkCommandBuffer cb, TexBackend *color, uint32_t ow
         static char mode[8][4];
         if (n < 0) {
             n = 0;
-            for (const char *e = getenv("SAVAGEWIND_DLSS_JITTER_AT"); e && *e && n < 8;) {
+            for (const char *e = getenv("PAPERCUT_DLSS_JITTER_AT"); e && *e && n < 8;) {
                 if (sscanf(e, "%llu:%3[^,]", &at[n], mode[n]) != 2) break;
                 n++;
                 e = strchr(e, ',');
@@ -11762,7 +11762,7 @@ static TexBackend *dlss_scene(VkCommandBuffer cb, TexBackend *color, uint32_t ow
 
 // (mvec.c) At the scene composite (scene_post's detection: the draw that puts the 3D scene, t, into the final image),
 // once a frame: the motion vectors of the frame (post image 10, the motion target's size): the object vectors where a
-// draw wrote one, the camera's motion elsewhere (shaders.c mvec_fill.frag, mvec_reprojection). SAVAGEWIND_MVEC_VIEW:
+// draw wrote one, the camera's motion elsewhere (shaders.c mvec_fill.frag, mvec_reprojection). PAPERCUT_MVEC_VIEW:
 // then drawn over the scene (mvec_view.frag) into an image the composite samples instead of it (scene_up). With
 // Video > Anti-aliasing TAA, mvec_taa's output for the scene t in *taa_t / *taa (scene_post goes on from it).
 static TexBackend *mvec_taa(VkCommandBuffer cb, TexBackend *b, uint64_t frame);
@@ -11862,10 +11862,10 @@ static TexBackend *mvec_taa(VkCommandBuffer cb, TexBackend *b, uint64_t frame) {
     n ^= 1;
     const VkImageUsageFlags S = VK_IMAGE_USAGE_STORAGE_BIT;
     const VkFormat F16 = VK_FORMAT_R16G16B16A16_SFLOAT, R8 = VK_FORMAT_R8_UNORM;
-    // The light TAA, one pass (shaders.c taa_lite), unless SAVAGEWIND_TAA=full: the seven passes below, FSR 3.1's
+    // The light TAA, one pass (shaders.c taa_lite), unless PAPERCUT_TAA=full: the seven passes below, FSR 3.1's
     // whole reconstruction, cost the GPU ~2.5 ms at 1440p and ~6 ms at 4K on an RTX 3060 (TAA took 20-30 fps off)
     static int full = -1;
-    if (full < 0) full = getenv("SAVAGEWIND_TAA") && !strcmp(getenv("SAVAGEWIND_TAA"), "full");
+    if (full < 0) full = getenv("PAPERCUT_TAA") && !strcmp(getenv("PAPERCUT_TAA"), "full");
     if (!full) {
         TexBackend *hist[2] = {post_image_ex(11, w, h, F16, S), post_image_ex(12, w, h, F16, S)};
         TexBackend *out = post_image_ex(31, w, h, F16, S);
@@ -11946,11 +11946,11 @@ static TexBackend *mvec_taa(VkCommandBuffer cb, TexBackend *b, uint64_t frame) {
         cpost_pass(cb, "taa_instability.comp", in, 4, o, 2, pc, w, h);
     }
     {
-        // (testing) SAVAGEWIND_TAA_VIEW=<frame>:<1-7>,... (ascending): a mask over the image from that frame on
+        // (testing) PAPERCUT_TAA_VIEW=<frame>:<1-7>,... (ascending): a mask over the image from that frame on
         // (shaders.c taa_resolve; 0: none)
         static const char *view_next = (const char *)1;
         static int view;
-        if (view_next == (const char *)1) view_next = getenv("SAVAGEWIND_TAA_VIEW");
+        if (view_next == (const char *)1) view_next = getenv("PAPERCUT_TAA_VIEW");
         while (view_next && *view_next) {
             char *e;
             unsigned long long at = strtoull(view_next, &e, 10);
@@ -12020,8 +12020,8 @@ static TexBackend *fsr3_scene(VkCommandBuffer cb, TexBackend *b, uint32_t ow, ui
     gp_mark(cb, "FSR 3 depth copy");
     post_pass(cb, "fsr3_depth.frag", di, 1, dep, pc, false);
     VkImageView ri[3] = {post_view(v)};
-    static int reactive = -1;  // SAVAGEWIND_FSR3_REACTIVE=0: (testing) no reactive mask (all zero)
-    if (reactive < 0) reactive = !getenv("SAVAGEWIND_FSR3_REACTIVE") || atoi(getenv("SAVAGEWIND_FSR3_REACTIVE")) != 0;
+    static int reactive = -1;  // PAPERCUT_FSR3_REACTIVE=0: (testing) no reactive mask (all zero)
+    if (reactive < 0) reactive = !getenv("PAPERCUT_FSR3_REACTIVE") || atoi(getenv("PAPERCUT_FSR3_REACTIVE")) != 0;
     float rpc[8] = {reactive ? 1.0f : 0.0f};
     gp_mark(cb, "FSR 3 reactive mask");
     post_pass(cb, "fsr3_reactive.frag", ri, 1, rea, rpc, false);
@@ -12043,7 +12043,7 @@ static TexBackend *fsr3_scene(VkCommandBuffer cb, TexBackend *b, uint32_t ow, ui
         .reset = last == ~0ull || last + 1 != frame,
     };
     last_ns = ns;
-    // Upscaler FSR 4, or SAVAGEWIND_FSR3_API=1: AMD's DLLs (fsr_api.h); else the built-in FSR 3.1 (fsr3.h).
+    // Upscaler FSR 4, or PAPERCUT_FSR3_API=1: AMD's DLLs (fsr_api.h); else the built-in FSR 3.1 (fsr3.h).
     // Intel XeSS (UPSCALE_XESS) runs the same inputs through libxess.dll (vulkan/xess.h) instead.
     bool xess = g_settings.upscaler == UPSCALE_XESS && xess_usable();
     int api = !xess && rt_fsr4() ? 4 : !xess && fsr3_api_wanted() ? 3 : 0;
@@ -12154,9 +12154,9 @@ static void debug_save_channels(TexBackend *b, const char *path) {
     if (!b || !b->image || (b->aspect & ~VK_IMAGE_ASPECT_COLOR_BIT) || b->base_type == VK_IMAGE_VIEW_TYPE_3D) return;
     VkFormat f = b->format == VK_FORMAT_R8G8B8A8_SRGB ? VK_FORMAT_R8G8B8A8_UNORM
                : b->format == VK_FORMAT_B8G8R8A8_SRGB ? VK_FORMAT_B8G8R8A8_UNORM : b->format;
-    uint32_t ly0 = 0, ly1 = 7;  // SAVAGEWIND_DEBUG_TEXDUMP_LAYERS=<first>-<last> (default 0-7)
-    uint32_t lv = getenv("SAVAGEWIND_DEBUG_TEXDUMP_LEVEL") ? (uint32_t)atoi(getenv("SAVAGEWIND_DEBUG_TEXDUMP_LEVEL")) : 0;  // (stretched)
-    if (getenv("SAVAGEWIND_DEBUG_TEXDUMP_LAYERS")) sscanf(getenv("SAVAGEWIND_DEBUG_TEXDUMP_LAYERS"), "%u-%u", &ly0, &ly1);
+    uint32_t ly0 = 0, ly1 = 7;  // PAPERCUT_DEBUG_TEXDUMP_LAYERS=<first>-<last> (default 0-7)
+    uint32_t lv = getenv("PAPERCUT_DEBUG_TEXDUMP_LEVEL") ? (uint32_t)atoi(getenv("PAPERCUT_DEBUG_TEXDUMP_LEVEL")) : 0;  // (stretched)
+    if (getenv("PAPERCUT_DEBUG_TEXDUMP_LAYERS")) sscanf(getenv("PAPERCUT_DEBUG_TEXDUMP_LAYERS"), "%u-%u", &ly0, &ly1);
     for (uint32_t ly = ly0; ly < b->layers && ly <= ly1; ly++)
         for (int ch = 0; ch < 4; ch++) {
             VkComponentSwizzle c = (VkComponentSwizzle)(VK_COMPONENT_SWIZZLE_R + ch);
@@ -12224,7 +12224,7 @@ static void save_view_png(TexBackend *b, VkImageView src, const char *path) {
 }
 
 // (debugging) A 3D image's level 0 as the GPU holds it, raw texels (x, then y, then z), for comparing with what was
-// uploaded (SAVAGEWIND_DUMP_TEX3D). debug_save_channels can't show 3D images.
+// uploaded (PAPERCUT_DUMP_TEX3D). debug_save_channels can't show 3D images.
 static void debug_save_3d(TexBackend *b, const char *path) {
     uint32_t bpp = b->format == VK_FORMAT_R16G16B16A16_SFLOAT ? 8 : b->format == VK_FORMAT_R32G32B32A32_SFLOAT ? 16
                  : b->format == VK_FORMAT_R8_UNORM ? 1 : b->format == VK_FORMAT_R16_SFLOAT || b->format == VK_FORMAT_R8G8_UNORM ? 2 : 4;
@@ -12246,7 +12246,7 @@ static void debug_save_3d(TexBackend *b, const char *path) {
 }
 
 // ================================================================== executor (renderer.m exec_list)
-// (measuring) SAVAGEWIND_VK_LIST_STATS=1: how self-contained the command lists a frame calls are (whether each could be
+// (measuring) PAPERCUT_VK_LIST_STATS=1: how self-contained the command lists a frame calls are (whether each could be
 // translated on its own): per list, the state its draws use that it did not set itself, and UpdateUniformBuffer writes
 // another list's draws read. A "[lists]" line every 120 presents.
 static struct { uint32_t set, inh, ubuf_set[2], tex_set[2], ubuf_inh, tex_inh; int draws, uub; } lst[8];
@@ -12363,7 +12363,7 @@ void vk_list_stats_frame(void) {
 static void exec_list(uint64_t handle, int depth) {
     uint64_t p = handle;
     if (depth == 0) { tex_gen[0]++; tex_gen[1]++; }
-    if (lst_on < 0) lst_on = getenv("SAVAGEWIND_VK_LIST_STATS") != NULL;
+    if (lst_on < 0) lst_on = getenv("PAPERCUT_VK_LIST_STATS") != NULL;
     if (lst_on) lst_begin(depth);
     for (int guard = 0; guard < 10000000; guard++) {
         CmdRec *r = (CmdRec *)(uintptr_t)p;
@@ -12374,7 +12374,7 @@ static void exec_list(uint64_t handle, int depth) {
         __builtin_prefetch((const char *)r + 640);  // (a draw's records run to several hundred bytes: one more stride ahead)
         __builtin_prefetch((const char *)r + 704);
         if (r->op < CMD_COUNT) op_counts[r->op]++;
-        if (g_debug_frame && getenv("SAVAGEWIND_LOG_OPS"))
+        if (g_debug_frame && getenv("PAPERCUT_LOG_OPS"))
             LOG("[op] %u depth %d: %llx %llx %llx %llx %llx\n", r->op, depth, (unsigned long long)r->x[0], (unsigned long long)r->x[1],
                 (unsigned long long)r->x[2], (unsigned long long)r->x[3], (unsigned long long)r->x[4]);
         if (lst_on) { lst_op(depth, r); lst_depth = depth; }
@@ -12397,7 +12397,7 @@ static void exec_list(uint64_t handle, int depth) {
         case CMD_JUMP: p = r->x[0]; continue;
         case CMD_CALL: {
             const uint64_t *h = x;
-            if (g_debug_frame && getenv("SAVAGEWIND_LOG_OPS"))
+            if (g_debug_frame && getenv("PAPERCUT_LOG_OPS"))
                 for (uint64_t i = 0; i < r->x[0] && i < 8; i++) LOG("[call] depth %d -> %llx\n", depth, (unsigned long long)h[i]);
             for (uint64_t i = 0; i < r->x[0] && depth < 8; i++) {
                 if (i + 1 < r->x[0]) __builtin_prefetch((const void *)(uintptr_t)h[i + 1]);  // (~2800 calls a frame)
@@ -12442,7 +12442,7 @@ static void exec_list(uint64_t handle, int depth) {
             for (uint64_t i = 0; i < r->x[2] && r->x[1] + i < 18 && r->x[0] < 6; i++)
                 memcpy(&st.ubuf[r->x[0]][r->x[1] + i], (uint8_t *)x + i * 16, 16);
             if (r->x[0] < 6) ubuf_gen[r->x[0]]++;
-            if (g_debug_frame && getenv("SAVAGEWIND_LOG_BINDS")) {
+            if (g_debug_frame && getenv("PAPERCUT_LOG_BINDS")) {
                 LOG("[bind] ubuf stage %llu slots %llu+%llu:", (unsigned long long)r->x[0], (unsigned long long)r->x[1],
                     (unsigned long long)r->x[2]);
                 for (uint64_t i = 0; i < r->x[2] && i < 18; i++) {
@@ -12460,7 +12460,7 @@ static void exec_list(uint64_t handle, int depth) {
             for (uint64_t i = 0; i < r->x[2] && r->x[1] + i < 32 && r->x[0] < 6; i++)
                 memcpy(&st.tex[r->x[0]][r->x[1] + i], (uint8_t *)x + i * 8, 8);
             if (r->x[0] < 6) tex_gen[r->x[0]]++;
-            if (g_debug_frame && getenv("SAVAGEWIND_LOG_BINDS")) {
+            if (g_debug_frame && getenv("PAPERCUT_LOG_BINDS")) {
                 LOG("[bind] stage %llu slots %llu+%llu:", (unsigned long long)r->x[0], (unsigned long long)r->x[1],
                     (unsigned long long)r->x[2]);
                 for (uint64_t i = 0; i < r->x[2] && i < 32; i++) {
@@ -12501,7 +12501,7 @@ static void exec_list(uint64_t handle, int depth) {
             st.rt.dview = rt->dview;
             st.rt.has_dview = rt->has_dview;
             static int always = -1;
-            if (always < 0) always = getenv("SAVAGEWIND_VK_PASS_RESTART") != NULL;
+            if (always < 0) always = getenv("PAPERCUT_VK_PASS_RESTART") != NULL;
             if (always || memcmp(&prev, &st.rt, sizeof prev)) { st.rt_dirty = true; rt_gen++; }
             if (nfbrun && memcmp(&prev, &st.rt, sizeof prev)) fbdump_flush();
             if (logfb > 0 && !fbskip && memcmp(&prev, &st.rt, sizeof prev))
@@ -12536,8 +12536,8 @@ static void exec_list(uint64_t handle, int depth) {
             // light than a cascade's near plane (the cliff over the Shrine of Resurrection, tree tops above the view)
             // are flattened onto it, not clipped. Clipped, the sun lit cave interiors, and what got clipped changed
             // with the cascades as the camera turned (tree shadows). Pipeline state (PipeState.depth_clamp).
-            static int off = -1;  // SAVAGEWIND_NO_DEPTH_CLAMP=1: ignored (A/B tests)
-            if (off < 0) off = getenv("SAVAGEWIND_NO_DEPTH_CLAMP") != NULL;
+            static int off = -1;  // PAPERCUT_NO_DEPTH_CLAMP=1: ignored (A/B tests)
+            if (off < 0) off = getenv("PAPERCUT_NO_DEPTH_CLAMP") != NULL;
             static bool logged;
             if (r->x[0] && !logged) { logged = true; LOG("[nvn] SetDepthClamp on (depth clamp %s)\n", g_vk.depth_clamp ? "supported" : "not supported"); }
             st.depth_clamp = r->x[0] != 0 && !off;
@@ -12559,7 +12559,7 @@ static void exec_list(uint64_t handle, int depth) {
         case CMD_CLEAR_COLOR: {
             snap_reason = "clear-color"; snapshots_invalidate(NULL);
             int index = (int)r->x[0];
-            if (ENV_ONCE("SAVAGEWIND_LOG_CLEARS") && index < st.rt.ncolor && st.rt.color[index])
+            if (ENV_ONCE("PAPERCUT_LOG_CLEARS") && index < st.rt.ncolor && st.rt.color[index])
                 LOG("[cclear] frame %llu idx %d %ux%u f%#x mask %#x\n", (unsigned long long)renderer_present_count(), index,
                     st.rt.color[index]->width, st.rt.color[index]->height, st.rt.color[index]->format, (uint32_t)r->x[2]);
             if (index < st.rt.ncolor && st.rt.color[index]) clear(index, (int)r->x[5], x, (uint32_t)r->x[2], false, 0, false, 0, 0);
@@ -12601,7 +12601,7 @@ static void exec_list(uint64_t handle, int depth) {
         case CMD_DRAW_ARRAYS: draw(r, false); break;
         case CMD_DRAW_ELEMENTS: draw(r, true); break;
         case CMD_UPDATE_UNIFORM_BUFFER:
-            if (g_debug_frame && getenv("SAVAGEWIND_LOG_BINDS"))
+            if (g_debug_frame && getenv("PAPERCUT_LOG_BINDS"))
                 LOG("[bind] update ubuf %llx (size %llu) +%llu: %llu bytes\n", (unsigned long long)r->x[0], (unsigned long long)r->x[1],
                     (unsigned long long)r->x[2], (unsigned long long)r->x[3]);
             kernel_watch_write("UpdateUniformBuffer", r->x[0] + r->x[2], r->x[3]);
@@ -12618,7 +12618,7 @@ static void exec_list(uint64_t handle, int depth) {
             break;
         case CMD_FENCE_SYNC: {
             static int fence_flush = -1;
-            if (fence_flush < 0) fence_flush = getenv("SAVAGEWIND_FENCE_FLUSH") ? 1 : 0;
+            if (fence_flush < 0) fence_flush = getenv("PAPERCUT_FENCE_FLUSH") ? 1 : 0;
             if (fence_flush) renderer_flush();
             extern void nvn_sync_set_seq(uint64_t guest, uint64_t seq);
             if (r->x[1]) nvn_sync_set_seq(r->x[1], renderer_fence_seq());
@@ -12630,7 +12630,7 @@ static void exec_list(uint64_t handle, int depth) {
             // translation, not GPU work, and the open world dropped to 1280x720 times the internal-resolution
             // scale. A PC GPU does that work in a fraction of the Switch's time: every counter of a presented frame
             // gets the same timestamp (no GPU time), so the game keeps 1600x900. Video > Advanced > Dynamic
-            // resolution (on with the Potato preset), or SAVAGEWIND_VK_COUNTER=live: the time of each counter (as
+            // resolution (on with the Potato preset), or PAPERCUT_VK_COUNTER=live: the time of each counter (as
             // before): the game lowers its 3D resolution when the frame takes long.
             uint64_t *out = (uint64_t *)(uintptr_t)r->x[1];
             uint32_t type = (uint32_t)r->x[0];
@@ -12642,13 +12642,13 @@ static void exec_list(uint64_t handle, int depth) {
                     st.rt.ncolor && st.rt.color[0] ? st.rt.color[0]->width : st.rt.depth ? st.rt.depth->width : 0,
                     st.rt.ncolor && st.rt.color[0] ? st.rt.color[0]->height : st.rt.depth ? st.rt.depth->height : 0);
             static int frozen = -1;
-            if (frozen < 0) { const char *e = getenv("SAVAGEWIND_VK_COUNTER"); frozen = !e || strcmp(e, "live"); }
+            if (frozen < 0) { const char *e = getenv("PAPERCUT_VK_COUNTER"); frozen = !e || strcmp(e, "live"); }
             static uint64_t frame_seen = ~0ull, frame_ts;
             extern uint64_t vk_frame_counter(void);
             // The game's own counters used to drive Video > Advanced > Dynamic resolution from its GPU timings, but on
             // a PC they measure our command translation, not the GPU's work. They stay frozen: that setting is now
             // driven by the frame rate instead (nvn/output_scale.c dynamic_res_tick), so the game always keeps its
-            // 1600x900 and our own scale decides how small the scene actually draws. SAVAGEWIND_VK_COUNTER=live:
+            // 1600x900 and our own scale decides how small the scene actually draws. PAPERCUT_VK_COUNTER=live:
             // as before, for testing the game's own behaviour.
             bool fixed = frozen;
             extern bool kernel_virtual_time_enabled(void);
@@ -12700,10 +12700,10 @@ static void exec_list(uint64_t handle, int depth) {
 
 void backend_execute(uint64_t handle) {
     readbacks_apply();
-    ubo_check_done(false);  // (SAVAGEWIND_VK_UBO_CHECK: as soon after each submission is done as the lists come)
+    ubo_check_done(false);  // (PAPERCUT_VK_UBO_CHECK: as soon after each submission is done as the lists come)
     SW_ZONE("backend_execute");
     { SW_ACC("exec_lock"); gpu_lock(); }
-    if (g_debug_frame && getenv("SAVAGEWIND_LOG_OPS")) LOG("[submit] %llx\n", (unsigned long long)handle);
+    if (g_debug_frame && getenv("PAPERCUT_LOG_OPS")) LOG("[submit] %llx\n", (unsigned long long)handle);
     PROF_T0();
     in_execute = true;
     {
@@ -12717,7 +12717,7 @@ void backend_execute(uint64_t handle) {
     PROF_ADD(prof_exec);
     if (prof) cum_exec += SDL_GetTicksNS() - prof_t0_;
     static int sync_submit = -1;
-    if (sync_submit < 0) sync_submit = getenv("SAVAGEWIND_SYNC_SUBMIT") ? 1 : 0;
+    if (sync_submit < 0) sync_submit = getenv("PAPERCUT_SYNC_SUBMIT") ? 1 : 0;
     if (sync_submit) renderer_flush();
     else renderer_submit();
     gpu_unlock();

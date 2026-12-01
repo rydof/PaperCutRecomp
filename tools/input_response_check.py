@@ -26,18 +26,18 @@ BINARY = ROOT / "build" / "papercut"
 def run_capture(path: Path, frame: int, hid: bool, timeout: int, script: str | None = None) -> None:
     env = os.environ.copy()
     env.update({
-        "SAVAGEWIND_GPU": "1",
+        "PAPERCUT_GPU": "1",
         "PAPERCUT_NVN_UI": "1",
         "PAPERCUT_VK_HEADLESS": "1",
-        "SAVAGEWIND_VK_NO_GMEM": "1",
+        "PAPERCUT_VK_NO_GMEM": "1",
         "PAPERCUT_VIRTUAL_TIME": "1",
         "PAPERCUT_RT_SHOT": str(path),
         "PAPERCUT_RT_SHOT_AT": str(frame),
         "PAPERCUT_INPUT_RESPONSE_CHECK": "1",
         "SDL_VIDEODRIVER": "dummy",
-        "SAVAGEWIND_ONE_CORE": "1",
-        "SAVAGEWIND_NO_PREEMPT": "1",
-        "SAVAGEWIND_FRAME_LIMIT": "1",
+        "PAPERCUT_ONE_CORE": "1",
+        "PAPERCUT_NO_PREEMPT": "1",
+        "PAPERCUT_FRAME_LIMIT": "1",
     })
     if script:
         env["PAPERCUT_HID_SCRIPT"] = script

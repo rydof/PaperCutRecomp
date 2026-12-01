@@ -1,5 +1,5 @@
-// Adapted from Savage Wind Recomp runtime/romfs_build.h and romfs_image.h.
-// Copyright (c) 2026 Revivedx and the Savage Wind Recomp contributors.
+// Adapted from PaperCut Recomp runtime/romfs_build.h and romfs_image.h.
+// Copyright (c) 2026 Revivedx and the PaperCut Recomp contributors.
 // SPDX-License-Identifier: MIT
 #pragma once
 #include <stddef.h>

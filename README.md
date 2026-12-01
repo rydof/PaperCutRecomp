@@ -66,7 +66,7 @@ contribution guide for details.
 
 ## Credits and copyright
 
-The original [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp) by
+The original [PaperCut Recomp](https://github.com/Revivedx/PaperCutRecomp) by
 Revivedx inspired the project's interest in static recompilation. Paper Cut's target
 analysis, Snipperclips-specific bring-up, tests, and runtime work are developed for this
 project. See [third-party credits](docs/third-party.md) for references and license notes.

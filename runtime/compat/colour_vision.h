@@ -1,7 +1,7 @@
 // Options > Accessibility > Colour vision: a correction of the whole presented picture (the 3D world, the game's HUD
 // and menus) for players with a colour vision deficiency, so colours they confuse (red and green; blue and yellow)
 // come apart. Applied at the present (runtime/nvn/vulkan/exec.c vk_present_draw for SDR, device.c's HDR10 present),
-// after the game has drawn its HUD; the Savage Wind menu and Album photos keep their colours. Off: nothing runs.
+// after the game has drawn its HUD; the PaperCut menu and Album photos keep their colours. Off: nothing runs.
 //
 // The model: Machado, Oliveira and Fernandes (2009), "A Physiologically-based Model for Simulation of Color Vision
 // Deficiency", severity 1.0 matrices S in linear RGB (a dichromat's view). The correction ("daltonize") moves the
@@ -9,7 +9,7 @@
 // red-green difference to green and blue (protan, deutan) or the lost blue-yellow one to red and green (tritan), and k
 // the setting's strength. That is one 3x3 matrix, M = I + k E (I - S); white and greys stay as they are.
 //
-// (testing) SAVAGEWIND_CVD_SIMULATE=protan|deutan|tritan[:<percent>]: the picture as a dichromat sees it (S, mixed
+// (testing) PAPERCUT_CVD_SIMULATE=protan|deutan|tritan[:<percent>]: the picture as a dichromat sees it (S, mixed
 // with the identity at that percent), after the correction if one is on (S M: "corrected, as they see it").
 #pragma once
 #include <stdbool.h>

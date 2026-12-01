@@ -63,7 +63,7 @@ typedef struct {
     bool turnip;               // the driver is Mesa's Turnip (Qualcomm Adreno; exec.c ubo_dynamic_mark_stage)
     bool amd_proprietary;      // the driver is AMD's own (Windows; textures.c's cube-compatible rule, #59)
     bool moltenvk;             // the driver is MoltenVK (macOS, on Metal: strict output types, no integer blending)
-    bool present_wait;         // VK_KHR_present_id + present_wait on (SAVAGEWIND_LOG_PRESENT: when frames are shown)
+    bool present_wait;         // VK_KHR_present_id + present_wait on (PAPERCUT_LOG_PRESENT: when frames are shown)
     bool hdr_metadata;         // VK_EXT_hdr_metadata: the HDR10 swapchain carries the peak/game nits
     bool fp16;                 // shaderFloat16 + 16-bit storage on (the FSR 3 upscaler's 16-bit shaders: fsr3.cpp)
     // window
@@ -109,7 +109,7 @@ VkDescriptorSet vk_alloc_set(VkDescriptorSetLayout layout);
 // captures (the window's height, without the HUD handling RS_OUT passes get)
 enum { RS_NONE = 0, RS_SCENE = 1, RS_OUT = 2, RS_SHADOW = 3, RS_MAP = 4 };
 
-// A texture's claim on the write watch (textures.c, SAVAGEWIND_VK_CPU_OPTS bit 32): token 0: none
+// A texture's claim on the write watch (textures.c, PAPERCUT_VK_CPU_OPTS bit 32): token 0: none
 typedef struct TexWW {
     uint64_t addr, total;  // the storage it was armed for
     uint64_t edge;         // hash of the partial pages at either end of it (not the texture's alone)
@@ -153,7 +153,7 @@ typedef struct TexBackend {
     bool astc_srgb;
     uint8_t mem_kind;            // TM_* (runtime/perfcount.h): texture memory by kind
     int64_t mem_bytes, mem_src;  // its memory; ASTC decoded to RGBA8: the guest ASTC size
-    bool bc4_cpu;                // BC4 decoded to R8 on upload (SAVAGEWIND_VK_BC4_CPU=1: Mali text / sprites test)
+    bool bc4_cpu;                // BC4 decoded to R8 on upload (PAPERCUT_VK_BC4_CPU=1: Mali text / sprites test)
     bool menu_tex;               // text_scale on one of the menus' textures, not a font sheet: the game's sampler stays
     uint8_t text_scale;          // a font sheet enlarged by this much on upload (runtime/nvn/text_upscale.c); 0: not one
     const struct TextSheetInfo *text_info;  // ... and its font: its glyphs drawn again (text_redraw.c)
@@ -185,7 +185,7 @@ typedef struct TexBackend {
     struct TexBackend *block_lv[16];
     uint8_t block_level;
     uint16_t block_slice;
-    bool gpu_bc4;                // BC4 kept as BC4 though SAVAGEWIND_VK_BC4_CPU is on: the GPU draws into its blocks
+    bool gpu_bc4;                // BC4 kept as BC4 though PAPERCUT_VK_BC4_CPU is on: the GPU draws into its blocks
     bool block_pending;          // (exec.c) the attachment view just made is block's: copy it after the pass
 } TexBackend;
 
@@ -237,13 +237,13 @@ void vk_make_scalable_like(NvnTexture *t, NvnTexture *like);  // a pass's attach
 bool vk_native_post_target(NvnTexture *t);  // before its first write; contents may be discarded
 uint8_t vk_texture_scale_group(NvnTexture *t);
 bool vk_is_shadow_copy(const NvnTexture *t);  // the sun cascades' half-size R16 copy (textures.c)
-bool vk_shadow_direct(void);                  // its readers compare against the cascades (SAVAGEWIND_NO_SHADOW_DIRECT=1: off)
+bool vk_shadow_direct(void);                  // its readers compare against the cascades (PAPERCUT_NO_SHADOW_DIRECT=1: off)
 bool vk_shadow_scaled(const NvnTexture *t);  // the cascades t are bigger than the game's (Shadow resolution above Console)
 void renderer_get_scene_scale(float *sx, float *sy);
 void renderer_set_scene_scale(float sx, float sy);
 void renderer_set_shadow_size(uint32_t n);  // shadow maps' width (RS_SHADOW; 0: the game's own)
 uint64_t vk_frame_counter(void);
-int vk_cpu_opts(void);  // exec.c: the live SAVAGEWIND_VK_CPU_OPTS mask
+int vk_cpu_opts(void);  // exec.c: the live PAPERCUT_VK_CPU_OPTS mask
 bool vk_heap_geometry_any(uint64_t lo, uint64_t hi);  // exec.c: a page of [lo, hi) holds vertices or indices the heap copy mirrors
 void vk_tex_pages_written(const uint64_t *pages, long n);  // textures.c: pages whose write-watch flags someone else reset
 void vk_tex_range_written(uint64_t addr, uint64_t size);

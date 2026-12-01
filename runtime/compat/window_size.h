@@ -43,7 +43,7 @@ void winsize_refresh(void *sdl_window);
 void winsize_apply(void *sdl_window);
 unsigned winsize_start_display(void);
 
-// Savage Wind Configuration's window (runtime/ui/launcher.mm): while on, winsize_apply makes the window a window of
+// PaperCut Configuration's window (runtime/ui/launcher.mm): while on, winsize_apply makes the window a window of
 // Configuration's size, never fullscreen, whatever Video says; off (Play), the next winsize_apply puts the game's back.
 // winsize_config_size: that size in points on a display (0: no display known), and the smallest it may be resized to.
 void winsize_config_mode(bool on);
