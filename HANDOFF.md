@@ -56,3 +56,13 @@ frames show the same title screen with/without input. Controlled experiments on
 the LIFO button field offset (+0x08/+0x10/+0x18/+0x20/+0x28/+0x2c, all-fields)
 and on Npad style (all ids) did not change the result. The exact input-trigger
 condition (LIFO layout attribute bits / game-state gate) is unverified.
+
+---
+
+## Update: shared-memory input cleanup + build green (input NOT yet confirmed)
+
+- Branch `wip/sharedmem-input`. Prior `test-binder-hle` link failure (`undefined reference to input_frame`) FIXED with `__attribute__((weak))` no-op in `runtime/hle/binder.c`; hid.c strong `input_frame` wins. Full `make test` rc=0; `make -j4 papercut` builds. Confirmed pre-existing at clean HEAD.
+- `runtime/services/hid.c`: `HID_BUTTON_A` reverted to `(1ull<<0)`; duplicate globals removed; read-watch includes removed. No temp diagnostics.
+- `runtime/boot_stubs.c`: `rt_fault_watch` made `__attribute__((weak))` (read-watch removed).
+- VERIFIED layout against generated `f_7002784748`: LIFO `bufcount@+8`,`tail@+0x10`,`count@+0x18`, entries `@+0x20`, stride `0x30`, `sampling@entry+0`, `NpadFullKeyState(0x28)@entry+8`, `x[25]=lifo-0x28`. `hid_shmem_write_lifo` matches. NOTE: `f_70028785a4` is memcpy, not a button test (earlier inference corrected).
+- INPUT STILL NOT VERIFIED: `python3 tools/input_response_check.py --frame 60 --timeout 90` → `response_detected=false`, `mean_abs_diff=6.698` (threshold 15.0), `correlation=0.901`, `max_pixel_diff=109`. Shared-memory buttons provably written (`buttons=1` w/ inject vs `0` baseline); exact rendered-output trigger unconfirmed. Suspected blocker = render noise + flaky `first_present`, NOT layout. Needs architecture discussion (see systematic-debugging); NOT claiming `response_detected=true`.

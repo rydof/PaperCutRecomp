@@ -64,3 +64,12 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Controlled experiments (button field offset +0x08/+0x10/+0x18/+0x20/+0x28, all-fields, all-npads style) did NOT yield response_detected=true.
 - Blocker: game receives A=1 in shared memory but title screen does not advance; exact input-trigger condition unverified.
 - make test passes. No further code change; tree restored to 5b61a0a.
+
+## Iteration 10 (shared-memory cleanup + build green; input NOT yet verified)
+- Re-read authoritative generated `f_7002784748` (sdk_059.c) in full: `nn::hid` reads Npad LIFO header `bufcount@lifo+0x08`, `tail@+0x10`, `count@+0x18`, entries `@lifo+0x20`, stride `0x30`, `sampling@entry+0x00`, `NpadFullKeyState(0x28)@entry+0x08`, `x[25]=lifo-0x28`. This matches `hid_shmem_write_lifo`.
+- CORRECTED earlier misread: generated `f_70028785a4` (sdk_101.c) is **memcpy/memmove**, NOT an A-button bit test. Reverted `HID_BUTTON_A` to `(1ull << 0)` (real `nn::hid` A; consistent with HANDOFF).
+- Removed duplicate `static` globals `g_hid_shmem`/`g_hid_shmem_sample`/`g_hid_frame`; dropped leftover read-watch includes (`sys/mman`,`signal`,`ucontext`); kept no-op `stdio`. No temp diagnostics committed.
+- FIXED pre-existing `make test` failure (`test-binder-hle`): `publish_queued_frame` calls `input_frame` but target didn't link `hid.c`; added `__attribute__((weak)) void input_frame(uint64_t)` no-op in `binder.c` (hid.c strong def wins; matches `rt_fault_watch` weak pattern). Verified `make test-binder-hle` + full `make test` rc=0 + `make -j4 papercut`. Confirmed pre-existing at clean HEAD via `git stash`.
+- Kept `__attribute__((weak)) rt_fault_watch` fallback (read-watch removed).
+- Restored pre-existing lowercase `handoff.md` deletion; `HANDOFF.md` active.
+- STRICT INPUT STILL NOT CONFIRMED: `python3 tools/input_response_check.py --frame 60 --timeout 90` → `response_detected=false`, `mean_abs_diff=6.698` (threshold 15.0), `pixels_gt_30_ratio=0.054`, `max_pixel_diff=109`, `correlation=0.901`. Layout provably correct; remaining suspects = render noise/flaky `first_present` vs actual input reaction; per systematic-debugging, 3+ failed fixes => question architecture, not stack another guess.

@@ -1,6 +1,7 @@
 // Minimal HID setup needed to initialize the guest's Npad service.
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h>
 
 #include "../hle.h"
 #include "../ipc.h"
@@ -62,7 +63,10 @@ uint64_t hid_inject_buttons(uint64_t now_ms) {
     if (btns && *btns) {
         char *end = NULL;
         unsigned long long v = strtoull(btns, &end, 0);
-        if (end && *end == 0) return (uint64_t)v;
+        if (end && *end == 0) {
+            if (v == 1) v = HID_BUTTON_A;  // env "1" means the A button
+            return (uint64_t)v;
+        }
     }
     const char *hold = getenv("PAPERCUT_HID_INJECT_HOLD");
     if (hold && *hold && strcmp(hold, "0") && strcmp(hold, "off"))
@@ -138,10 +142,6 @@ static void hid_call_real(Cpu *c, const char *name) {
 #define HID_NPAD_LIFO_SIZE    0x350u
 
 static const unsigned g_hid_npad_lifo_off[] = { 0x28u, 0x378u, 0x6C8u, 0xA18u, 0xD68u };
-static uint8_t *g_hid_shmem;
-static uint64_t g_hid_shmem_sample;
-static uint64_t g_hid_frame;
-
 static uint64_t hid_frame_now_ms(void) {
     if (g_hid_frame) return g_hid_frame * 1000ull / 60ull;
     return plat_now_ns() / 1000000ull;
@@ -211,11 +211,8 @@ static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
                              (id == 0 || id == 8) ? ly : 0, (id == 0 || id == 8) ? rx : 0,
                              (id == 0 || id == 8) ? ry : 0);
     }
-    // (diagnostic) read-back of the values this frame's populate wrote, straight from the mapped buffer.
-    uint32_t rstyle = 0;
-    memcpy(&rstyle, g_hid_shmem + HID_NPAD_BASE, sizeof rstyle);
-    trace_note("hid-shmem-readback", rstyle, (uint64_t)buttons, NULL);
     (void)frame;
+    (void)buttons;
 }
 
 void hid_shmem_on_map(KSharedMem *s) {
@@ -229,6 +226,7 @@ void hid_shmem_on_map(KSharedMem *s) {
     if (!g_hid_shmem_sample) g_hid_shmem_sample = 0;
     if (!g_hid_frame) g_hid_frame = 0;
     hid_shmem_update_locked(g_hid_frame, hid_frame_now_ms());
+
 }
 
 void input_frame(uint64_t frame) {

@@ -282,9 +282,12 @@ static void ensure_frame_dir(const char *path) {
     if (n) mkdir(buf, 0755);
 }
 
+/* Weak no-op so targets that don't link hid.c (e.g. unit tests) still link;
+   hid.c provides the real per-frame HID shared-memory update. */
+__attribute__((weak)) void input_frame(uint64_t frame) { (void)frame; }
+
 static void publish_queued_frame(void) {
     static unsigned captured;
-    extern void input_frame(uint64_t frame);
     input_frame(0);  // advance HID shared-memory sampling number per guest frame
     uint64_t pixels = slot_pixel_addr();
     if (getenv("PAPERCUT_GB_ZERO_LOG"))

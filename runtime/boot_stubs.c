@@ -19,7 +19,7 @@ void rt_fatal_trace(void) {
     abort();
 }
 const char *rt_host_fn_name(uint64_t pc, uint64_t *offset) { (void)pc; (void)offset; return NULL; }
-bool rt_fault_watch(uint64_t fault_addr, uint64_t host_pc) { (void)fault_addr; (void)host_pc; return false; }
+__attribute__((weak)) bool rt_fault_watch(uint64_t fault_addr, uint64_t host_pc) { (void)fault_addr; (void)host_pc; return false; }
 static const char *fault_kind(const char *what) {
     if (!strcmp(what, "signal 11") || !strcmp(what, "signal 7") || !strcmp(what, "signal 8"))
         return "bad memory access";
