@@ -78,3 +78,9 @@ condition (LIFO layout attribute bits / game-state gate) is unverified.
 **Step 3 (remove noise scoped): NOT DONE.** Falsified `PAPERCUT_AUDIO_OFF`; audio pump always-on; no safe deterministic-rendering change made. Currently per-run noise ~6.5. `first_present` still flaky. `make test` rc=0; `git diff` clean vs pushed.
 **Step 4 (A/B on input-accepting screen): NOT REACHED.** `response_detected=false`; no reaction. 
 **Not claiming `response_detected=true`.** `make test` rc=0; `make -j4 papercut`; pushed `wip/sharedmem-input`. No `generated/` changes; no committed temp diagnostics.
+
+## Step 1 COMPLETE (background series 30/60/120/300/600)
+- shots: frame30=YES frame60=YES frame120=NO frame300=NO frame600=NO (rendering too slow; targets not reached in time).
+- **rendering ~0.3-1.5 fps** (`[vk] max 1456ms..2985ms; frame80 @t=117.9s; 0.3 fps`): native 1920x1080 but **not smooth**. NOT "Loading...". 
+- **No WaitSynchronization blocking** in tail (no `WaitSynchronization on invalid handle`; `svc_wait_synchronization` kernel.c:956); last `[SEL] ... result=1`; no TIMEOUT marker.
+- This confirms per-run noise root cause: ~1fps + per-run frame-count variation + flaky first_present. Steps 2-4 still NOT done; acceptance NOT revised; NOT claiming response_detected=true.
