@@ -13,7 +13,8 @@ RUNTIME_SOURCES = runtime/main.c runtime/loader.c runtime/dispatch.c runtime/gam
 	runtime/hle/setjmp.c runtime/services/vi.c runtime/services/am.c runtime/services/fs.c \
 	runtime/services/hid.c runtime/hid_sdl.c runtime/services/nvdrv.c runtime/services/audio.c runtime/services/set.c \
 	runtime/frame.c runtime/real_frame.c runtime/ui_synthetic.c runtime/ui_backend.c runtime/romfs_image.c runtime/platform/linux.c \
-	runtime/hle/binder.c runtime/trace.c runtime/compat/stubs.c runtime/settings.c runtime/window_size.c
+	runtime/hle/binder.c runtime/trace.c runtime/compat/stubs.c runtime/settings.c runtime/window_size.c \
+	runtime/save_editor.c runtime/perfmon.c
 # NVN HLE + Vulkan backend, ported from PaperCutsRecomp. BOTW-only features are stubbed in runtime/compat.
 NVN_SOURCES = runtime/nvn/nvn_boot.c runtime/nvn/astc.c runtime/nvn/cmdbuf.c runtime/nvn/formats.c \
 	runtime/nvn/objects.c runtime/nvn/program_bind.c runtime/nvn/tegra.c runtime/nvn/maxwell/translate.c \
@@ -45,17 +46,17 @@ test-gen:
 
 test-fs-service:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -o build/test/test_fs_service tests/test_fs_service.c runtime/services/fs.c runtime/romfs_image.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -Iruntime/compat -o build/test/test_fs_service tests/test_fs_service.c runtime/services/fs.c runtime/romfs_image.c runtime/settings.c -lm
 	build/test/test_fs_service
 
 test-fs-cmd22:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -o build/test/test_fs_cmd22 tests/test_fs_cmd22.c runtime/services/fs.c runtime/romfs_image.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -Iruntime/compat -o build/test/test_fs_cmd22 tests/test_fs_cmd22.c runtime/services/fs.c runtime/romfs_image.c runtime/settings.c -lm
 	build/test/test_fs_cmd22
 
 test-fs-cmd51:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -o build/test/test_fs_cmd51 tests/test_fs_cmd51.c runtime/services/fs.c runtime/romfs_image.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -Iruntime/compat -o build/test/test_fs_cmd51 tests/test_fs_cmd51.c runtime/services/fs.c runtime/romfs_image.c runtime/settings.c -lm
 	build/test/test_fs_cmd51
 
 test-hid-service:
@@ -232,4 +233,14 @@ test-settings:
 test-launcher-cli: papercut
 	$(PYTHON) -m unittest tests.test_launcher_cli -v
 
-test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-output-scale test-settings test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe test-launcher-cli
+test-save-editor:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -Iruntime/compat -o build/test/test_save_editor tests/test_save_editor.c runtime/save_editor.c
+	build/test/test_save_editor
+
+test-perfmon:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -Iruntime/compat -o build/test/test_perfmon tests/test_perfmon.c runtime/perfmon.c -lpthread -lm
+	build/test/test_perfmon
+
+test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-output-scale test-settings test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe test-launcher-cli test-save-editor test-perfmon

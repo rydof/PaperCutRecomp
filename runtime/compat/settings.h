@@ -100,6 +100,7 @@ enum { DAY_CYCLE_DEFAULT = 1, DAY_CYCLE_MAX = 4 };
 
 // Video > Stars (maxwell/translate.c maxwell_stars): the game's own, then brighter and bigger
 enum { STARS_ORIGINAL, STARS_BRIGHT, STARS_BRIGHTER, STARS_BRIGHTEST, STARS_COUNT };
+enum { GPU_PREF_AUTO = 0, GPU_PREF_DEDICATED = 1, GPU_PREF_INTEGRATED = 2 };
 
 typedef struct {
     bool fullscreen;
@@ -139,6 +140,7 @@ typedef struct {
     int rumble_strength; // vibration intensity percent: 10..100 (default 100)
     bool freecam_sticks; // both stick clicks together turn the free camera on and off (hle/input.c)
     int gpu;             // Vulkan adapter index from the startup log; -1: automatic (restart required)
+    int gpu_preference;  // GPU_PREF_*: automatic, dedicated, or integrated (restart required)
     bool quick_replace;   // native full-inventory replacement (1.9.0)
     int day_cycle_length; // multiple of the original 24-minute day/night cycle
     bool quick_drop;      // native dropping from the quick equipment selector
@@ -284,6 +286,7 @@ typedef struct {
     int text_language;   // index in g_text_languages (runtime/language.h), 0: the host's
     int voice_language;  // index in g_voice_languages, 0: the text language's voices
     bool save_backups;   // Saves > Back up at each start: a copy of the save folder as the game starts (runtime/save_backup.c)
+    char game_dir[512];  // extracted game files folder path (default "extracted")
     char save_dir[512];  // custom save folder path ("": default "save" in data root)
     bool auto_continue;  // Gameplay > Start at Continue: past the start screen into the latest save (hle/input.c)
     int text_speed;      // TEXT_SPEED_*: dialogue text appearance speed (Normal, Fast, Instant)

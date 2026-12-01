@@ -270,8 +270,18 @@ static void vk13_load(void) {
 #undef FN
 }
 
-// Discrete GPU first (PAPERCUT_GPU=<index> picks one), needs Vulkan 1.3 (or 1.2 with the extensions above) and a
-// queue that can present.
+static const char *vk_device_type_name(VkPhysicalDeviceType t) {
+    switch (t) {
+    case VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: return "discrete";
+    case VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: return "integrated";
+    case VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU: return "virtual";
+    case VK_PHYSICAL_DEVICE_TYPE_CPU: return "cpu";
+    default: return "other";
+    }
+}
+
+// Discrete GPU first (PAPERCUT_GPU=<index|auto|dedicated|integrated> picks one), needs Vulkan 1.3 (or 1.2 with the
+// extensions above) and a queue that can present.
 static void pick_device(void) {
     uint32_t n = 0;
     vkEnumeratePhysicalDevices(g_vk.inst, &n, NULL);
@@ -279,9 +289,22 @@ static void pick_device(void) {
     VkPhysicalDevice *pd = calloc(n, sizeof *pd);
     vkEnumeratePhysicalDevices(g_vk.inst, &n, pd);
     const char *override = getenv("PAPERCUT_GPU");
-    int want = override && *override ? gpu_index_parse(override) : g_settings.gpu;
-    if (override && *override && want < 0 && strcmp(override, "auto"))
-        LOG("[vk] invalid PAPERCUT_GPU '%s'; using automatic selection\n", override);
+    int want = g_settings.gpu;
+    int pref = g_settings.gpu_preference;
+    if (override && *override) {
+        int p = gpu_pref_parse(override);
+        if (p >= 0) {
+            pref = p;
+            want = -1;
+        } else {
+            int idx = gpu_index_parse(override);
+            if (idx >= 0) {
+                want = idx;
+            } else {
+                LOG("[vk] invalid PAPERCUT_GPU '%s'; using settings\n", override);
+            }
+        }
+    }
     int best = -1, best_score = -1;
     char why[600] = "";  // (each GPU turned down and the reason: the error's text when none is usable)
     for (uint32_t i = 0; i < n; i++) {
@@ -324,17 +347,26 @@ static void pick_device(void) {
                     vk_headless() ? "it has no graphics+compute queue." : "it cannot draw to this window.");
             continue;
         }
-        int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
+        int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3
+                  : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2
+                  : 1;
+        if (pref == GPU_PREF_DEDICATED && p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) score = 50;
+        if (pref == GPU_PREF_INTEGRATED && p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU) score = 50;
         if ((int)i == want) score = 100;
         if (score > best_score) { best_score = score; best = (int)i; }
     }
     if (best < 0) FATAL("no usable GPU.%s\n", why);  // (the platform's error box explains what is needed)
     if (want >= 0 && best != want)
         LOG("[vk] requested GPU %d unavailable or unsuitable; falling back to GPU %d\n", want, best);
-    LOG("[vk] selected GPU %d (%s)\n", best, best == want ? "requested" : "automatic");
     g_vk.phys = pd[best];
     free(pd);
     vkGetPhysicalDeviceProperties(g_vk.phys, &g_vk.props);
+    LOG("[vk] selected GPU %d: %s (%s, %s)\n", best, g_vk.props.deviceName,
+        vk_device_type_name(g_vk.props.deviceType),
+        best == want ? "requested"
+                     : pref == GPU_PREF_DEDICATED ? "dedicated"
+                     : pref == GPU_PREF_INTEGRATED ? "integrated"
+                     : "automatic");
     g_vk.api12 = g_vk.props.apiVersion < VK_API_VERSION_1_3 || api12_forced();
     if (g_vk.api12)
         LOG("[vk] a Vulkan 1.2 driver%s: 1.3's commands through their extensions, SPIR-V 1.5, no pipeline libraries, "

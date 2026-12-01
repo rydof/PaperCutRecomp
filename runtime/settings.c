@@ -1,4 +1,5 @@
 #include "compat/settings.h"
+#include "compat/gpu_select.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -28,6 +29,8 @@ static void settings_set_defaults(void) {
     g_settings.rumble = true;
     g_settings.rumble_strength = RUMBLE_STRENGTH_DEFAULT;
     g_settings.gpu = -1;
+    g_settings.gpu_preference = GPU_PREF_AUTO;
+    g_settings.perf_overlay = 0;
     g_settings.day_cycle_length = DAY_CYCLE_DEFAULT;
     g_settings.stick_cam_x = STICK_CAM_DEFAULT;
     g_settings.stick_cam_y = STICK_CAM_DEFAULT;
@@ -59,6 +62,8 @@ static void settings_set_defaults(void) {
     g_settings.damage_taken = 100;
     g_settings.damage_dealt = 100;
     g_settings.menu_text_size = 100;
+    snprintf(g_settings.game_dir, sizeof g_settings.game_dir, "extracted");
+    snprintf(g_settings.save_dir, sizeof g_settings.save_dir, "save");
     g_settings.show_launcher = true;
 }
 
@@ -118,6 +123,24 @@ static void settings_apply_kv(const char *key, const char *val) {
         g_settings.volume = clampf_01((float)atof(val));
     } else if (strcmp(key, "audio_device") == 0) {
         snprintf(g_settings.audio_device, sizeof(g_settings.audio_device), "%s", val);
+    } else if (strcmp(key, "gpu_preference") == 0) {
+        int pref = gpu_pref_parse(val);
+        if (pref >= 0) g_settings.gpu_preference = pref;
+    } else if (strcmp(key, "gpu") == 0) {
+        if (strcmp(val, "-1") == 0 || strcmp(val, "auto") == 0) {
+            g_settings.gpu = -1;
+        } else {
+            int idx = gpu_index_parse(val);
+            if (idx >= 0) g_settings.gpu = idx;
+        }
+    } else if (strcmp(key, "perf_overlay") == 0) {
+        if (strcmp(val, "off") == 0 || strcmp(val, "0") == 0) g_settings.perf_overlay = PERF_OFF;
+        else if (strcmp(val, "fps") == 0 || strcmp(val, "1") == 0) g_settings.perf_overlay = PERF_FPS;
+        else if (strcmp(val, "full") == 0 || strcmp(val, "2") == 0) g_settings.perf_overlay = PERF_FULL;
+    } else if (strcmp(key, "game_dir") == 0) {
+        snprintf(g_settings.game_dir, sizeof(g_settings.game_dir), "%s", val);
+    } else if (strcmp(key, "save_dir") == 0) {
+        snprintf(g_settings.save_dir, sizeof(g_settings.save_dir), "%s", val);
     } else if (strcmp(key, "show_launcher") == 0) {
         g_settings.show_launcher = parse_bool(val);
     }
@@ -171,6 +194,24 @@ static const char *vsync_str(int vsync) {
     }
 }
 
+static const char *gpu_pref_str(int pref) {
+    switch (pref) {
+    case GPU_PREF_DEDICATED: return "dedicated";
+    case GPU_PREF_INTEGRATED: return "integrated";
+    case GPU_PREF_AUTO:
+    default: return "auto";
+    }
+}
+
+static const char *perf_overlay_str(int mode) {
+    switch (mode) {
+    case PERF_FPS: return "fps";
+    case PERF_FULL: return "full";
+    case PERF_OFF:
+    default: return "off";
+    }
+}
+
 bool settings_save_to(const char *path) {
     if (!path || !path[0]) return false;
     FILE *f = fopen(path, "w");
@@ -187,6 +228,11 @@ bool settings_save_to(const char *path) {
     fprintf(f, "async_shaders=%d\n", g_settings.async_shaders ? 1 : 0);
     fprintf(f, "volume=%.3f\n", g_settings.volume);
     fprintf(f, "audio_device=%s\n", g_settings.audio_device);
+    fprintf(f, "gpu_preference=%s\n", gpu_pref_str(g_settings.gpu_preference));
+    fprintf(f, "gpu=%d\n", g_settings.gpu);
+    fprintf(f, "perf_overlay=%s\n", perf_overlay_str(g_settings.perf_overlay));
+    fprintf(f, "game_dir=%s\n", g_settings.game_dir);
+    fprintf(f, "save_dir=%s\n", g_settings.save_dir);
     fprintf(f, "show_launcher=%d\n", g_settings.show_launcher ? 1 : 0);
 
     fclose(f);

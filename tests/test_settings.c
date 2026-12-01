@@ -1,4 +1,5 @@
 #include "compat/settings.h"
+#include "compat/gpu_select.h"
 
 #include <assert.h>
 #include <math.h>
@@ -25,7 +26,24 @@ static void test_defaults(void) {
     assert(strcmp(g_settings.audio_device, "") == 0);
     assert(g_settings.show_launcher == true);
     assert(g_settings.gpu == -1);
+    assert(g_settings.gpu_preference == GPU_PREF_AUTO);
+    assert(g_settings.perf_overlay == PERF_OFF);
+    assert(strcmp(g_settings.game_dir, "extracted") == 0);
+    assert(strcmp(g_settings.save_dir, "save") == 0);
     assert(g_settings.hdr == HDR_OFF);
+}
+
+static void test_gpu_pref_parse(void) {
+    assert(gpu_pref_parse("auto") == GPU_PREF_AUTO);
+    assert(gpu_pref_parse("dedicated") == GPU_PREF_DEDICATED);
+    assert(gpu_pref_parse("discrete") == GPU_PREF_DEDICATED);
+    assert(gpu_pref_parse("dgpu") == GPU_PREF_DEDICATED);
+    assert(gpu_pref_parse("integrated") == GPU_PREF_INTEGRATED);
+    assert(gpu_pref_parse("igpu") == GPU_PREF_INTEGRATED);
+    assert(gpu_pref_parse(NULL) == -1);
+    assert(gpu_pref_parse("") == -1);
+    assert(gpu_pref_parse("0") == -1);
+    assert(gpu_pref_parse("garbage") == -1);
 }
 
 static void test_round_trip(void) {
@@ -44,6 +62,11 @@ static void test_round_trip(void) {
     g_settings.async_shaders = false;
     g_settings.volume = 0.65f;
     snprintf(g_settings.audio_device, sizeof(g_settings.audio_device), "%s", "Headphones (USB Audio Device)");
+    g_settings.gpu_preference = GPU_PREF_DEDICATED;
+    g_settings.gpu = 1;
+    g_settings.perf_overlay = PERF_FULL;
+    snprintf(g_settings.game_dir, sizeof(g_settings.game_dir), "%s", "/tmp/papercut_game");
+    snprintf(g_settings.save_dir, sizeof(g_settings.save_dir), "%s", "/tmp/papercut_save");
     g_settings.show_launcher = false;
 
     settings_save();
@@ -62,7 +85,25 @@ static void test_round_trip(void) {
     assert(g_settings.async_shaders == false);
     assert(fabsf(g_settings.volume - 0.65f) < 0.002f);
     assert(strcmp(g_settings.audio_device, "Headphones (USB Audio Device)") == 0);
+    assert(g_settings.gpu_preference == GPU_PREF_DEDICATED);
+    assert(g_settings.gpu == 1);
+    assert(g_settings.perf_overlay == PERF_FULL);
+    assert(strcmp(g_settings.game_dir, "/tmp/papercut_game") == 0);
+    assert(strcmp(g_settings.save_dir, "/tmp/papercut_save") == 0);
     assert(g_settings.show_launcher == false);
+
+    /* Second round-trip with integrated + fps overlay + gpu -1 */
+    g_settings.gpu_preference = GPU_PREF_INTEGRATED;
+    g_settings.gpu = -1;
+    g_settings.perf_overlay = PERF_FPS;
+    settings_save();
+
+    memset(&g_settings, 0, sizeof(g_settings));
+    settings_load();
+
+    assert(g_settings.gpu_preference == GPU_PREF_INTEGRATED);
+    assert(g_settings.gpu == -1);
+    assert(g_settings.perf_overlay == PERF_FPS);
 
     unlink(path);
 }
@@ -82,6 +123,9 @@ static void test_corrupt_and_unknown_keys(void) {
     fprintf(f, "unknown_key=some_value\n");
     fprintf(f, "fullscreen_mode=garbage\n");
     fprintf(f, "vsync=invalid\n");
+    fprintf(f, "gpu_preference=invalid\n");
+    fprintf(f, "gpu=not_a_number\n");
+    fprintf(f, "perf_overlay=invalid\n");
     fprintf(f, "  window_w = 2560  \n");
     fprintf(f, "window_h=1440\n");
     fprintf(f, "volume=0.5\n");
@@ -93,17 +137,49 @@ static void test_corrupt_and_unknown_keys(void) {
 
     assert(g_settings.fullscreen_mode == FSMODE_BORDERLESS); /* default preserved */
     assert(g_settings.vsync == VSYNC_FAST);                 /* default preserved */
+    assert(g_settings.gpu_preference == GPU_PREF_AUTO);     /* default preserved */
+    assert(g_settings.gpu == -1);                           /* default preserved */
+    assert(g_settings.perf_overlay == PERF_OFF);            /* default preserved */
     assert(g_settings.window_w == 2560);
     assert(g_settings.window_h == 1440);
     assert(fabsf(g_settings.volume - 0.5f) < 0.001f);
     assert(strcmp(g_settings.audio_device, "Speakers (Realtek High Definition Audio)") == 0);
     assert(g_settings.show_launcher == false);
 
+    /* Numeric perf_overlay and gpu_preference aliases */
+    f = fopen(path, "w");
+    assert(f != NULL);
+    fprintf(f, "gpu_preference=discrete\n");
+    fprintf(f, "perf_overlay=1\n");
+    fclose(f);
+    settings_load();
+    assert(g_settings.gpu_preference == GPU_PREF_DEDICATED);
+    assert(g_settings.perf_overlay == PERF_FPS);
+
+    f = fopen(path, "w");
+    assert(f != NULL);
+    fprintf(f, "gpu_preference=igpu\n");
+    fprintf(f, "perf_overlay=2\n");
+    fclose(f);
+    settings_load();
+    assert(g_settings.gpu_preference == GPU_PREF_INTEGRATED);
+    assert(g_settings.perf_overlay == PERF_FULL);
+
+    f = fopen(path, "w");
+    assert(f != NULL);
+    fprintf(f, "gpu_preference=dgpu\n");
+    fprintf(f, "perf_overlay=0\n");
+    fclose(f);
+    settings_load();
+    assert(g_settings.gpu_preference == GPU_PREF_DEDICATED);
+    assert(g_settings.perf_overlay == PERF_OFF);
+
     unlink(path);
 }
 
 int main(void) {
     test_defaults();
+    test_gpu_pref_parse();
     test_round_trip();
     test_corrupt_and_unknown_keys();
     printf("test_settings: all tests passed\n");

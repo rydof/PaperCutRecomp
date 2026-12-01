@@ -8,6 +8,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#include "../compat/settings.h"
 #include "../hle.h"
 #include "../ipc.h"
 #include "../romfs_image.h"
@@ -308,7 +309,6 @@ static void save_fs_handler(Service *s, IpcReq *req, IpcResp *resp) {
         uint32_t mode = req->data_size >= 4 ? IN(uint32_t, 0) : 0;
         bool want_write = (mode & FS_OPEN_WRITE) || (mode & FS_OPEN_APPEND);
         int flags = want_write ? O_RDWR : O_RDONLY;
-        if (mode & FS_OPEN_APPEND) flags |= O_APPEND;
         int fd = host_open_path(host, flags);
         if (fd < 0) { resp->result = errno == ENOENT ? FS_PATH_NOT_FOUND : FS_INVALID_ARGUMENT; break; }
         SaveFile *file = calloc(1, sizeof *file);
@@ -401,18 +401,53 @@ static void save_fs_on_close(Service *s) {
     free(s);
 }
 
+static bool mkdir_recursive(const char *path) {
+    char tmp[SAVEFS_PATH_MAX];
+    size_t len = strlen(path);
+    if (len == 0 || len >= sizeof tmp) return false;
+    memcpy(tmp, path, len + 1);
+    for (char *p = tmp + 1; *p; p++) {
+        if (*p == '/') {
+            *p = '\0';
+            if (mkdir(tmp, 0755) != 0 && errno != EEXIST) return false;
+            *p = '/';
+        }
+    }
+    return mkdir(tmp, 0755) == 0 || errno == EEXIST;
+}
+
+static bool env_is_one(const char *name) {
+    const char *v = getenv(name);
+    return v && strcmp(v, "1") == 0;
+}
+
 // fsp-srv cmd 51 OpenSaveDataFileSystem:
 //   in: { u8 save_data_space_id; u8 pad[7]; FsSaveDataAttribute attr (0x40); ... }
 //   out: Result + one IFileSystem object.
 static Service *open_save_data_file_system(void) {
     SaveFs *fs = calloc(1, sizeof *fs);
     if (!fs) return NULL;
-    const char *tmp = getenv("TMPDIR");
-    if (!tmp || !*tmp) tmp = "/tmp";
-    snprintf(fs->root, sizeof fs->root, "%s/papercut-save-XXXXXX", tmp);
-    if (!mkdtemp(fs->root)) { free(fs); return NULL; }
+    bool ephemeral = env_is_one("PAPERCUT_VIRTUAL_TIME") ||
+                     env_is_one("PAPERCUT_PROBE") ||
+                     env_is_one("PAPERCUT_EPHEMERAL_SAVE");
+    if (ephemeral) {
+        const char *tmp = getenv("TMPDIR");
+        if (!tmp || !*tmp) tmp = "/tmp";
+        snprintf(fs->root, sizeof fs->root, "%s/papercut-save-XXXXXX", tmp);
+        if (!mkdtemp(fs->root)) { free(fs); return NULL; }
+    } else {
+        const char *dir = getenv("PAPERCUT_SAVE_DIR");
+        if (!dir || !*dir) dir = g_settings.save_dir;
+        if (!dir || !*dir) dir = "save";
+        snprintf(fs->root, sizeof fs->root, "%s", dir);
+        if (!mkdir_recursive(fs->root)) { free(fs); return NULL; }
+    }
     Service *object = service_new("IFileSystem", save_fs_handler, fs);
-    if (!object) { rmdir(fs->root); free(fs); return NULL; }
+    if (!object) {
+        if (ephemeral) rmdir(fs->root);
+        free(fs);
+        return NULL;
+    }
     object->on_close = save_fs_on_close;
     LOG("[fs] opened save data filesystem at %s\n", fs->root);
     return object;

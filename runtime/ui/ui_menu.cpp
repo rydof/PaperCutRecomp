@@ -1,5 +1,6 @@
 #include "compat/ui_menu.h"
 extern "C" {
+#include "compat/perfmon.h"
 #include "compat/settings.h"
 #include "compat/window_size.h"
 #include "services/audio.h"
@@ -18,6 +19,7 @@ static atomic_bool s_open = false;
 static atomic_bool s_req_apply = false;
 static atomic_bool s_req_refresh = false;
 static bool s_imgui_inited = false;
+static uint64_t s_last_ticks_ns = 0;
 
 enum { EVENT_QUEUE_CAP = 256 };
 static SDL_Event s_event_queue[EVENT_QUEUE_CAP];
@@ -135,7 +137,7 @@ bool menu_is_open(void) {
 }
 
 bool menu_render_needed(void) {
-    return atomic_load(&s_open);
+    return atomic_load(&s_open) || g_settings.perf_overlay > 0;
 }
 
 bool menu_handle_event(const SDL_Event *e) {
@@ -206,8 +208,61 @@ void menu_apply_window_requests(void *sdl_window) {
     }
 }
 
+static void render_perf_overlay(int mode) {
+    PerfStats ps;
+    perfmon_snapshot(&ps);
+
+    ImGuiWindowFlags hud_flags =
+        ImGuiWindowFlags_NoDecoration |
+        ImGuiWindowFlags_AlwaysAutoResize |
+        ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoFocusOnAppearing |
+        ImGuiWindowFlags_NoNav |
+        ImGuiWindowFlags_NoInputs |
+        ImGuiWindowFlags_NoMove;
+
+    ImGui::SetNextWindowPos(ImVec2(12.0f, 12.0f), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.88f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 6.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f);
+
+    if (ImGui::Begin("##perf_overlay", nullptr, hud_flags)) {
+        if (mode == PERF_FPS) {
+            ImGui::Text("FPS: %.1f | 1%% Low: %.1f", ps.fps, ps.fps_1pct_low);
+        } else {
+            ImGui::Text("FPS: %.1f", ps.fps);
+            ImGui::Text("1%% Low: %.1f | 0.1%% Low: %.1f", ps.fps_1pct_low, ps.fps_01pct_low);
+            ImGui::Text("Frame Time: %.2f ms avg / %.1f ms max", ps.frame_ms_avg, ps.frame_ms_max);
+            float graph_max = ps.frame_ms_max > 33.3f ? ps.frame_ms_max * 1.1f : 33.3f;
+            ImGui::PlotLines("##frametime", ps.frame_ms, PERF_HISTORY, 0, nullptr, 0.0f, graph_max, ImVec2(240.0f, 44.0f));
+            if (ps.cpu_total_pct >= 0.0f) {
+                ImGui::Text("CPU: %.1f%%", ps.cpu_total_pct);
+            } else {
+                ImGui::Text("CPU: --");
+            }
+            if (ps.ram_game_mb >= 0.0f) {
+                ImGui::Text("RAM: %.0f MB", ps.ram_game_mb);
+            } else {
+                ImGui::Text("RAM: --");
+            }
+            if (ps.gpu_name[0]) {
+                ImGui::Text("GPU: %s", ps.gpu_name);
+            } else {
+                ImGui::Text("GPU: Unknown");
+            }
+        }
+    }
+    ImGui::End();
+    ImGui::PopStyleVar(2);
+}
+
 void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
-    if (!atomic_load(&s_open)) {
+    bool open = atomic_load(&s_open);
+    int overlay = g_settings.perf_overlay;
+    if (!open && overlay <= 0) {
+        return;
+    }
+    if (target_w == 0 || target_h == 0) {
         return;
     }
 
@@ -225,159 +280,184 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
 
     SDL_Event ev;
     while (eq_pop(&ev)) {
-        process_sdl_event_imgui(&ev);
+        if (open) {
+            process_sdl_event_imgui(&ev);
+        }
     }
 
     ImGuiIO &io = ImGui::GetIO();
     io.DisplaySize = ImVec2((float)target_w, (float)target_h);
+    uint64_t now_ns = SDL_GetTicksNS();
+    float dt = (s_last_ticks_ns > 0 && now_ns > s_last_ticks_ns)
+                   ? (float)((double)(now_ns - s_last_ticks_ns) / 1e9)
+                   : (1.0f / 60.0f);
+    if (dt <= 0.0f) {
+        dt = 1.0f / 60.0f;
+    }
+    io.DeltaTime = dt;
+    s_last_ticks_ns = now_ns;
 
     vk_imgui_new_frame();
     ImGui::NewFrame();
 
-    ImVec2 win_size(540.0f, 520.0f);
-    ImGui::SetNextWindowSize(win_size, ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(
-        ImVec2((float)target_w * 0.5f, (float)target_h * 0.5f),
-        ImGuiCond_Always,
-        ImVec2(0.5f, 0.5f)
-    );
+    if (overlay > 0) {
+        render_perf_overlay(overlay);
+    }
 
-    ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize;
-    if (ImGui::Begin("Snipperclips - Paper-Craft Settings", nullptr, flags)) {
-        ImDrawList *dl = ImGui::GetWindowDrawList();
-        ImVec2 wp = ImGui::GetWindowPos();
-        ImVec2 ws = ImGui::GetWindowSize();
-        paper_draw_graph_bg(dl, wp, ImVec2(wp.x + ws.x, wp.y + ws.y), 24.0f);
-        paper_draw_cutout_chars(dl, ImVec2(wp.x + ws.x - 42.0f, wp.y + 42.0f), 14.0f);
+    if (open) {
+        ImVec2 win_size(540.0f, 560.0f);
+        ImGui::SetNextWindowSize(win_size, ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(
+            ImVec2((float)target_w * 0.5f, (float)target_h * 0.5f),
+            ImGuiCond_Always,
+            ImVec2(0.5f, 0.5f)
+        );
 
-        // 1. Display Mode
-        const char *disp_modes[] = { "Windowed", "Windowed Borderless", "Exclusive Fullscreen" };
-        int disp_idx = 0;
-        if (g_settings.fullscreen) {
-            disp_idx = (g_settings.fullscreen_mode == FSMODE_EXCLUSIVE) ? 2 : 1;
-        }
-        if (ImGui::Combo("Display Mode", &disp_idx, disp_modes, 3)) {
-            if (disp_idx == 0) {
-                g_settings.fullscreen = false;
-            } else if (disp_idx == 1) {
-                g_settings.fullscreen = true;
-                g_settings.fullscreen_mode = FSMODE_BORDERLESS;
-            } else {
-                g_settings.fullscreen = true;
-                g_settings.fullscreen_mode = FSMODE_EXCLUSIVE;
+        ImGuiWindowFlags flags = ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize;
+        if (ImGui::Begin("Snipperclips - Paper-Craft Settings", nullptr, flags)) {
+            ImDrawList *dl = ImGui::GetWindowDrawList();
+            ImVec2 wp = ImGui::GetWindowPos();
+            ImVec2 ws = ImGui::GetWindowSize();
+            float title_h = ImGui::GetFrameHeight();
+            paper_draw_graph_bg(dl, ImVec2(wp.x, wp.y + title_h), ImVec2(wp.x + ws.x, wp.y + ws.y), 24.0f);
+            paper_draw_cutout_chars(dl, ImVec2(wp.x + ws.x - 42.0f, wp.y + 42.0f), 14.0f);
+
+            // 1. Display Mode
+            const char *disp_modes[] = { "Windowed", "Windowed Borderless", "Exclusive Fullscreen" };
+            int disp_idx = 0;
+            if (g_settings.fullscreen) {
+                disp_idx = (g_settings.fullscreen_mode == FSMODE_EXCLUSIVE) ? 2 : 1;
             }
-            atomic_store(&s_req_apply, true);
-        }
-
-        // 2. Output Monitor
-        WinDisplay displays[WINDISPLAY_MAX];
-        int disp_count = windisplay_list(displays);
-        int cur_disp = windisplay_target();
-        char cur_disp_label[96] = "Automatic";
-        if (cur_disp > 0 && cur_disp <= disp_count) {
-            windisplay_name(&displays[cur_disp - 1], cur_disp, "primary", cur_disp_label, sizeof(cur_disp_label));
-        }
-        if (ImGui::BeginCombo("Output Monitor", cur_disp_label)) {
-            if (ImGui::Selectable("Automatic", cur_disp == 0)) {
-                windisplay_set(0);
-                atomic_store(&s_req_refresh, true);
+            if (ImGui::Combo("Display Mode", &disp_idx, disp_modes, 3)) {
+                if (disp_idx == 0) {
+                    g_settings.fullscreen = false;
+                } else if (disp_idx == 1) {
+                    g_settings.fullscreen = true;
+                    g_settings.fullscreen_mode = FSMODE_BORDERLESS;
+                } else {
+                    g_settings.fullscreen = true;
+                    g_settings.fullscreen_mode = FSMODE_EXCLUSIVE;
+                }
                 atomic_store(&s_req_apply, true);
             }
-            for (int i = 0; i < disp_count; i++) {
-                char buf[96];
-                windisplay_name(&displays[i], i + 1, "primary", buf, sizeof(buf));
-                if (ImGui::Selectable(buf, cur_disp == i + 1)) {
-                    windisplay_set(i + 1);
+
+            // 2. Output Monitor
+            WinDisplay displays[WINDISPLAY_MAX];
+            int disp_count = windisplay_list(displays);
+            int cur_disp = windisplay_target();
+            char cur_disp_label[96] = "Automatic";
+            if (cur_disp > 0 && cur_disp <= disp_count) {
+                windisplay_name(&displays[cur_disp - 1], cur_disp, "primary", cur_disp_label, sizeof(cur_disp_label));
+            }
+            if (ImGui::BeginCombo("Output Monitor", cur_disp_label)) {
+                if (ImGui::Selectable("Automatic", cur_disp == 0)) {
+                    windisplay_set(0);
                     atomic_store(&s_req_refresh, true);
                     atomic_store(&s_req_apply, true);
                 }
-            }
-            ImGui::EndCombo();
-        }
-
-        // 3. Resolution
-        WinSize sizes[WINSIZE_MAX];
-        int size_count = winsize_list(sizes, g_settings.fullscreen);
-        WinSize eff = winsize_effective(g_settings.fullscreen);
-        char cur_res_label[64];
-        winsize_name(eff, "native", cur_res_label, sizeof(cur_res_label));
-        if (ImGui::BeginCombo("Resolution", cur_res_label)) {
-            for (int i = 0; i < size_count; i++) {
-                char buf[64];
-                winsize_name(sizes[i], "native", buf, sizeof(buf));
-                bool sel = (sizes[i].w == eff.w && sizes[i].h == eff.h);
-                if (ImGui::Selectable(buf, sel)) {
-                    g_settings.window_w = sizes[i].w;
-                    g_settings.window_h = sizes[i].h;
-                    atomic_store(&s_req_apply, true);
+                for (int i = 0; i < disp_count; i++) {
+                    char buf[96];
+                    windisplay_name(&displays[i], i + 1, "primary", buf, sizeof(buf));
+                    if (ImGui::Selectable(buf, cur_disp == i + 1)) {
+                        windisplay_set(i + 1);
+                        atomic_store(&s_req_refresh, true);
+                        atomic_store(&s_req_apply, true);
+                    }
                 }
+                ImGui::EndCombo();
             }
-            ImGui::EndCombo();
-        }
 
-        // 4. VSync
-        const char *vsync_items[] = { "Off", "On (FIFO)", "Fast (Mailbox)" };
-        int vsync_idx = 1;
-        if (g_settings.vsync == VSYNC_OFF) vsync_idx = 0;
-        else if (g_settings.vsync == VSYNC_ON) vsync_idx = 1;
-        else if (g_settings.vsync == VSYNC_FAST) vsync_idx = 2;
-        if (ImGui::Combo("VSync", &vsync_idx, vsync_items, 3)) {
-            if (vsync_idx == 0) g_settings.vsync = VSYNC_OFF;
-            else if (vsync_idx == 1) g_settings.vsync = VSYNC_ON;
-            else g_settings.vsync = VSYNC_FAST;
-        }
-
-        ImGui::Separator();
-
-        // 5. Audio Device + Test Sound + Master Volume
-        char audio_devs[16][128];
-        int audio_count = audio_devices_list(audio_devs, 16);
-        const char *cur_audio = audio_device_get();
-        if (!cur_audio || !cur_audio[0]) cur_audio = "System Default";
-        if (ImGui::BeginCombo("Audio Device", cur_audio)) {
-            for (int i = 0; i < audio_count; i++) {
-                bool sel = (strcmp(cur_audio, audio_devs[i]) == 0);
-                if (ImGui::Selectable(audio_devs[i], sel)) {
-                    const char *dev = (strcmp(audio_devs[i], "System Default") == 0) ? "" : audio_devs[i];
-                    audio_device_set(dev);
-                    snprintf(g_settings.audio_device, sizeof(g_settings.audio_device), "%s", dev);
+            // 3. Resolution
+            WinSize sizes[WINSIZE_MAX];
+            int size_count = winsize_list(sizes, g_settings.fullscreen);
+            WinSize eff = winsize_effective(g_settings.fullscreen);
+            char cur_res_label[64];
+            winsize_name(eff, "native", cur_res_label, sizeof(cur_res_label));
+            if (ImGui::BeginCombo("Resolution", cur_res_label)) {
+                for (int i = 0; i < size_count; i++) {
+                    char buf[64];
+                    winsize_name(sizes[i], "native", buf, sizeof(buf));
+                    bool sel = (sizes[i].w == eff.w && sizes[i].h == eff.h);
+                    if (ImGui::Selectable(buf, sel)) {
+                        g_settings.window_w = sizes[i].w;
+                        g_settings.window_h = sizes[i].h;
+                        atomic_store(&s_req_apply, true);
+                    }
                 }
+                ImGui::EndCombo();
             }
-            ImGui::EndCombo();
-        }
-        if (ImGui::Button("Test Sound")) {
-            audio_play_test_chime();
-        }
-        float vol = audio_volume_get();
-        if (ImGui::SliderFloat("Master Volume", &vol, 0.0f, 1.0f, "%.2f")) {
-            audio_volume_set(vol);
-            g_settings.volume = vol;
-        }
 
-        ImGui::Separator();
+            // 4. VSync
+            const char *vsync_items[] = { "On (FIFO)", "Fast (Mailbox)", "Adaptive", "Off" };
+            int vsync_idx = g_settings.vsync;
+            if (vsync_idx < 0 || vsync_idx >= VSYNC_COUNT) {
+                vsync_idx = VSYNC_DEFAULT;
+            }
+            if (ImGui::Combo("VSync", &vsync_idx, vsync_items, VSYNC_COUNT)) {
+                g_settings.vsync = vsync_idx;
+            }
 
-        // 6. Performance
-        ImGui::Checkbox("Async Shaders", &g_settings.async_shaders);
-        ImGui::Text("FPS: %.1f", io.Framerate);
+            ImGui::Separator();
 
-        ImGui::Separator();
+            // 5. Audio Device + Test Sound + Master Volume
+            char audio_devs[16][128];
+            int audio_count = audio_devices_list(audio_devs, 16);
+            const char *cur_audio = audio_device_get();
+            if (!cur_audio || !cur_audio[0]) cur_audio = "System Default";
+            if (ImGui::BeginCombo("Audio Device", cur_audio)) {
+                for (int i = 0; i < audio_count; i++) {
+                    bool sel = (strcmp(cur_audio, audio_devs[i]) == 0);
+                    if (ImGui::Selectable(audio_devs[i], sel)) {
+                        const char *dev = (strcmp(audio_devs[i], "System Default") == 0) ? "" : audio_devs[i];
+                        audio_device_set(dev);
+                        snprintf(g_settings.audio_device, sizeof(g_settings.audio_device), "%s", dev);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            if (ImGui::Button("Test Sound")) {
+                audio_play_test_chime();
+            }
+            float vol = audio_volume_get();
+            if (ImGui::SliderFloat("Master Volume", &vol, 0.0f, 1.0f, "%.2f")) {
+                audio_volume_set(vol);
+                g_settings.volume = vol;
+            }
 
-        // 7. Actions
-        if (ImGui::Button("Resume Game")) {
-            atomic_store(&s_open, false);
+            ImGui::Separator();
+
+            // 6. Performance
+            ImGui::Checkbox("Async Shaders", &g_settings.async_shaders);
+            const char *perf_items[] = { "Off", "FPS Only", "FPS + Stats" };
+            int perf_idx = g_settings.perf_overlay;
+            if (perf_idx < 0 || perf_idx > PERF_FULL) {
+                perf_idx = PERF_OFF;
+            }
+            if (ImGui::Combo("Performance Overlay", &perf_idx, perf_items, 3)) {
+                g_settings.perf_overlay = perf_idx;
+                settings_save();
+            }
+            ImGui::Text("FPS: %.1f", io.Framerate);
+
+            ImGui::Separator();
+
+            // 7. Actions
+            if (ImGui::Button("Resume Game")) {
+                atomic_store(&s_open, false);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Save Settings")) {
+                settings_save();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Quit Game")) {
+                SDL_Event q = {};
+                q.type = SDL_EVENT_QUIT;
+                SDL_PushEvent(&q);
+            }
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Save Settings")) {
-            settings_save();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Quit Game")) {
-            SDL_Event q = {};
-            q.type = SDL_EVENT_QUIT;
-            SDL_PushEvent(&q);
-        }
+        ImGui::End();
     }
-    ImGui::End();
 
     ImGui::Render();
     vk_imgui_render_draw_data(ImGui::GetDrawData(), cmd);
