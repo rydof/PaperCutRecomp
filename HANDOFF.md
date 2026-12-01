@@ -93,3 +93,9 @@ condition (LIFO layout attribute bits / game-state gate) is unverified.
 - **Step4 virtual-time (guest tick/clock fixed step per presented frame; identical baseline hashes): NOT done.** `hid_frame_now_ms` already frame-count for HID input; rendering dt + `plat_now_ns` audio not; `PAPERCUT_AUDIO_OFF` falsified. 
 - **Step5 A/B held/repeated press at later frames long timeout: NOT reached.** `response_detected=false`.
 - make test rc=0; make -j4 papercut; no generated/ changes; no committed temp diagnostics; pushed wip/sharedmem-input. NOT claiming response_detected=true.
+
+## Step3 partial: perf record (diagnostics/FNPROF OFF; papercut -O1; generated pcgame.so -O0)
+- `perf record -F 99` short headless run (2571 samples), perf available.
+- **top10:** rt_dispatch 7.00%; f_7000fc6b10(pcgame) 6.48%; f_700105eea8 4.32%; subs64(pcgame) 3.91%; f_70006c97e8 3.34%; loader_load(papercut,startup) 3.04%; libc 3.03%; libc 1.90%; f_7002850410 1.77%; cond_wait 1.66%.
+- **Optimization confirmed:** host `papercut` CFLAGS `-O1 -g`; generated `pcgame.so` built `-O0 -fPIC` (Makefile 165/169) AND generated/ is read-only per task; `subs64` + `rt_dispatch` host + `-O0` generated are biggest slices. 
+- guest-CPU vs host-rendering vs waiting split not separated; `cond_wait` ~1.66%. **Biggest slice NOT fixed** (can't safely edit generated; no scoped render rewrite). Steps2/4/5 still not done. make test rc=0.
