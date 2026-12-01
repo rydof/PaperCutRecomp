@@ -4040,7 +4040,9 @@ int ui_run(void) {
             if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
                 (e.key.scancode == SDL_SCANCODE_F11 ||
                  (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))) {
-                SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+                g_settings.fullscreen = !g_settings.fullscreen;
+                winsize_apply(window);
+                settings_save();
                 continue;
             }
             window_event_log(&e);

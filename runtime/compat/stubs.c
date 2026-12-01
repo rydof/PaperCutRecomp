@@ -17,7 +17,7 @@
 #include "rt.h"
 
 // Backend data the ported code reads and writes.
-Settings g_settings = { .gpu = -1, .vsync = VSYNC_DEFAULT, .hdr = HDR_OFF, .async_shaders = true };
+__attribute__((weak)) Settings g_settings = { .gpu = -1, .vsync = VSYNC_DEFAULT, .hdr = HDR_OFF, .async_shaders = true };
 GameSites g_site;
 FgVk g_fg_vk;
 _Atomic uint64_t g_perfcount[PC_COUNT];
@@ -40,6 +40,7 @@ uint64_t shader_code_hash(const uint8_t *code, size_t max_size, int stage, uint3
 // prototypes that may drift from the backend; callers only observe a "feature unavailable" answer.
 long papercut_nvn_noop(void) { return 0; }
 #define STUB(name) __asm__(".globl " #name "\n.set " #name ", papercut_nvn_noop\n")
+#define WEAK_STUB(name) __asm__(".weak " #name "\n.set " #name ", papercut_nvn_noop\n")
 
 // The present shader's readback reaches this bridge as RGBA8; write it with the same PNG encoder as real frames.
 bool rt_save_png(const char *path, const unsigned char *rgba, int w, int h) {
@@ -160,14 +161,14 @@ __attribute__((weak)) void input_frame(uint64_t frame) { (void)frame; }
 __attribute__((weak)) void input_handle_event(const void *e) { (void)e; }
 STUB(input_mouse_update);
 STUB(input_user_blocked);
-STUB(menu_apply_window_requests);
-STUB(menu_handle_event);
-STUB(menu_is_open);
-STUB(menu_render);
-STUB(menu_render_needed);
-STUB(menu_test_close);
-STUB(menu_test_open);
-STUB(menu_tex_known);
+WEAK_STUB(menu_apply_window_requests);
+WEAK_STUB(menu_handle_event);
+WEAK_STUB(menu_is_open);
+WEAK_STUB(menu_render);
+WEAK_STUB(menu_render_needed);
+WEAK_STUB(menu_test_close);
+WEAK_STUB(menu_test_open);
+WEAK_STUB(menu_tex_known);
 STUB(motion_before_sdl_init);
 STUB(mvec_camera);
 STUB(mvec_camera_now);
@@ -217,7 +218,7 @@ STUB(rt_reboot_requested);
 STUB(rt_temporal_upscaler);
 STUB(rt_window_icon);
 STUB(rt_xess);
-void settings_load(void) {
+__attribute__((weak)) void settings_load(void) {
     g_settings.gpu = -1;
     g_settings.vsync = VSYNC_DEFAULT;
     g_settings.hdr = HDR_OFF;
@@ -250,19 +251,19 @@ STUB(vk_hdr_record);
 STUB(vk_hdr_source);
 STUB(vk_hdr_tonemap_source);
 STUB(weather_frame);
-STUB(winsize_apply);
-STUB(winsize_config_active);
-STUB(winsize_config_size);
-WinSize winsize_effective(bool fullscreen) {
+WEAK_STUB(winsize_apply);
+WEAK_STUB(winsize_config_active);
+WEAK_STUB(winsize_config_size);
+__attribute__((weak)) WinSize winsize_effective(bool fullscreen) {
     (void)fullscreen;
     int w = g_settings.window_w > 0 ? g_settings.window_w : 1280;
     int h = g_settings.window_h > 0 ? g_settings.window_h : 720;
     return (WinSize){w, h};
 }
-STUB(winsize_refresh);
-STUB(winsize_refresh_rate);
-STUB(winsize_start_display);
-STUB(winsize_virtual);
+WEAK_STUB(winsize_refresh);
+WEAK_STUB(winsize_refresh_rate);
+WEAK_STUB(winsize_start_display);
+WEAK_STUB(winsize_virtual);
 STUB(xess_available);
 STUB(xess_dispatch);
 STUB(xess_jitter_phases);

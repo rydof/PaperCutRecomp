@@ -1,0 +1,198 @@
+#include "compat/settings.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+Settings g_settings;
+
+static void settings_set_defaults(void) {
+    memset(&g_settings, 0, sizeof(g_settings));
+    g_settings.fullscreen = false;
+    g_settings.fullscreen_mode = FSMODE_BORDERLESS;
+    g_settings.display = 0;
+    g_settings.display_name[0] = '\0';
+    g_settings.window_w = 1280;
+    g_settings.window_h = 720;
+    g_settings.render_scale = RSCALE_100;
+    g_settings.volume = 1.0f;
+    g_settings.audio_device[0] = '\0';
+    g_settings.audio_output = AUDIO_OUT_STEREO;
+    g_settings.reverb = true;
+    g_settings.movie_audio = true;
+    g_settings.shrine_sensor_volume = 100;
+    g_settings.music_volume = 100;
+    g_settings.fps_limit = FPS_DEFAULT;
+    g_settings.vsync = VSYNC_FAST;
+    g_settings.rumble = true;
+    g_settings.rumble_strength = RUMBLE_STRENGTH_DEFAULT;
+    g_settings.gpu = -1;
+    g_settings.day_cycle_length = DAY_CYCLE_DEFAULT;
+    g_settings.stick_cam_x = STICK_CAM_DEFAULT;
+    g_settings.stick_cam_y = STICK_CAM_DEFAULT;
+    g_settings.stick_deadzone[0] = STICK_DEADZONE_DEFAULT;
+    g_settings.stick_deadzone[1] = STICK_DEADZONE_DEFAULT;
+    g_settings.mouse_sens = MOUSE_SENS_DEFAULT;
+    g_settings.mouse_sens_y = 1.0f;
+    g_settings.motion_sens = 1.0f;
+    g_settings.motion_sens_y = 1.0f;
+    g_settings.async_shaders = true;
+    g_settings.hdr = HDR_OFF;
+    g_settings.fov = 100;
+    g_settings.hud_size = 100;
+    g_settings.menu_speed = 100;
+    g_settings.haze = 100;
+    g_settings.haze_low = -1;
+    g_settings.bloom = true;
+    g_settings.depth_of_field = true;
+    g_settings.map_zoom_blur = true;
+    g_settings.ambient_occlusion = true;
+    g_settings.grass = true;
+    g_settings.grass_quads = true;
+    g_settings.lens_flare = true;
+    g_settings.colour_vision_strength = COLOUR_VISION_STRENGTH_DEFAULT;
+    g_settings.weapon_wear = 100;
+    g_settings.stamina_drain = 100;
+    g_settings.item_multiplier = 1;
+    g_settings.game_speed = 100;
+    g_settings.damage_taken = 100;
+    g_settings.damage_dealt = 100;
+    g_settings.menu_text_size = 100;
+    g_settings.show_launcher = true;
+}
+
+const char *settings_file(void) {
+    const char *env = getenv("PAPERCUT_INI");
+    if (env && env[0]) return env;
+    return "papercut.ini";
+}
+
+static char *trim_ws(char *s) {
+    while (*s && isspace((unsigned char)*s)) s++;
+    size_t len = strlen(s);
+    while (len > 0 && isspace((unsigned char)s[len - 1])) {
+        s[--len] = '\0';
+    }
+    return s;
+}
+
+static bool parse_bool(const char *v) {
+    if (strcmp(v, "1") == 0 || strcmp(v, "true") == 0 || strcmp(v, "yes") == 0 || strcmp(v, "on") == 0)
+        return true;
+    return false;
+}
+
+static float clampf_01(float v) {
+    if (v < 0.0f) return 0.0f;
+    if (v > 1.0f) return 1.0f;
+    return v;
+}
+
+static void settings_apply_kv(const char *key, const char *val) {
+    if (strcmp(key, "fullscreen") == 0) {
+        g_settings.fullscreen = parse_bool(val);
+    } else if (strcmp(key, "fullscreen_mode") == 0) {
+        if (strcmp(val, "auto") == 0) g_settings.fullscreen_mode = FSMODE_AUTO;
+        else if (strcmp(val, "borderless") == 0) g_settings.fullscreen_mode = FSMODE_BORDERLESS;
+        else if (strcmp(val, "exclusive") == 0) g_settings.fullscreen_mode = FSMODE_EXCLUSIVE;
+    } else if (strcmp(key, "window_w") == 0) {
+        int w = atoi(val);
+        if (w >= 0) g_settings.window_w = w;
+    } else if (strcmp(key, "window_h") == 0) {
+        int h = atoi(val);
+        if (h >= 0) g_settings.window_h = h;
+    } else if (strcmp(key, "display") == 0) {
+        int d = atoi(val);
+        if (d >= 0) g_settings.display = d;
+    } else if (strcmp(key, "display_name") == 0) {
+        snprintf(g_settings.display_name, sizeof(g_settings.display_name), "%s", val);
+    } else if (strcmp(key, "vsync") == 0) {
+        if (strcmp(val, "off") == 0) g_settings.vsync = VSYNC_OFF;
+        else if (strcmp(val, "on") == 0) g_settings.vsync = VSYNC_ON;
+        else if (strcmp(val, "fast") == 0) g_settings.vsync = VSYNC_FAST;
+        else if (strcmp(val, "adaptive") == 0) g_settings.vsync = VSYNC_ADAPTIVE;
+    } else if (strcmp(key, "async_shaders") == 0) {
+        g_settings.async_shaders = parse_bool(val);
+    } else if (strcmp(key, "volume") == 0) {
+        g_settings.volume = clampf_01((float)atof(val));
+    } else if (strcmp(key, "audio_device") == 0) {
+        snprintf(g_settings.audio_device, sizeof(g_settings.audio_device), "%s", val);
+    } else if (strcmp(key, "show_launcher") == 0) {
+        g_settings.show_launcher = parse_bool(val);
+    }
+}
+
+void settings_load(void) {
+    settings_set_defaults();
+
+    FILE *f = fopen(settings_file(), "r");
+    if (!f) return;
+
+    char line[1024];
+    while (fgets(line, sizeof(line), f)) {
+        char *s = trim_ws(line);
+        if (s[0] == '\0' || s[0] == '#' || s[0] == ';' || s[0] == '[') continue;
+
+        char *eq = strchr(s, '=');
+        if (!eq) continue;
+        *eq = '\0';
+
+        char *key = trim_ws(s);
+        char *val = trim_ws(eq + 1);
+        if (key[0] == '\0') continue;
+
+        settings_apply_kv(key, val);
+    }
+
+    fclose(f);
+}
+
+void settings_reload(void) {
+    settings_load();
+}
+
+static const char *fsmode_str(int mode) {
+    switch (mode) {
+    case FSMODE_AUTO: return "auto";
+    case FSMODE_EXCLUSIVE: return "exclusive";
+    case FSMODE_BORDERLESS:
+    default: return "borderless";
+    }
+}
+
+static const char *vsync_str(int vsync) {
+    switch (vsync) {
+    case VSYNC_OFF: return "off";
+    case VSYNC_ON: return "on";
+    case VSYNC_ADAPTIVE: return "adaptive";
+    case VSYNC_FAST:
+    default: return "fast";
+    }
+}
+
+bool settings_save_to(const char *path) {
+    if (!path || !path[0]) return false;
+    FILE *f = fopen(path, "w");
+    if (!f) return false;
+
+    fprintf(f, "# PaperCutRecomp settings\n");
+    fprintf(f, "fullscreen=%d\n", g_settings.fullscreen ? 1 : 0);
+    fprintf(f, "fullscreen_mode=%s\n", fsmode_str(g_settings.fullscreen_mode));
+    fprintf(f, "window_w=%d\n", g_settings.window_w);
+    fprintf(f, "window_h=%d\n", g_settings.window_h);
+    fprintf(f, "display=%d\n", g_settings.display);
+    fprintf(f, "display_name=%s\n", g_settings.display_name);
+    fprintf(f, "vsync=%s\n", vsync_str(g_settings.vsync));
+    fprintf(f, "async_shaders=%d\n", g_settings.async_shaders ? 1 : 0);
+    fprintf(f, "volume=%.3f\n", g_settings.volume);
+    fprintf(f, "audio_device=%s\n", g_settings.audio_device);
+    fprintf(f, "show_launcher=%d\n", g_settings.show_launcher ? 1 : 0);
+
+    fclose(f);
+    return true;
+}
+
+void settings_save(void) {
+    settings_save_to(settings_file());
+}

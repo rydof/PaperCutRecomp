@@ -122,6 +122,7 @@ typedef struct {
     int frame_gen;       // FG_*: frame generation, a frame made between each two the game draws
     int frame_gen_mult;  // FG_MULT_MIN..FG_MULT_MAX: frames on screen for each drawn (DLSS's multi frame generation)
     float volume;        // master volume, 1 = 100%
+    char audio_device[128]; // preferred audio output device name ("": System Default)
     int audio_output;    // AUDIO_OUT_*: Stereo, Surround 5.1, or 3D Headphones
     bool reverb;         // room reverb effect
     bool movie_audio;
@@ -288,6 +289,7 @@ typedef struct {
     int text_speed;      // TEXT_SPEED_*: dialogue text appearance speed (Normal, Fast, Instant)
     bool menu_tip_seen;  // the start screen's one-time "how to open the menu" note was shown (first PLAY ever)
     bool camera_keep_stealth;  // Gameplay > Keep crouch after camera (runtime/camera_stealth.c)
+    bool show_launcher;  // show launcher / config window on startup
 } Settings;
 
 enum { HEALTH_REGEN_OFF, HEALTH_REGEN_SLOW, HEALTH_REGEN_NORMAL, HEALTH_REGEN_FAST, HEALTH_REGEN_COUNT };

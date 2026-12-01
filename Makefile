@@ -13,7 +13,7 @@ RUNTIME_SOURCES = runtime/main.c runtime/loader.c runtime/dispatch.c runtime/gam
 	runtime/hle/setjmp.c runtime/services/vi.c runtime/services/am.c runtime/services/fs.c \
 	runtime/services/hid.c runtime/hid_sdl.c runtime/services/nvdrv.c runtime/services/audio.c runtime/services/set.c \
 	runtime/frame.c runtime/real_frame.c runtime/ui_synthetic.c runtime/ui_backend.c runtime/romfs_image.c runtime/platform/linux.c \
-	runtime/hle/binder.c runtime/trace.c runtime/compat/stubs.c
+	runtime/hle/binder.c runtime/trace.c runtime/compat/stubs.c runtime/settings.c runtime/window_size.c
 # NVN HLE + Vulkan backend, ported from SavageWindsRecomp. BOTW-only features are stubbed in runtime/compat.
 NVN_SOURCES = runtime/nvn/nvn_boot.c runtime/nvn/astc.c runtime/nvn/cmdbuf.c runtime/nvn/formats.c \
 	runtime/nvn/objects.c runtime/nvn/program_bind.c runtime/nvn/tegra.c runtime/nvn/maxwell/translate.c \
@@ -29,7 +29,7 @@ RUNTIME_LIBS = -ldl -lpthread -lm $(SDL3_LIBS) -lvulkan -lshaderc_shared -lz -ls
 GAME_C_SOURCES := $(shell find $(GEN) -type f -name '*.c' 2>/dev/null | sort)
 GAME_OBJECTS := $(patsubst $(GEN)/%.c,build/pcgame/%.o,$(GAME_C_SOURCES)) build/pcgame/gamelib_entry.o
 
-.PHONY: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe probe-scenarios test test runtime-objs papercut pcgame probe gen gen-objs run
+.PHONY: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-settings test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe probe-scenarios test test runtime-objs papercut pcgame probe gen gen-objs run
 
 test-layout:
 	$(PYTHON) -m unittest tools.test_nso tools.test_layout -v
@@ -154,9 +154,19 @@ build/nvn/vulkan/vma.o: runtime/nvn/vulkan/vma.cpp
 
 NVN_OBJECTS := $(patsubst runtime/nvn/%.c,build/nvn/%.o,$(filter %.c,$(NVN_SOURCES))) build/nvn/vulkan/vma.o
 
-papercut: $(RUNTIME_SOURCES) $(NVN_OBJECTS)
+UI_CXX_SOURCES = third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp \
+	third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp \
+	third_party/imgui/backends/imgui_impl_vulkan.cpp \
+	runtime/nvn/vulkan/imgui_glue.cpp runtime/ui/paper_theme.cpp runtime/ui/ui_menu.cpp
+UI_CXX_OBJECTS = $(patsubst %.cpp,build/ui/%.o,$(UI_CXX_SOURCES))
+
+build/ui/%.o: %.cpp
+	@mkdir -p $(dir $@)
+	clang++ -std=c++17 $(CFLAGS) $(SDL3_CFLAGS) $(NVN_INCLUDES) -I. -Iruntime -Ithird_party/imgui -Ithird_party/imgui/backends -c $< -o $@
+
+papercut: $(RUNTIME_SOURCES) $(NVN_OBJECTS) $(UI_CXX_OBJECTS)
 	@mkdir -p build
-	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -rdynamic $(SDL3_CFLAGS) -I. -Iruntime -o build/papercut $(RUNTIME_SOURCES) $(NVN_OBJECTS) $(RUNTIME_LIBS)
+	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -rdynamic $(SDL3_CFLAGS) -I. -Iruntime -o build/papercut $(RUNTIME_SOURCES) $(NVN_OBJECTS) $(UI_CXX_OBJECTS) $(RUNTIME_LIBS)
 
 run: papercut pcgame
 	PAPERCUT_NVN_UI=1 build/papercut
@@ -210,4 +220,9 @@ test-kernel:
 	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_ipc tests/test_ipc.c runtime/ipc.c
 	build/test/test_ipc
 
-test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-frame test-rt-save-png test-output-scale test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe
+test-settings:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -Iruntime/compat -o build/test/test_settings tests/test_settings.c runtime/settings.c -lm
+	build/test/test_settings
+
+test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-output-scale test-settings test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe
