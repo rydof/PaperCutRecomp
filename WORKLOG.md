@@ -159,3 +159,7 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 ## Iteration 27 (Step 1: Eliminate hid_call_real symbol-table scans)
 - Gated `nn::hid::GetNpadStyleSet`/`GetNpadState*`/`GetNpadStates*` in `hle_lookup_impl` (`runtime/dispatch.c`) behind `PAPERCUT_HID_HLE` with TDD test in `tests/test_hle_binding.c`, and added a 16-entry symbol cache in `hid_call_real` (`runtime/services/hid.c`).
 - `make test` rc=0; 95s real-time playable-level run improved from 31.9 fps (avg 31.34ms, p50 31.82ms, 96.4% CPU) to 59.2 fps (avg 16.90ms, p50 16.68ms, p95 27.59ms, max 35.07ms, 80.3% CPU).
+
+## Iteration 28 (Step 2: Lock-free per-thread rt_dispatch cache)
+- Added 8192-entry TLS direct-mapped cache with generation invalidation in `runtime/dispatch.c` (`rt_dispatch`, `dispatch_init`, `dispatch_override`) and TDD tests in `tests/test_dispatch.c`.
+- `make test-runtime test-hle-binding` rc=0; 95s real-time playable-level run improved to 59.8-59.9 fps (frames 5000..5500: avg 16.70ms, p50 16.66ms, p95 23.86ms, p99 26.93ms, max 33.69ms, 74.3% CPU).

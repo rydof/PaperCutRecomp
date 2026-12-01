@@ -18,6 +18,7 @@ static int ntables;
 typedef struct { uint64_t addr; GuestFn fn; } FnOverride;
 static FnOverride overrides[MAX_OVERRIDES];
 static int noverrides;
+static uint32_t g_dispatch_gen = 1;
 
 #define MAX_HLE 8192
 typedef struct { const char *name; HostFn fn; } HleSlot;
@@ -172,15 +173,21 @@ void dispatch_init(const PcGameTables *g) {
         uint64_t n = *m->fn_count;
         if (n) tables[ntables++] = (FnTable){m->fn_addrs, m->fn_ptrs, n, m->fn_addrs[0], m->fn_addrs[n - 1]};
     }
+    __atomic_fetch_add(&g_dispatch_gen, 1, __ATOMIC_RELEASE);
 }
 
 void dispatch_override(uint64_t addr, GuestFn fn) {
     for (int i = 0; i < noverrides; i++)
-        if (overrides[i].addr == addr) { overrides[i].fn = fn; return; }
+        if (overrides[i].addr == addr) {
+            overrides[i].fn = fn;
+            __atomic_fetch_add(&g_dispatch_gen, 1, __ATOMIC_RELEASE);
+            return;
+        }
     if (noverrides == MAX_OVERRIDES) __builtin_trap();
     overrides[noverrides].addr = addr;
     overrides[noverrides].fn = fn;
     noverrides++;
+    __atomic_fetch_add(&g_dispatch_gen, 1, __ATOMIC_RELEASE);
 }
 
 GuestFn dispatch_lookup(uint64_t addr) {
@@ -217,6 +224,18 @@ void rt_dispatch(Cpu *c) {
             return;
         }
     }
+    static __thread struct { uint64_t addr; GuestFn fn; } tls_cache[8192];
+    static __thread uint32_t tls_gen;
+    uint32_t gen = __atomic_load_n(&g_dispatch_gen, __ATOMIC_ACQUIRE);
+    if (__builtin_expect(tls_gen != gen, 0)) {
+        memset(tls_cache, 0, sizeof tls_cache);
+        tls_gen = gen;
+    }
+    uint32_t idx = (uint32_t)(((pc >> 2) ^ (pc >> 15)) & 8191u);
+    if (__builtin_expect(tls_cache[idx].addr == pc, 1)) {
+        tls_cache[idx].fn(c);
+        return;
+    }
     GuestFn f = dispatch_lookup(pc);
     if (!f) {
         trace_guest_fault(c, "unmapped jump", pc);
@@ -225,6 +244,8 @@ void rt_dispatch(Cpu *c) {
         FATAL("no function at %llx (lr=%llx %s+%llx)\n", (unsigned long long)pc,
               (unsigned long long)c->x[30], s ? s : "?", (unsigned long long)off);
     }
+    tls_cache[idx].addr = pc;
+    tls_cache[idx].fn = f;
     f(c);
 }
 
