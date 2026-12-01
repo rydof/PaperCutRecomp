@@ -228,6 +228,28 @@ int main(void) {
         free(shmem);
     }
 
+    {
+        Service *hid = hid_service_new();
+        assert(hid != NULL);
+        const uint32_t cmds[] = { 121, 124, 200, 201, 204, 205 };
+        for (size_t i = 0; i < sizeof cmds / sizeof cmds[0]; i++) {
+            IpcReq req = { .cmd = cmds[i] };
+            IpcResp resp = { 0 };
+            hid->handler(hid, &req, &resp);
+            assert(resp.result == 0);
+        }
+        IpcReq req203 = { .cmd = 203 };
+        IpcResp resp203 = { 0 };
+        hid->handler(hid, &req203, &resp203);
+        assert(resp203.result == 0);
+        assert(resp203.nobjects == 1 && resp203.objects[0] != NULL);
+        Service *vib = resp203.objects[0];
+        IpcReq req_act = { .cmd = 0 };
+        IpcResp resp_act = { 0 };
+        vib->handler(vib, &req_act, &resp_act);
+        assert(resp_act.result == 0);
+    }
+
     puts("test_hid_service: OK");
     return 0;
 }

@@ -251,6 +251,18 @@ static void applet_resource_handler(Service *s, IpcReq *req, IpcResp *resp) {
     resp->copy_handles[resp->ncopy++] = g_hid_shared_memory_handle;
 }
 
+__attribute__((weak)) KEvent *kernel_create_event_pair(uint32_t *w, uint32_t *r) {
+    if (w) *w = 0;
+    if (r) *r = 0;
+    return NULL;
+}
+
+static void active_vibration_device_list_handler(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    (void)req;
+    resp->result = 0;
+}
+
 static void hid_impl(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     if (req->cmd == 0) {
@@ -269,6 +281,51 @@ static void hid_impl(Service *s, IpcReq *req, IpcResp *resp) {
         return;
     }
     if (req->cmd == 120) {  // SetNpadJoyHoldType: accept the host's default; there is no controller backend.
+        return;
+    }
+    switch (req->cmd) {
+    case 66: case 67: case 69: case 70: case 72: case 79: case 81:
+        return;
+    case 68:
+        OUT(uint8_t, 0) = 0;
+        resp_size(resp, 1);
+        return;
+    case 80:
+        OUT(uint32_t, 0) = 0;
+        resp_size(resp, 4);
+        return;
+    case 106: {  // AcquireNpadStyleSetUpdateEventHandle
+        uint32_t w = 0, r = 0;
+        kernel_create_event_pair(&w, &r);
+        resp->copy_handles[resp->ncopy++] = r;
+        return;
+    }
+    case 107: case 122: case 123: case 124: case 125: case 126: case 127: case 128: case 130: case 1000:
+        return;
+    case 108:
+        OUT(uint64_t, 0) = 1;
+        resp_size(resp, 8);
+        return;
+    case 121: case 129: case 1001:
+        OUT(int64_t, 0) = 0;
+        resp_size(resp, 8);
+        return;
+    case 200:  // GetVibrationDeviceInfo
+        OUT(uint32_t, 0) = 1;
+        OUT(uint32_t, 4) = 1;
+        resp_size(resp, 8);
+        return;
+    case 202:  // GetActualVibrationValue
+        resp_size(resp, 16);
+        return;
+    case 203:  // CreateActiveVibrationDeviceList
+        ipc_return_object(resp, service_new("IActiveVibrationDeviceList", active_vibration_device_list_handler, NULL));
+        return;
+    case 205:  // IsVibrationPermitted
+        OUT(uint8_t, 0) = 1;
+        resp_size(resp, 1);
+        return;
+    case 201: case 204: case 206: case 207: case 208: case 209: case 210:
         return;
     }
     LOG("[hid] cmd %u unsupported\n", req->cmd);

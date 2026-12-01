@@ -116,3 +116,7 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Fixed `nvnTextureGetMemoryPool` in `runtime/nvn/objects.c` / `nvn.h` to return `TEX->pool_guest` instead of `0` (fixes `signal 11 addr=0x158` when freeing loading-screen textures).
 - Added `runtime/nvn/nvn.h` prerequisite to `build/nvn/%.o` in `Makefile`.
 - Verified with `SAVAGEWIND_GPU=1`: passed `t=114s`, reached frame 1691, finished RomFS loading, and hit `[hid] cmd 203 unsupported` (`CreateActiveVibrationDeviceList`). Next: implement `hid` cmd 203+.
+
+## Iteration 19 (hid cmd 203 CreateActiveVibrationDeviceList + companion commands)
+- Added TDD test in `tests/test_hid_service.c` (failed on cmd 121 first, now passes) and implemented `hid` cmd 203 (`IActiveVibrationDeviceList`) + vibration/Npad/SixAxis companion commands in `runtime/services/hid.c`.
+- `make test-hid-service` rc=0. Next: run `SAVAGEWIND_GPU=1` past `t=174s` to reach the Title Screen.
