@@ -2,6 +2,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <sys/mman.h>
 
 #include "../hle.h"
 #include "../ipc.h"
@@ -65,6 +66,11 @@ uint64_t hid_inject_buttons(uint64_t now_ms) {
         unsigned long long v = strtoull(btns, &end, 0);
         if (end && *end == 0) {
             if (v == 1) v = HID_BUTTON_A;  // env "1" means the A button
+            const char *pulse = getenv("PAPERCUT_HID_PULSE_MS");
+            if (pulse && *pulse) {
+                unsigned long long p = strtoull(pulse, NULL, 0);
+                if (p > 0) return ((now_ms / p) % 2) ? (uint64_t)v : 0ull;
+            }
             return (uint64_t)v;
         }
     }
@@ -184,13 +190,16 @@ static void hid_shmem_write_npad(uint8_t *npad, uint32_t style, uint64_t sample,
         if (li == 2) attr |= (1u << 2) | (1u << 4); // JoyDual: left+right connected
         hid_shmem_write_lifo(lifo, sample, buttons, lx, ly, rx, ry, attr);
     }
-    // Empirical read location: game reads NpadFullKeyLifo at shared offset 0xdc08+id*0x5000
-    // (relative 0x4208 within the per-Npad 0x5000 block). Populate a FullKey LIFO there too.
-    hid_shmem_write_lifo(npad + 0x4208u, sample, buttons, lx, ly, rx, ry, HID_ATTR_CONNECTED);
+    uint32_t batt = 4;
+    memcpy(npad + 0x420cu, &batt, sizeof batt);
+    memcpy(npad + 0x4210u, &batt, sizeof batt);
+    memcpy(npad + 0x4214u, &batt, sizeof batt);
 }
 
 static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
     if (!g_hid_shmem) return;
+    int rw = getenv("PAPERCUT_HID_READ_WATCH") != NULL;
+    if (rw) mprotect(g_hid_shmem, HID_SHMEM_SIZE, PROT_READ | PROT_WRITE);
     uint64_t sample = ++g_hid_shmem_sample;
     uint64_t buttons = hid_inject_enabled() ? hid_inject_buttons(now_ms) : 0;
     int32_t lx = 0, ly = 0, rx = 0, ry = 0;
@@ -204,8 +213,12 @@ static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
     for (unsigned id = 0; id < 10; id++) {
         uint8_t *npad = g_hid_shmem + HID_NPAD_BASE + id * HID_NPAD_STRIDE;
         uint32_t style = 0;
-        if (id == 0) style = HID_STYLE_FULLKEY | HID_STYLE_HANDHELD | HID_STYLE_JOYDUAL | HID_STYLE_JOYLEFT | HID_STYLE_JOYRIGHT;
-        else if (id == 8) style = HID_STYLE_FULLKEY | HID_STYLE_HANDHELD | HID_STYLE_JOYDUAL | HID_STYLE_JOYLEFT | HID_STYLE_JOYRIGHT;
+        if (id == 0) {
+            const char *se = getenv("PAPERCUT_HID_STYLE");
+            style = (se && *se) ? (uint32_t)strtoul(se, NULL, 0) : HID_STYLE_JOYDUAL;
+        } else if (id == 8) {
+            style = HID_STYLE_HANDHELD;
+        }
         uint64_t b = (id == 0 || id == 8) ? buttons : 0;
         hid_shmem_write_npad(npad, style, sample, b, (id == 0 || id == 8) ? lx : 0,
                              (id == 0 || id == 8) ? ly : 0, (id == 0 || id == 8) ? rx : 0,
@@ -213,6 +226,38 @@ static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
     }
     (void)frame;
     (void)buttons;
+    if (rw) {
+        int rc = mprotect(g_hid_shmem, HID_SHMEM_SIZE, PROT_NONE);
+        static int logged;
+        if (!logged++) fprintf(stderr, "[hid-watch] mprotect(%p, 0x%x, PROT_NONE) -> %d\n", (void *)g_hid_shmem, HID_SHMEM_SIZE, rc);
+    }
+}
+
+bool rt_fault_watch(uint64_t fault_addr, uint64_t host_pc) {
+    (void)host_pc;
+    if (!g_hid_shmem || !getenv("PAPERCUT_HID_READ_WATCH")) return false;
+    uintptr_t base = (uintptr_t)g_hid_shmem;
+    if (fault_addr < base || fault_addr >= base + HID_SHMEM_SIZE) return false;
+    uintptr_t page = (uintptr_t)fault_addr & ~(uintptr_t)0xfff;
+    mprotect((void *)page, 0x1000, PROT_READ | PROT_WRITE);
+    uint64_t off = fault_addr - base;
+    if (off >= HID_NPAD_BASE) {
+        static unsigned npad_hits;
+        if (npad_hits++ < 30 || (npad_hits % 200 == 0)) {
+            uint64_t val = *(const volatile uint64_t *)(uintptr_t)(fault_addr & ~7ull);
+            fprintf(stderr, "[hid-watch-npad] hit #%u off=0x%llx val=0x%llx sample=%llu frame=%llu\n",
+                    npad_hits, (unsigned long long)off, (unsigned long long)val,
+                    (unsigned long long)g_hid_shmem_sample, (unsigned long long)g_hid_frame);
+        }
+    } else {
+        static unsigned hdr_hits;
+        if (hdr_hits++ < 5) {
+            fprintf(stderr, "[hid-watch-hdr] hit #%u off=0x%llx sample=%llu frame=%llu\n",
+                    hdr_hits, (unsigned long long)off,
+                    (unsigned long long)g_hid_shmem_sample, (unsigned long long)g_hid_frame);
+        }
+    }
+    return true;
 }
 
 void hid_shmem_on_map(KSharedMem *s) {
@@ -342,7 +387,7 @@ SERVICE("hid", hid_service_handler) {
 // title screen never accepts input. Supply one connected FullKey controller under the env gate; otherwise forward to
 // the SDK exactly as before.
 HLE_FUNC("_ZN2nn3hid15GetNpadStyleSetERKj", hle_get_npad_style_set) {
-    if (!hid_inject_enabled()) {
+    if (!getenv("PAPERCUT_HID_HLE")) {
         hid_call_real(c, "_ZN2nn3hid15GetNpadStyleSetERKj");
         return;
     }
@@ -354,7 +399,7 @@ HLE_FUNC("_ZN2nn3hid15GetNpadStyleSetERKj", hle_get_npad_style_set) {
 }
 
 HLE_FUNC("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj", hle_get_npad_states_fullkey) {
-    if (!hid_inject_enabled()) {
+    if (!getenv("PAPERCUT_HID_HLE")) {
         hid_call_real(c, "_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj");
         return;
     }
@@ -370,7 +415,7 @@ HLE_FUNC("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj", hle_get_npad_
 }
 
 HLE_FUNC("_ZN2nn3hid12GetNpadStateEPNS0_16NpadFullKeyStateERKj", hle_get_npad_state_fullkey) {
-    if (!hid_inject_enabled()) {
+    if (!getenv("PAPERCUT_HID_HLE")) {
         hid_call_real(c, "_ZN2nn3hid12GetNpadStateEPNS0_16NpadFullKeyStateERKj");
         return;
     }
@@ -384,7 +429,7 @@ HLE_FUNC("_ZN2nn3hid12GetNpadStateEPNS0_16NpadFullKeyStateERKj", hle_get_npad_st
 }
 
 static void hid_inject_states(Cpu *c, const char *real_name, const char *label) {
-    if (!hid_inject_enabled()) {
+    if (!getenv("PAPERCUT_HID_HLE")) {
         hid_call_real(c, real_name);
         return;
     }
@@ -400,7 +445,7 @@ static void hid_inject_states(Cpu *c, const char *real_name, const char *label) 
 }
 
 static void hid_inject_state(Cpu *c, const char *real_name, const char *label) {
-    if (!hid_inject_enabled()) {
+    if (!getenv("PAPERCUT_HID_HLE")) {
         hid_call_real(c, real_name);
         return;
     }

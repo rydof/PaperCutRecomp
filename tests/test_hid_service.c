@@ -188,12 +188,13 @@ int main(void) {
             uint32_t style = 0;
             unsigned npad = 0x9A00u + id * 0x5000u;
             memcpy(&style, shmem + npad, 4);
-            if (id == 0 || id == 8) {
-                assert(style & 0x01u); // FullKey
-                assert(style & 0x02u); // Handheld
-                assert(style & 0x04u); // JoyDual
-                assert(style & 0x08u); // JoyLeft
-                assert(style & 0x10u); // JoyRight
+            if (id == 0) {
+                assert(style == 0x04u); // JoyDual
+                uint32_t batt = 0;
+                memcpy(&batt, shmem + npad + 0x420cu, 4);
+                assert(batt == 4u);
+            } else if (id == 8) {
+                assert(style == 0x02u); // Handheld
             } else {
                 assert(style == 0);
             }
@@ -248,6 +249,16 @@ int main(void) {
         IpcResp resp_act = { 0 };
         vib->handler(vib, &req_act, &resp_act);
         assert(resp_act.result == 0);
+    }
+
+    {
+        setenv("PAPERCUT_HID_BUTTONS", "0x4c1", 1);
+        setenv("PAPERCUT_HID_PULSE_MS", "250", 1);
+        assert(hid_inject_buttons(0) == 0ull);
+        assert(hid_inject_buttons(250) == 0x4c1ull);
+        assert(hid_inject_buttons(500) == 0ull);
+        unsetenv("PAPERCUT_HID_PULSE_MS");
+        unsetenv("PAPERCUT_HID_BUTTONS");
     }
 
     puts("test_hid_service: OK");

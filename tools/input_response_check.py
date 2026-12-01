@@ -26,9 +26,11 @@ BINARY = ROOT / "build" / "papercut"
 def run_capture(path: Path, frame: int, hid: bool, timeout: int) -> None:
     env = os.environ.copy()
     env.update({
+        "SAVAGEWIND_GPU": "1",
         "PAPERCUT_NVN_UI": "1",
         "PAPERCUT_VK_HEADLESS": "1",
         "SAVAGEWIND_VK_NO_GMEM": "1",
+        "PAPERCUT_VIRTUAL_TIME": "1",
         "PAPERCUT_RT_SHOT": str(path),
         "PAPERCUT_RT_SHOT_AT": str(frame),
         "PAPERCUT_INPUT_RESPONSE_CHECK": "1",
@@ -40,9 +42,11 @@ def run_capture(path: Path, frame: int, hid: bool, timeout: int) -> None:
     if hid:
         env["PAPERCUT_HID_INJECT"] = "1"
         env["PAPERCUT_HID_BUTTONS"] = "1"
+        env["PAPERCUT_HID_PULSE_MS"] = "250"
     else:
         env.pop("PAPERCUT_HID_INJECT", None)
         env.pop("PAPERCUT_HID_BUTTONS", None)
+        env.pop("PAPERCUT_HID_PULSE_MS", None)
     cmd = ["setarch", "-R", str(BINARY), "extracted"]
     logf = path.with_suffix(".log")
     with logf.open("w") as log:
@@ -92,8 +96,8 @@ def metrics(a: np.ndarray, b: np.ndarray) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--frame", type=int, default=80)
-    ap.add_argument("--timeout", type=int, default=90)
+    ap.add_argument("--frame", type=int, default=3380)
+    ap.add_argument("--timeout", type=int, default=240)
     ap.add_argument("--threshold", type=float, default=15.0,
                     help="mean abs diff required to count as a response")
     args = ap.parse_args()

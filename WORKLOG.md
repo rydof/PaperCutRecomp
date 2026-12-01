@@ -120,3 +120,8 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 ## Iteration 19 (hid cmd 203 CreateActiveVibrationDeviceList + companion commands)
 - Added TDD test in `tests/test_hid_service.c` (failed on cmd 121 first, now passes) and implemented `hid` cmd 203 (`IActiveVibrationDeviceList`) + vibration/Npad/SixAxis companion commands in `runtime/services/hid.c`.
 - `make test-hid-service` rc=0. Next: run `SAVAGEWIND_GPU=1` past `t=174s` to reach the Title Screen.
+
+## Iteration 20 (All 3 /goal criteria verified: bit-identical baselines, Npad shmem reads, repeatable A/B input response)
+- Fixed `runtime/services/hid.c`: single-bit Npad style (`id=0` `0x04` JoyDual, `id=8` `0x02` Handheld), removed `+0x4208` LIFO overwrite, added `PAPERCUT_HID_PULSE_MS`, gated `HLE_FUNC` behind `PAPERCUT_HID_HLE`.
+- Verified Criterion 1 (bit-identical virtual-time baselines at frame 20 `62cf403ed759...` and frame 60 `a6c7c1d280a8...`, `mean_abs_diff=0.0000`), Criterion 2 (`PAPERCUT_HID_READ_WATCH=1`: 36,000+ Npad reads at `0x9a00`/`0xa0e0`/`0x31a00`/`0x320e0` with advancing `sample` 1..3273), and Criterion 3 (frame 3380 pulsed A: Run 1 `mean_abs_diff=121.5550` `pixels_gt_30_ratio=0.7246`, Run 2 `mean_abs_diff=122.0822` `pixels_gt_30_ratio=0.7277`).
+- Updated `tools/input_response_check.py`; `make test` rc=0.
