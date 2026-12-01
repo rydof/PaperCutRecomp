@@ -6,9 +6,9 @@
 
 #include "runtime/ipc.h"
 #include "runtime/platform.h"
+#include "runtime/services/audio.h"
 
 extern void audout_impl(Service *s, IpcReq *req, IpcResp *resp);
-extern void audout_pump(void);
 
 // The service creates kernel events for IAudioOut::RegisterBufferEvent; the unit test substitutes a dummy.
 static KObject dummy_event = {.type = KOBJ_EVENT};
@@ -142,6 +142,122 @@ int main(void) {
 
     audout_pump();
     assert(!dummy_event.signaled);
+
+    // StartAudioOut (cmd 1), StopAudioOut (cmd 2), GetAudioOutState (cmd 0)
+    req = (IpcReq){.cmd = 1};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0);
+
+    req = (IpcReq){.cmd = 0};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0 && resp.data_size >= 4 && read_u32(resp.data) == 0);
+
+    req = (IpcReq){.cmd = 2};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0);
+
+    req = (IpcReq){.cmd = 0};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0 && resp.data_size >= 4 && read_u32(resp.data) == 1);
+
+    // AppendAudioOutBuffer with a real AudioOutBuffer descriptor {next, samples, capacity, size, offset}
+    // 480 frames of stereo 16-bit PCM = 1920 bytes
+    uint8_t pcm_buf[2048];
+    memset(pcm_buf, 0x11, sizeof pcm_buf);
+    uint64_t desc[5] = {
+        0,                                      // next
+        (uint64_t)(uintptr_t)pcm_buf,           // samples
+        sizeof(pcm_buf),                        // capacity
+        1920,                                   // size (480 stereo frames)
+        64,                                     // offset
+    };
+    uint64_t tag2 = 0x7240002000ull;
+    memcpy(buffer_args, &tag2, sizeof tag2);
+    IpcBuf desc_buf = {.addr = (uint64_t)(uintptr_t)desc, .size = sizeof desc};
+    req = (IpcReq){.cmd = 3, .data = buffer_args, .data_size = sizeof buffer_args, .a = {desc_buf}, .na = 1};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0);
+
+    // GetAudioOutBufferCount (cmd 9) == 1
+    req = (IpcReq){.cmd = 9};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0 && resp.data_size >= 4 && read_u32(resp.data) == 1);
+
+    // Advance time and pump -> played sample count increases by 480, buffer count becomes 0
+    test_now_ns += 10ull * 1000 * 1000;
+    audout_pump();
+    dummy_event.signaled = false;
+
+    req = (IpcReq){.cmd = 9};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0 && resp.data_size >= 4 && read_u32(resp.data) == 0);
+
+    req = (IpcReq){.cmd = 10};  // GetAudioOutPlayedSampleCount
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0 && resp.data_size >= 8);
+    uint64_t played = 0;
+    memcpy(&played, resp.data, sizeof played);
+    assert(played == 480);
+
+    // Drain released buffer
+    req = (IpcReq){.cmd = 5, .b = {released_desc}, .nb = 1};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0 && read_u32(resp.data) == 1);
+
+    // FlushAudioOutBuffers (cmd 11)
+    req = (IpcReq){.cmd = 3, .data = buffer_args, .data_size = sizeof buffer_args, .a = {desc_buf}, .na = 1};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0);
+
+    req = (IpcReq){.cmd = 11};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0 && resp.data_size >= 1 && resp.data[0] == 1);
+
+    req = (IpcReq){.cmd = 9};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0 && read_u32(resp.data) == 0);
+
+    // SetAudioOutVolume (cmd 12) / GetAudioOutVolume (cmd 13)
+    float set_vol = 0.5f;
+    uint8_t vol_args[4];
+    memcpy(vol_args, &set_vol, sizeof set_vol);
+    req = (IpcReq){.cmd = 12, .data = vol_args, .data_size = sizeof vol_args};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0);
+
+    req = (IpcReq){.cmd = 13};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0 && resp.data_size >= 4);
+    float got_vol = 0.0f;
+    memcpy(&got_vol, resp.data, sizeof got_vol);
+    assert(got_vol == 0.5f);
+
+    // Device selection API
+    char dev_names[4][128];
+    int ndevs = audio_devices_list(dev_names, 4);
+    assert(ndevs >= 1 && !strcmp(dev_names[0], "System Default"));
+    assert(!strcmp(audio_device_get(), "System Default"));
+    audio_device_set("Headphones");
+    assert(!strcmp(audio_device_get(), "Headphones"));
+    audio_device_set(NULL);
+    assert(!strcmp(audio_device_get(), "System Default"));
+
+    audio_volume_set(0.75f);
+    assert(audio_volume_get() == 0.75f);
 
     puts("test_audio_service: OK");
     return 0;

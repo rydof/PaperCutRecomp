@@ -107,9 +107,12 @@ int main(int argc, char **argv) {
     binder_hle_init();
     kernel_init();
 
-    pthread_t audio_pump;
-    if (pthread_create(&audio_pump, NULL, audio_pump_thread, NULL) == 0) pthread_detach(audio_pump);
-    else LOG("[audio] failed to start host buffer pump\n");
+    const char *no_audio = getenv("PAPERCUT_NO_AUDIO");
+    if (no_audio && strcmp(no_audio, "0") != 0 && *no_audio != '\0') {
+        pthread_t audio_pump;
+        if (pthread_create(&audio_pump, NULL, audio_pump_thread, NULL) == 0) pthread_detach(audio_pump);
+        else LOG("[audio] failed to start host buffer pump\n");
+    }
 
     uint32_t stack_size = 0x100000;
     int prio = 44;

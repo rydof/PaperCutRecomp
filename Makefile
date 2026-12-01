@@ -78,7 +78,7 @@ test-set-service:
 
 test-audio-service:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -o build/test/test_audio_service tests/test_audio_service.c runtime/services/audio.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -DPAPERCUT_AUDIO_NO_SDL -Wall -Wextra -Werror -I. -Iruntime -o build/test/test_audio_service tests/test_audio_service.c runtime/services/audio.c
 	build/test/test_audio_service
 
 test-boot-stubs:
@@ -138,7 +138,7 @@ runtime-objs:
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -c runtime/services/hid.c -o build/obj/hid.o
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c runtime/services/vi.c -o build/obj/vi.o
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c runtime/services/nvdrv.c -o build/obj/nvdrv.o
-	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c runtime/services/audio.c -o build/obj/audio.o
+	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) $(SDL3_CFLAGS) -I. -Iruntime -c runtime/services/audio.c -o build/obj/audio.o
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c runtime/services/set.c -o build/obj/set.o
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c runtime/hle/binder.c -o build/obj/binder.o
 
