@@ -296,6 +296,14 @@ static void hid_shmem_write_lifo(uint8_t *lifo, uint64_t sample, uint64_t button
 
 static void hid_shmem_write_npad(uint8_t *npad, uint32_t style, uint64_t sample, uint64_t buttons,
                                  int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
+    if (lx < -16384) buttons |= (1ull << 16);
+    if (ly >  16384) buttons |= (1ull << 17);
+    if (lx >  16384) buttons |= (1ull << 18);
+    if (ly < -16384) buttons |= (1ull << 19);
+    if (rx < -16384) buttons |= (1ull << 20);
+    if (ry >  16384) buttons |= (1ull << 21);
+    if (rx >  16384) buttons |= (1ull << 22);
+    if (ry < -16384) buttons |= (1ull << 23);
     memcpy(npad + 0x00, &style, sizeof style);
     for (unsigned li = 0; li < 5; li++) {
         uint8_t *lifo = npad + g_hid_npad_lifo_off[li];

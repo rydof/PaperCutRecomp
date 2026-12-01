@@ -12759,5 +12759,57 @@ void backend_execute(uint64_t handle) {
                 done = true;
             }
         }
+        static const char *shot_list, *shot_dir;
+        static int list_init;
+        static uint64_t list_frames[64];
+        static int list_done[64];
+        static int list_count;
+        if (!list_init) {
+            list_init = 1;
+            shot_list = getenv("PAPERCUT_RT_SHOT_LIST");
+            shot_dir = getenv("PAPERCUT_RT_SHOT_DIR");
+            if (!shot_dir || !*shot_dir) shot_dir = "out/frames/seq";
+            if (shot_list && *shot_list) {
+                const char *p = shot_list;
+                while (*p && list_count < 64) {
+                    while (*p == ',' || *p == ' ') p++;
+                    if (!*p) break;
+                    char *end = NULL;
+                    unsigned long long v = strtoull(p, &end, 0);
+                    if (end && end != p) {
+                        list_frames[list_count++] = (uint64_t)v;
+                        p = end;
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+        if (list_count > 0) {
+            uint64_t cf = vk_frame_counter();
+            for (int li = 0; li < list_count; li++) {
+                if (!list_done[li] && cf >= list_frames[li]) {
+                    NvnTexture *best = NULL;
+                    TexBackend *bestb = NULL;
+                    for (int i = 0; i < st.rt.ncolor && i < 8; i++) {
+                        NvnTexture *t = st.rt.color[i];
+                        if (!t || !t->backend) continue;
+                        TexBackend *b = (TexBackend *)t->backend;
+                        if (!b->image || (b->aspect & ~VK_IMAGE_ASPECT_COLOR_BIT)) continue;
+                        if (b->width < 1920 || b->height < 1080) continue;
+                        if (!best || (uint64_t)b->width * b->height > (uint64_t)bestb->width * bestb->height) best = t, bestb = b;
+                    }
+                    if (best) {
+                        char path[512];
+                        snprintf(path, sizeof path, "%s/frame_%llu.png", shot_dir, (unsigned long long)list_frames[li]);
+                        LOG("[vk] capturing list frame %llu (actual %llu) to %s\n",
+                            (unsigned long long)list_frames[li], (unsigned long long)cf, path);
+                        renderer_save_texture_tex(bestb, path);
+                        list_done[li] = 1;
+                    }
+                    break;
+                }
+            }
+        }
     }
 }

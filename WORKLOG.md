@@ -134,3 +134,9 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Added `runtime/services/hid.h`, `hid_script_eval`, `hid_host_set_state`, `hid_host_set_connected`, and `PAPERCUT_HID_SCRIPT` support in `runtime/services/hid.c` with TDD tests in `tests/test_hid_service.c`.
 - Added `runtime/hid_sdl.c` (SDL3 keyboard WASD/arrows/buttons + gamepad hotplug/axes/triggers) and weak `input_focus_update`/`input_handle_event` in `runtime/compat/stubs.c`.
 - `make test` rc=0 and `make -j4 papercut` succeeded cleanly. Next: add multi-frame capture helper and navigate from title screen to playable level.
+- Visuals: `seq3/frame_3400.png` ("Number of players: 2 Players highlighted above 1 Player, P1 JoyDual connected, P2 disconnected"); `seq3/frame_3500.png` ("Modal dialog: Prepare 2 controllers. [OK]").
+
+## Iteration 23 (Virtual stick bits + scripted navigation into playable level)
+- Added Switch `nn::hid` virtual stick-direction bit synthesis (bits 16..23) in `runtime/services/hid.c` with TDD test in `tests/test_hid_service.c`, plus `PAPERCUT_RT_SHOT_LIST`/`PAPERCUT_RT_SHOT_DIR` in `runtime/nvn/vulkan/exec.c`.
+- Navigated from Title Screen to playable level (`out/frames/playable_level.png`, 1920x1080, 56480 colors, `flat_frac=0.925`) via `PAPERCUT_HID_SCRIPT="A:3260:20,DOWN+LY=-32767:3430:20,A:3480:20,A:3640:20,A:3800:20,A:3960:20,A:4120:20,A:4280:20,A:4440:20,A:4600:20"`.
+- Visuals: `seq7/frame_4040.png` ("Joy-Con intro animation"); `out/frames/playable_level.png` ("Playable tutorial level: 'Let's learn the basics!' with Snip and Clip on graph paper").

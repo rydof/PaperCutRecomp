@@ -324,6 +324,14 @@ int main(void) {
         eoff = lifo0 + 0x20 + (unsigned)tail * 0x30u;
         memcpy(&btns, shmem + eoff + 0x10, 8);
         assert(btns == HID_BTN_A);
+
+        // Virtual stick-direction bits: LY=-32767 sets StickLDown (bit 19)
+        setenv("PAPERCUT_HID_SCRIPT", "LY=-32767:70:5", 1);
+        input_frame(70);
+        memcpy(&tail, shmem + lifo0 + 0x10, 8);
+        eoff = lifo0 + 0x20 + (unsigned)tail * 0x30u;
+        memcpy(&btns, shmem + eoff + 0x10, 8);
+        assert((btns & (1ull << 19)) != 0);
         unsetenv("PAPERCUT_HID_SCRIPT");
         free(shmem);
     }
