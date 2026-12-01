@@ -12,6 +12,7 @@ extern uint64_t hid_inject_buttons(uint64_t now_ms);
 extern int hid_inject_fullkey_state(uint64_t id, uint64_t sample, uint64_t now_ms, void *state);
 extern uint32_t hid_inject_style_set(uint32_t id);
 extern int hid_inject_npad_state(uint64_t id, uint64_t sample, uint64_t now_ms, void *state, unsigned size);
+extern void hid_shmem_on_map(KSharedMem *s);
 
 static KSharedMem shared_memory;
 static uint32_t next_handle = 0x1234;
@@ -169,6 +170,63 @@ int main(void) {
     memset(joy, 0xa5, sizeof joy);
     assert(hid_inject_npad_state(1, 9, 100, joy, 0x28) == 0);
     assert(joy[0] == 0xa5);
+
+    // Shared-memory Npad: the guest reads nn::hid state from the mapped IAppletResource shared memory.
+    // Layout (Switchbrew HID Shared Memory): Npad section at 0x9A00, 10 entries * 0x5000.
+    // NpadInternalState: StyleSet@+0x00, FullKeyLifo@+0x28, HandheldLifo@+0x378, JoyDualLifo@+0x6C8,
+    // JoyLeftLifo@+0xA18, JoyRightLifo@+0xD68. Each LIFO: vptr(8)+BufferCount(8)+Tail(8)+Count(8)+17*0x30.
+    // Entry: SamplingNumber(8)+State{Sampling(8)+Buttons(8)+StickL(8)+StickR(8)+Attributes(4)+Reserved(4)}.
+    {
+        unsigned char *shmem = calloc(1, 0x40000);
+        assert(shmem);
+        shared_memory.guest_addr = (uint64_t)(uintptr_t)shmem;
+        shared_memory.size = 0x40000;
+        assert(shared_memory.on_map == hid_shmem_on_map);
+        hid_shmem_on_map(&shared_memory);
+
+        for (unsigned id = 0; id < 10; id++) {
+            uint32_t style = 0;
+            unsigned npad = 0x9A00u + id * 0x5000u;
+            memcpy(&style, shmem + npad, 4);
+            if (id == 0 || id == 8) {
+                assert(style & 0x01u); // FullKey
+                assert(style & 0x02u); // Handheld
+                assert(style & 0x04u); // JoyDual
+                assert(style & 0x08u); // JoyLeft
+                assert(style & 0x10u); // JoyRight
+            } else {
+                assert(style == 0);
+            }
+
+            if (id != 0) continue; // detailed LIFO checks on player 1
+            static const unsigned lifo_off[] = { 0x28u, 0x378u, 0x6C8u, 0xA18u, 0xD68u };
+            for (unsigned li = 0; li < 5; li++) {
+                unsigned base = npad + lifo_off[li];
+                uint64_t bufcount = 0, tail = 0, count = 0;
+                memcpy(&bufcount, shmem + base + 0x08, 8);
+                memcpy(&tail, shmem + base + 0x10, 8);
+                memcpy(&count, shmem + base + 0x18, 8);
+                assert(bufcount == 17);
+                assert(count >= 1 && count <= 17);
+                assert(tail < 17);
+                uint64_t prev = 0;
+                for (uint64_t i = 0; i < count; i++) {
+                    uint64_t idx = (tail + 17 - (count - 1 - i)) % 17;
+                    unsigned eoff = base + 0x20 + (unsigned)idx * 0x30u;
+                    uint64_t s0 = 0, s1 = 0;
+                    uint32_t attr = 0;
+                    memcpy(&s0, shmem + eoff + 0x00, 8);
+                    memcpy(&s1, shmem + eoff + 0x08, 8);
+                    memcpy(&attr, shmem + eoff + 0x28, 4);
+                    assert(s0 == s1);           // no half-written entry
+                    assert(s0 > prev);          // strictly increasing
+                    assert(attr & 1u);          // connected
+                    prev = s0;
+                }
+            }
+        }
+        free(shmem);
+    }
 
     puts("test_hid_service: OK");
     return 0;

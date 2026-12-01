@@ -139,7 +139,7 @@ STUB(hw_illust_draw);
 STUB(hw_illust_which);
 STUB(input_aiming);
 STUB(input_focus_update);
-STUB(input_frame);
+__attribute__((weak)) void input_frame(uint64_t frame) { (void)frame; }
 STUB(input_handle_event);
 STUB(input_mouse_update);
 STUB(input_user_blocked);

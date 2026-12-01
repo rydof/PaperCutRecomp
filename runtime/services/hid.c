@@ -6,6 +6,8 @@
 #include "../ipc.h"
 #include "../kernel.h"
 
+void hid_shmem_on_map(KSharedMem *s);
+
 #define HID_INVALID_COMMAND MAKE_RESULT(2, 6001)
 
 #define HID_STATE_SIZE        0x28u
@@ -23,11 +25,17 @@
 static KSharedMem *g_hid_shared_memory;
 static uint32_t g_hid_shared_memory_handle;
 static uint64_t g_hid_sample;
+static uint8_t *g_hid_shmem;
+static uint64_t g_hid_shmem_sample;
+static uint64_t g_hid_frame;
 
 RT_ON_RESET(hid_reset) {
     g_hid_shared_memory = NULL;
     g_hid_shared_memory_handle = 0;
     g_hid_sample = 0;
+    g_hid_shmem = NULL;
+    g_hid_shmem_sample = 0;
+    g_hid_frame = 0;
 }
 
 int hid_inject_enabled(void) {
@@ -111,6 +119,104 @@ static void hid_call_real(Cpu *c, const char *name) {
     else { LOG("[hid] missing SDK symbol %s\n", name); c->x[0] = 0; }
 }
 
+#define HID_SHMEM_SIZE        0x40000u
+#define HID_NPAD_BASE         0x9a00u
+#define HID_NPAD_STRIDE       0x5000u
+#define HID_NPAD_LIFO_COUNT   17u
+#define HID_NPAD_ENTRY_SIZE   0x30u
+#define HID_NPAD_LIFO_SIZE    0x350u
+
+static const unsigned g_hid_npad_lifo_off[] = { 0x28u, 0x378u, 0x6C8u, 0xA18u, 0xD68u };
+static uint8_t *g_hid_shmem;
+static uint64_t g_hid_shmem_sample;
+static uint64_t g_hid_frame;
+
+static uint64_t hid_frame_now_ms(void) {
+    if (g_hid_frame) return g_hid_frame * 1000ull / 60ull;
+    return plat_now_ns() / 1000000ull;
+}
+
+static void hid_shmem_write_lifo(uint8_t *lifo, uint64_t sample, uint64_t buttons, int32_t lx, int32_t ly,
+                                 int32_t rx, int32_t ry, uint32_t attributes) {
+    uint64_t bufcount = 0, tail = 0, count = 0;
+    memcpy(&bufcount, lifo + 0x08, 8);
+    memcpy(&tail, lifo + 0x10, 8);
+    memcpy(&count, lifo + 0x18, 8);
+    if (bufcount != HID_NPAD_LIFO_COUNT) bufcount = HID_NPAD_LIFO_COUNT;
+    uint64_t idx = (count == 0) ? 0 : ((tail + 1) % bufcount);
+    uint8_t *e = lifo + 0x20 + (unsigned)idx * HID_NPAD_ENTRY_SIZE;
+    uint64_t s = sample;
+    uint64_t stick_l = (uint32_t)lx | ((uint64_t)(uint32_t)ly << 32);
+    uint64_t stick_r = (uint32_t)rx | ((uint64_t)(uint32_t)ry << 32);
+    uint32_t reserved = 0;
+    // Write state first, sampling last to avoid half-written entries.
+    __atomic_store_n((uint64_t *)(e + 0x00), 0ull, __ATOMIC_RELEASE);
+    memcpy(e + 0x08, &s, 8);
+    memcpy(e + 0x10, &buttons, 8);
+    memcpy(e + 0x18, &stick_l, 8);
+    memcpy(e + 0x20, &stick_r, 8);
+    memcpy(e + 0x28, &attributes, 4);
+    memcpy(e + 0x2c, &reserved, 4);
+    __atomic_store_n((uint64_t *)(e + 0x00), s, __ATOMIC_RELEASE);
+    __atomic_store_n((uint64_t *)(lifo + 0x08), bufcount, __ATOMIC_RELEASE);
+    __atomic_store_n((uint64_t *)(lifo + 0x10), idx, __ATOMIC_RELEASE);
+    uint64_t new_count = count < bufcount ? count + 1 : bufcount;
+    __atomic_store_n((uint64_t *)(lifo + 0x18), new_count, __ATOMIC_RELEASE);
+}
+
+static void hid_shmem_write_npad(uint8_t *npad, uint32_t style, uint64_t sample, uint64_t buttons,
+                                 int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
+    memcpy(npad + 0x00, &style, sizeof style);
+    for (unsigned li = 0; li < 5; li++) {
+        uint8_t *lifo = npad + g_hid_npad_lifo_off[li];
+        uint32_t attr = HID_ATTR_CONNECTED;
+        if (li == 2) attr |= (1u << 2) | (1u << 4); // JoyDual: left+right connected
+        hid_shmem_write_lifo(lifo, sample, buttons, lx, ly, rx, ry, attr);
+    }
+}
+
+static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
+    if (!g_hid_shmem) return;
+    uint64_t sample = ++g_hid_shmem_sample;
+    uint64_t buttons = hid_inject_enabled() ? hid_inject_buttons(now_ms) : 0;
+    int32_t lx = 0, ly = 0, rx = 0, ry = 0;
+    const char *ev;
+    if (hid_inject_enabled()) {
+        if ((ev = getenv("PAPERCUT_HID_LX"))) lx = atoi(ev);
+        if ((ev = getenv("PAPERCUT_HID_LY"))) ly = atoi(ev);
+        if ((ev = getenv("PAPERCUT_HID_RX"))) rx = atoi(ev);
+        if ((ev = getenv("PAPERCUT_HID_RY"))) ry = atoi(ev);
+    }
+    for (unsigned id = 0; id < 10; id++) {
+        uint8_t *npad = g_hid_shmem + HID_NPAD_BASE + id * HID_NPAD_STRIDE;
+        uint32_t style = 0;
+        if (id == 0) style = HID_STYLE_FULLKEY | HID_STYLE_HANDHELD | HID_STYLE_JOYDUAL | HID_STYLE_JOYLEFT | HID_STYLE_JOYRIGHT;
+        else if (id == 8) style = HID_STYLE_FULLKEY | HID_STYLE_HANDHELD | HID_STYLE_JOYDUAL | HID_STYLE_JOYLEFT | HID_STYLE_JOYRIGHT;
+        uint64_t b = (id == 0 || id == 8) ? buttons : 0;
+        hid_shmem_write_npad(npad, style, sample, b, (id == 0 || id == 8) ? lx : 0,
+                             (id == 0 || id == 8) ? ly : 0, (id == 0 || id == 8) ? rx : 0,
+                             (id == 0 || id == 8) ? ry : 0);
+    }
+    (void)frame;
+}
+
+void hid_shmem_on_map(KSharedMem *s) {
+    uint8_t *mem = (uint8_t *)(uintptr_t)s->guest_addr;
+    if (!mem) return;
+    uint64_t size = s->size < HID_SHMEM_SIZE ? s->size : HID_SHMEM_SIZE;
+    memset(mem, 0, (size_t)size);
+    g_hid_shmem = mem;
+    if (!g_hid_shmem_sample) g_hid_shmem_sample = 0;
+    if (!g_hid_frame) g_hid_frame = 0;
+    hid_shmem_update_locked(g_hid_frame, hid_frame_now_ms());
+}
+
+void input_frame(uint64_t frame) {
+    if (frame) g_hid_frame = frame;
+    else g_hid_frame++;
+    hid_shmem_update_locked(g_hid_frame, hid_frame_now_ms());
+}
+
 static void applet_resource_handler(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     if (req->cmd != 0) {
@@ -119,7 +225,7 @@ static void applet_resource_handler(Service *s, IpcReq *req, IpcResp *resp) {
         return;
     }
     if (!g_hid_shared_memory) {
-        g_hid_shared_memory = kernel_create_shared_memory(0x40000, NULL, &g_hid_shared_memory_handle);
+        g_hid_shared_memory = kernel_create_shared_memory(0x40000, hid_shmem_on_map, &g_hid_shared_memory_handle);
         if (!g_hid_shared_memory) { resp->result = MAKE_RESULT(2, 2); return; }
     }
     resp->copy_handles[resp->ncopy++] = g_hid_shared_memory_handle;
@@ -180,7 +286,7 @@ HLE_FUNC("_ZN2nn3hid13GetNpadStatesEPNS0_16NpadFullKeyStateEiRKj", hle_get_npad_
     c->x[0] = 0;
     if (!states || count <= 0 || !idp) return;
     uint32_t id = *(const volatile uint32_t *)(uintptr_t)idp;
-    uint64_t now_ms = plat_now_ns() / 1000000ull;
+    uint64_t now_ms = hid_frame_now_ms();
     if (hid_inject_fullkey_state(id, ++g_hid_sample, now_ms, (void *)(uintptr_t)states)) c->x[0] = 1;
     hid_inject_log("states", id, hid_inject_buttons(now_ms), c->x[30]);
 }
@@ -194,7 +300,7 @@ HLE_FUNC("_ZN2nn3hid12GetNpadStateEPNS0_16NpadFullKeyStateERKj", hle_get_npad_st
     uint64_t idp = c->x[1];
     if (!state || !idp) return;
     uint32_t id = *(const volatile uint32_t *)(uintptr_t)idp;
-    uint64_t now_ms = plat_now_ns() / 1000000ull;
+    uint64_t now_ms = hid_frame_now_ms();
     hid_inject_npad_state(id, ++g_hid_sample, now_ms, (void *)(uintptr_t)state, HID_STATE_SIZE);
     hid_inject_log("state-full", id, hid_inject_buttons(now_ms), c->x[30]);
 }
@@ -210,7 +316,7 @@ static void hid_inject_states(Cpu *c, const char *real_name, const char *label) 
     c->x[0] = 0;
     if (!states || count <= 0 || !idp) return;
     uint32_t id = *(const volatile uint32_t *)(uintptr_t)idp;
-    uint64_t now_ms = plat_now_ns() / 1000000ull;
+    uint64_t now_ms = hid_frame_now_ms();
     if (hid_inject_npad_state(id, ++g_hid_sample, now_ms, (void *)(uintptr_t)states, HID_STATE_SIZE)) c->x[0] = 1;
     hid_inject_log(label, id, hid_inject_buttons(now_ms), c->x[30]);
 }
@@ -224,7 +330,7 @@ static void hid_inject_state(Cpu *c, const char *real_name, const char *label) {
     uint64_t idp = c->x[1];
     if (!state || !idp) return;
     uint32_t id = *(const volatile uint32_t *)(uintptr_t)idp;
-    uint64_t now_ms = plat_now_ns() / 1000000ull;
+    uint64_t now_ms = hid_frame_now_ms();
     hid_inject_npad_state(id, ++g_hid_sample, now_ms, (void *)(uintptr_t)state, HID_STATE_SIZE);
     hid_inject_log(label, id, hid_inject_buttons(now_ms), c->x[30]);
 }
