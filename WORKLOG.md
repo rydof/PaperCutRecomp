@@ -145,3 +145,13 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Fixed `rt_fault_watch` nested SIGSEGV in `runtime/services/hid.c` using `g_hid_last_buttons`; verified `PAPERCUT_HID_READ_WATCH=1` (`[hid-watch-npad] hit #400 off=0xea00 val=0x0 btns=0x1 sample=38 frame=37`).
 - Verified baselines at frame 3380 (`mean_abs_diff=2.3119`), baseline vs `A:3260:20` at frame 3380 (`mean_abs_diff=45.2076`, `pixels_gt_30_ratio=0.3829`), and `A` vs `B` on "Number of players" at frame 3480 (`mean_abs_diff=103.1240`, `pixels_gt_30_ratio=0.5917`).
 - Updated `tools/input_response_check.py` (`--script`/`--alt-script`); `make test` rc=0; `./probe.py` `TIMEOUT` (30.058s), fingerprint `1fc297c8dd3c`, `deepest_stage=first_present`, `ipc_calls=24923`, `distinct_functions=3830`.
+
+## Iteration 25 (Interactive window rendering on internal display eDP-1)
+- Fixed `runtime/compat/stubs.c` (`g_settings.gpu=-1`, `vsync=VSYNC_DEFAULT`, `hdr=HDR_OFF`, `winsize_effective` 1280x720, 16:9 letterbox/pillarbox `output_scale`) and `runtime/main.c` (run `nvn_vk_ui_run()` on OS main thread).
+- Updated `runtime/nvn/vulkan/device.c`: `"Paper Cut"` title/metadata, F11/Alt+Enter fullscreen toggle, `pick_internal_display()` + `SDL_HINT_VIDEO_DRIVER=x11` (selects `eDP-1 15"`, never Dell), `PAPERCUT_NO_FOCUS` flag; added `make run` in `Makefile`.
+- Verified `make test` rc=0, `./probe.py` (`deepest_stage=first_present`, `fault=null`, `distinct_services=14`), hidden 1280x720 swapchain on `eDP-1` + GPU 1 (`build/window.png`), and real-time 60 fps (`~16.6 ms/frame`).
+
+## Iteration 26 (Fix real-time frame-2/98 hang: single-core default + 16.67ms audio pump)
+- Defaulted `SAVAGEWIND_ONE_CORE=1` and `SAVAGEWIND_NO_PREEMPT=1` (opt-out via `=0`) in `runtime/kernel.c` to prevent multi-core Unity JobQueue livelock.
+- Changed `AUDOUT_RELEASE_DELAY_NS` to 10ms (`runtime/services/audio.c`) and `audio_pump_thread` interval to 16.67ms (`runtime/main.c`) to prevent prio-29 audio thread from starving prio-44 game threads.
+- Verified `make test` rc=0, `./probe.py` (`deepest_stage=first_present`, `fault=null`), 20s real-time hidden windowed run (1057 frames, ~56-60 fps), `out/frames/window_title.png` (1280x720, 43301 colors), and `out/frames/window_playable.png` (1280x720, 42774 colors).

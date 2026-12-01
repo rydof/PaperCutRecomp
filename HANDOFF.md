@@ -1,35 +1,44 @@
-# Handoff: Snipperclips Plus static recompilation — SDL3 Controls, Scripted Input & Playable Level
+# Handoff: Snipperclips Plus static recompilation — Interactive Window Rendering
 
 ## 1. Repository state
-- Branch: `test` (no branches merged; awaiting user visual confirmation of title-screen and playable-level frames)
+- Branch: `test` (committed and pushed to `origin/test`; user visually confirmed interactive window, keyboard, and Xbox controller)
 - `make test`: PASSES (rc=0)
-- `./probe.py`: `TIMEOUT` (30.058s), fingerprint `1fc297c8dd3c`, `deepest_stage=first_present`, `distinct_services=14`, `ipc_calls=24923`, `distinct_functions=3830`, `fault=null`
+- `./probe.py`: `TIMEOUT` (30.057s), `deepest_stage=first_present`, `distinct_services=14`, `ipc_calls=24739`, `distinct_functions=3830`, `fault=null`
 
-## 2. Implemented Features
-1. **Real SDL3 keyboard & gamepad controls (`runtime/hid_sdl.c`, `runtime/services/hid.h`, `runtime/services/hid.c`)**:
-   - Keyboard: `W/A/S/D` (Left Stick), Arrow keys (D-pad), `Z/Return/Space` (`A`), `X/Backspace` (`B`), `C` (`X`), `V` (`Y`), `Q` (`L`), `E` (`R`), `1` (`ZL`), `3` (`ZR`), `Escape/Tab` (`PLUS`), `M` (`MINUS`).
-   - Gamepad: hotplug (`SDL_EVENT_GAMEPAD_ADDED`/`REMOVED`), buttons, triggers (`ZL`/`ZR`), and Y-inverted axes with deadzone, mapped into `nn::hid` shared memory (`Npad id=0` JoyDual and `id=8` Handheld, plus `id=1..7` when connected).
-   - `PAPERCUT_HID_INJECT=1` env injection preserved for tests.
-2. **Scripted input sequence (`PAPERCUT_HID_SCRIPT`)**:
-   - Frame-based `BUTTON:START_FRAME:HOLD_FRAMES` (e.g. `A:3260:20,DOWN+LY=-32767:3430:20,...`), with `nn::hid` virtual stick-direction bit synthesis (bits 16..23) in `runtime/services/hid.c`.
-   - Multi-frame capture helper `PAPERCUT_RT_SHOT_LIST` / `PAPERCUT_RT_SHOT_DIR` in `runtime/nvn/vulkan/exec.c`.
+## 2. Implemented Interactive Window & Real-Time Fixes
+1. **Default GPU, VSync, Window Size, and Aspect Scaling (`runtime/compat/stubs.c`, `tests/test_output_scale.c`)**:
+   - `settings_load()` / `g_settings`: `gpu = -1` (automatic discrete-first -> GPU 1 `Quadro T1000`), `vsync = VSYNC_DEFAULT` (`VSYNC_FAST` / `MAILBOX`/`IMMEDIATE`), `hdr = HDR_OFF`.
+   - `winsize_effective()`: defaults to `1280x720`.
+   - `output_scale()`: centered 16:9 letterboxing/pillarboxing for arbitrary window sizes.
+2. **Main-Thread SDL3/Vulkan Loop (`runtime/main.c`)**:
+   - When `PAPERCUT_NVN_UI=1`, `nvn_vk_ui_run()` runs directly on the OS main thread while guest main runs on its pthread.
+3. **Internal Display Placement & Window Polish (`runtime/nvn/vulkan/device.c`, `Makefile`)**:
+   - `pick_internal_display()` + `SDL_HINT_VIDEO_DRIVER=x11` (when `DISPLAY` is set) places the window on `eDP-1 15" (1920,0 1920x1080)`, never the external Dell monitor.
+   - Window title/metadata set to `"Paper Cut"`; `F11` or `Alt+Enter` toggles fullscreen; `PAPERCUT_NO_FOCUS=1` adds `SDL_WINDOW_NOT_FOCUSABLE`.
+   - `make run` builds and launches `PAPERCUT_NVN_UI=1 build/papercut`.
+4. **Real-Time Stability (`runtime/kernel.c`, `runtime/services/audio.c`, `runtime/main.c`)**:
+   - `SAVAGEWIND_ONE_CORE` and `SAVAGEWIND_NO_PREEMPT` default to `1` (opt-out with `=0`) to prevent multi-core Unity JobQueue livelock.
+   - `AUDOUT_RELEASE_DELAY_NS` set to 10ms and `audio_pump_thread` paced to 16.67ms (60 Hz) so the prio-29 audio thread never starves prio-44 game threads.
 
-## 3. Verified Metrics & Frames (Awaiting User Visual Confirmation)
-- **Title Screen baseline vs A (`out/frames/verify_base1_3380.png` vs `out/frames/verify_A1_3380.png`)**: `mean_abs_diff=45.2076`, `pixels_gt_30_ratio=0.3829` (Title Screen -> "Number of players").
-- **Baseline 1 vs Baseline 2 at frame 3380 (`out/frames/verify_base1_3380.png` vs `out/frames/verify_base2_3380.png`)**: `mean_abs_diff=2.3119`, `pixels_gt_30_ratio=0.0153`.
-- **A vs B on "Number of players" at frame 3480 (`out/frames/verify_A_3480.png` vs `out/frames/verify_B_3480.png`)**: `mean_abs_diff=103.1240`, `pixels_gt_30_ratio=0.5917`.
-- **HID read-watch (`PAPERCUT_HID_READ_WATCH=1`, `PAPERCUT_HID_SCRIPT="A:20:30"`)**: `[hid-watch-npad] hit #400 off=0xea00 val=0x0 btns=0x1 sample=38 frame=37`.
-- **Playable tutorial level (`out/frames/playable_level.png`)**: 1920x1080, 56480 unique colors, `flat_frac=0.925`, showing Snip and Clip on graph paper ("Let's learn the basics!").
+## 3. Verified Metrics
+- **Real-time hidden windowed run (20s, `SAVAGEWIND_HIDDEN=1`)**: reached frame 1057 in 18.96s (~56–60 fps) with no freeze or crash.
+- **Windowed Title Screen (`out/frames/window_title.png`, frame 3250)**: `1280x720`, `unique_colors=43301`, `flat_frac=0.864`, `edge_density=0.0187`.
+- **Windowed Playable Level (`out/frames/window_playable.png`, frame 4700)**: `1280x720`, `unique_colors=42774`, `flat_frac=0.874`, `edge_density=0.0060`.
 
-## 4. Exact Repro Commands
+## 4. Exact Launch & Verification Commands
 ```bash
-make test
-./probe.py
-python3 tools/inspect_frame.py out/frames/title_baseline_3380.png out/frames/title_injected_3380.png
-python3 tools/inspect_frame.py out/frames/verify_A_3480.png out/frames/verify_B_3480.png
-python3 tools/inspect_frame.py out/frames/playable_level.png
+# Interactive window (launches on internal eDP-1 display at 1280x720):
+make run
+# or:
+PAPERCUT_NVN_UI=1 build/papercut
+
+# Controls:
+# - Left Stick: W/A/S/D | D-Pad: Arrow keys
+# - A: Z / Return / Space | B: X / Backspace | X: C | Y: V
+# - L/R: Q/E | ZL/ZR: 1/3 | PLUS: Esc/Tab | MINUS: M
+# - Fullscreen toggle: F11 or Alt+Enter
+# - Gamepad: SDL3 hotplug supported automatically
 ```
 
-## 5. Next Steps / Fresh-Session Prompt
-1. Wait for user visual confirmation of `out/frames/title_baseline_3380.png`, `out/frames/title_injected_3380.png`, and `out/frames/playable_level.png`.
-2. Once confirmed, merge branches as requested by the user and continue gameplay/rendering/audio verification.
+## 5. Next Milestone
+- Profile and optimize real-time FPS / frame-time pacing (user noted it feels a bit laggy in live play).

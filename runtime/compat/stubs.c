@@ -12,11 +12,12 @@
 #include "compat/output_scale.h"
 #include "compat/perfcount.h"
 #include "compat/settings.h"
+#include "compat/window_size.h"
 #include "nvn/maxwell/shader.h"
 #include "rt.h"
 
-// Backend data the ported code reads and writes. Zero-initialised: no game state is invented.
-Settings g_settings;
+// Backend data the ported code reads and writes.
+Settings g_settings = { .gpu = -1, .vsync = VSYNC_DEFAULT, .hdr = HDR_OFF };
 GameSites g_site;
 FgVk g_fg_vk;
 _Atomic uint64_t g_perfcount[PC_COUNT];
@@ -49,9 +50,7 @@ bool rt_save_png(const char *path, const unsigned char *rgba, int w, int h) {
 // create_instance() parses this into the Vulkan application version and puts it in the engine name.
 const char *rt_version(void) { return "0.4.1-alpha.4"; }
 
-// Identity output mapping: the guest renders at its own 1920x1080 size and the present shader fits that image
-// into the window. Without this provider the port's render scale was never initialised, collapsing colour
-// targets to 1x1 images.
+// Fit 16:9 inside (dw, dh) with centered letterboxing/pillarboxing.
 void output_scale(double dw, double dh, bool reshape_allowed, OutScale *o) {
     (void)reshape_allowed;
     if (!o) return;
@@ -60,9 +59,27 @@ void output_scale(double dw, double dh, bool reshape_allowed, OutScale *o) {
     o->sy = 1.0;
     o->scene_sx = 1.0;
     o->scene_sy = 1.0;
-    o->shape =dw > 0.0 && dh > 0.0 ? (dw / dh) * (9.0 / 16.0) : 1.0;
-    o->vw = dw;
-    o->vh = dh;
+    o->shape = dw > 0.0 && dh > 0.0 ? (dw / dh) * (9.0 / 16.0) : 1.0;
+    if (dw > 0.0 && dh > 0.0) {
+        double target_aspect = 16.0 / 9.0;
+        double aspect = dw / dh;
+        if (aspect > target_aspect) {
+            o->vh = dh;
+            o->vw = dh * target_aspect;
+            o->vx = (dw - o->vw) * 0.5;
+            o->vy = 0.0;
+        } else if (aspect < target_aspect) {
+            o->vw = dw;
+            o->vh = dw / target_aspect;
+            o->vx = 0.0;
+            o->vy = (dh - o->vh) * 0.5;
+        } else {
+            o->vw = dw;
+            o->vh = dh;
+            o->vx = 0.0;
+            o->vy = 0.0;
+        }
+    }
     o->crop[2] = 1.0;
     o->crop[3] = 1.0;
 }
@@ -200,7 +217,11 @@ STUB(rt_reboot_requested);
 STUB(rt_temporal_upscaler);
 STUB(rt_window_icon);
 STUB(rt_xess);
-STUB(settings_load);
+void settings_load(void) {
+    g_settings.gpu = -1;
+    g_settings.vsync = VSYNC_DEFAULT;
+    g_settings.hdr = HDR_OFF;
+}
 STUB(shadow_map_size);
 STUB(smaa_area_tex);
 STUB(smaa_hlsl_src);
@@ -232,7 +253,12 @@ STUB(weather_frame);
 STUB(winsize_apply);
 STUB(winsize_config_active);
 STUB(winsize_config_size);
-STUB(winsize_effective);
+WinSize winsize_effective(bool fullscreen) {
+    (void)fullscreen;
+    int w = g_settings.window_w > 0 ? g_settings.window_w : 1280;
+    int h = g_settings.window_h > 0 ? g_settings.window_h : 720;
+    return (WinSize){w, h};
+}
 STUB(winsize_refresh);
 STUB(winsize_refresh_rate);
 STUB(winsize_start_display);

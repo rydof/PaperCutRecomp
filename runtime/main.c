@@ -57,7 +57,7 @@ static void *audio_pump_thread(void *arg) {
             kernel_dump_threads();
             next_dump = now + 5000000000ull;
         }
-        plat_wait_until_ns(now + 1000000ull);
+        plat_wait_until_ns(now + 16666667ull);
         audout_pump();
     }
     return NULL;
@@ -91,9 +91,11 @@ int main(int argc, char **argv) {
 
     plat_init();
 
-    pthread_t ui;
-    if (pthread_create(&ui, NULL, ui_thread, NULL) == 0) pthread_detach(ui);
-    else LOG("[frame] failed to start synthetic UI thread\n");
+    if (!ui_backend_use_vulkan()) {
+        pthread_t ui;
+        if (pthread_create(&ui, NULL, ui_thread, NULL) == 0) pthread_detach(ui);
+        else LOG("[frame] failed to start synthetic UI thread\n");
+    }
 
     if (!plat_reserve_guest(GUEST_LO, GUEST_HI)) FATAL("cannot reserve guest address range\n");
     if (!gamelib_load(NULL, why, sizeof why)) FATAL("%s\n", why);
@@ -139,7 +141,12 @@ int main(int argc, char **argv) {
     trace_milestone("main_entered");
     KThread *t = kernel_create_main_thread(start, stack_size, prio);
     kernel_run_main(t, t->handle, 0, init_sdk, init_main, fini_main);
-    pthread_join(t->host, NULL);
+    if (ui_backend_use_vulkan()) {
+        pthread_detach(t->host);
+        nvn_vk_ui_run();
+    } else {
+        pthread_join(t->host, NULL);
+    }
     LOG("furthest milestone: main thread ended\n");
     trace_dump_to_path();
     return 0;

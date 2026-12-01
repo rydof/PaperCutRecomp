@@ -3837,14 +3837,55 @@ static void quick_exit_handler(void) {
 #endif
 }
 
+static bool ci_contains(const char *hay, const char *needle) {
+    if (!hay || !needle) return false;
+    size_t nlen = strlen(needle);
+    for (const char *p = hay; *p; p++) {
+        if (strncasecmp(p, needle, nlen) == 0) return true;
+    }
+    return false;
+}
+
+static SDL_DisplayID pick_internal_display(void) {
+    int ndisp = 0;
+    SDL_DisplayID *disps = SDL_GetDisplays(&ndisp);
+    if (!disps || ndisp <= 0) {
+        if (disps) SDL_free(disps);
+        return SDL_GetPrimaryDisplay();
+    }
+    SDL_DisplayID chosen = 0;
+    for (int i = 0; i < ndisp; i++) {
+        const char *name = SDL_GetDisplayName(disps[i]);
+        if (name && !ci_contains(name, "dell") &&
+            (ci_contains(name, "edp") || ci_contains(name, "lvds") ||
+             ci_contains(name, "dsi") || ci_contains(name, "built-in") ||
+             ci_contains(name, "laptop"))) {
+            chosen = disps[i];
+            break;
+        }
+    }
+    if (!chosen) {
+        for (int i = 0; i < ndisp; i++) {
+            const char *name = SDL_GetDisplayName(disps[i]);
+            if (!name || !ci_contains(name, "dell")) {
+                chosen = disps[i];
+                break;
+            }
+        }
+    }
+    if (!chosen) chosen = disps[0];
+    SDL_free(disps);
+    return chosen;
+}
+
 void ui_window_init(void) {
     static bool initialized;
     if (initialized) return;
     initialized = true;
     atexit(quick_exit_handler);
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-    SDL_SetHint(SDL_HINT_APP_ID, "savagewind");
-    SDL_SetAppMetadata("Savage Wind", NULL, "savagewind");
+    SDL_SetHint(SDL_HINT_APP_ID, "papercut");
+    SDL_SetAppMetadata("Paper Cut", NULL, "papercut");
     settings_load();
     { extern void motion_before_sdl_init(void); motion_before_sdl_init(); }  // (hle/motion.c: Steam Input's hidden pads)
     if (vk_headless()) {
@@ -3859,13 +3900,22 @@ void ui_window_init(void) {
         vk_shaders_init();
         return;
     }
+    if (!getenv("SDL_VIDEODRIVER") && getenv("DISPLAY"))
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
+    SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) FATAL("SDL_Init: %s\n", SDL_GetError());
     // Video > Window size (runtime/window_size.c: pixels; SDL's window size is pixels / the display's pixel density)
     winsize_refresh(NULL);
     WinSize ws = winsize_effective(false);
-    // made on Video > Monitor's display (the primary one: Automatic; test windows too)
-    bool test = getenv("SAVAGEWIND_WINDOW") || getenv("SAVAGEWIND_HIDDEN");
-    SDL_DisplayID disp = test ? 0 : (SDL_DisplayID)winsize_start_display();
+    // made on Video > Monitor's display (prefer internal display, never external Dell)
+    SDL_DisplayID disp = (SDL_DisplayID)winsize_start_display();
+    if (!disp) disp = pick_internal_display();
+    SDL_Rect bounds = {0};
+    if (disp && SDL_GetDisplayBounds(disp, &bounds)) {
+        LOG("[vk] window display: %s (%d,%d %dx%d)\n",
+            SDL_GetDisplayName(disp) ? SDL_GetDisplayName(disp) : "unknown",
+            bounds.x, bounds.y, bounds.w, bounds.h);
+    }
     const SDL_DisplayMode *dm = SDL_GetDesktopDisplayMode(disp ? disp : SDL_GetPrimaryDisplay());
     float density = dm && dm->pixel_density > 0 ? dm->pixel_density : 1;
     int win_w = (int)lroundf(ws.w / density), win_h = (int)lroundf(ws.h / density);
@@ -3874,8 +3924,9 @@ void ui_window_init(void) {
     if (getenv("SAVAGEWIND_WINDOW")) sscanf(getenv("SAVAGEWIND_WINDOW"), "%dx%d", &win_w, &win_h);
     SDL_WindowFlags wflags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (getenv("SAVAGEWIND_HIDDEN") || window_hidden) wflags |= SDL_WINDOW_HIDDEN;
+    if (getenv("PAPERCUT_NO_FOCUS")) wflags |= SDL_WINDOW_NOT_FOCUSABLE;
     SDL_PropertiesID props = SDL_CreateProperties();
-    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Savage Wind");
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Paper Cut");
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, win_w);
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, win_h);
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, (Sint64)wflags);
@@ -3985,6 +4036,12 @@ int ui_run(void) {
             if (e.type == SDL_EVENT_QUIT) {
                 LOG("window closed\n");
                 exit(0);
+            }
+            if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
+                (e.key.scancode == SDL_SCANCODE_F11 ||
+                 (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))) {
+                SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+                continue;
             }
             window_event_log(&e);
             if (input_user_blocked(&e)) continue;

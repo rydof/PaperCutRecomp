@@ -14,7 +14,7 @@
 #define AUDOUT_CHANNEL_COUNT 2u
 #define AUDOUT_PCM_FORMAT 2u       // PcmFormat_Int16; 0 (Invalid) makes the game's sample-size lookup abort
 #define AUDOUT_STATE_STOPPED 1u    // AudioOutState_Stopped
-#define AUDOUT_RELEASE_DELAY_NS (2ull * 1000 * 1000)
+#define AUDOUT_RELEASE_DELAY_NS (10ull * 1000 * 1000)
 #define MAX_AUDIO_BUFFERS 16
 
 static void write_device_name(const IpcBuf *buf) {

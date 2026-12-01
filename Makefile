@@ -26,7 +26,7 @@ RUNTIME_LIBS = -ldl -lpthread -lm $(SDL3_LIBS) -lvulkan -lshaderc_shared -lz -ls
 GAME_C_SOURCES := $(shell find $(GEN) -type f -name '*.c' 2>/dev/null | sort)
 GAME_OBJECTS := $(patsubst $(GEN)/%.c,build/pcgame/%.o,$(GAME_C_SOURCES)) build/pcgame/gamelib_entry.o
 
-.PHONY: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe probe-scenarios test test runtime-objs papercut pcgame probe gen gen-objs
+.PHONY: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe probe-scenarios test test runtime-objs papercut pcgame probe gen gen-objs run
 
 test-layout:
 	$(PYTHON) -m unittest tools.test_nso tools.test_layout -v
@@ -154,6 +154,9 @@ NVN_OBJECTS := $(patsubst runtime/nvn/%.c,build/nvn/%.o,$(filter %.c,$(NVN_SOURC
 papercut: $(RUNTIME_SOURCES) $(NVN_OBJECTS)
 	@mkdir -p build
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -rdynamic $(SDL3_CFLAGS) -I. -Iruntime -o build/papercut $(RUNTIME_SOURCES) $(NVN_OBJECTS) $(RUNTIME_LIBS)
+
+run: papercut pcgame
+	PAPERCUT_NVN_UI=1 build/papercut
 
 pcgame: build/pcgame.so
 

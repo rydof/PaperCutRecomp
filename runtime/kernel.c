@@ -196,7 +196,10 @@ static int g_cores_on = -1;
 CoreBestWait g_core_best_wait[4] = {{INT_MAX}, {INT_MAX}, {INT_MAX}, {INT_MAX}};
 static void core_best_update(Core *k) {  // (k->m held)
     static int off = -1;
-    if (off < 0) off = getenv("SAVAGEWIND_NO_PREEMPT") != NULL;
+    if (off < 0) {
+        const char *e = getenv("SAVAGEWIND_NO_PREEMPT");
+        off = e ? (strcmp(e, "0") != 0) : 1;
+    }
     int best = INT_MAX;
     if (probe_serial()) {
         for (int i = 0; i < k->nwaiting; i++)
@@ -230,8 +233,11 @@ static bool core_next(Core *k, KThread *t) {
 
 static void core_acquire(KThread *t) {
     if (!t || !cores_on() || t->core_held >= 0 || t->off_cores) return;
-    static int one_core = -1;  // (debug) SAVAGEWIND_ONE_CORE=1: every thread on core 0, one guest thread at a time
-    if (one_core < 0) one_core = getenv("SAVAGEWIND_ONE_CORE") != NULL;
+    static int one_core = -1;  // (debug) SAVAGEWIND_ONE_CORE=0: multi-core; default 1 (single-core)
+    if (one_core < 0) {
+        const char *e = getenv("SAVAGEWIND_ONE_CORE");
+        one_core = e ? (strcmp(e, "0") != 0) : 1;
+    }
     int idx = (one_core || probe_serial()) ? 0 : t->core & 3;
     Core *k = &g_cores[idx];
     kmutex_lock(&k->m);
