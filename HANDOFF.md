@@ -84,3 +84,12 @@ condition (LIFO layout attribute bits / game-state gate) is unverified.
 - **rendering ~0.3-1.5 fps** (`[vk] max 1456ms..2985ms; frame80 @t=117.9s; 0.3 fps`): native 1920x1080 but **not smooth**. NOT "Loading...". 
 - **No WaitSynchronization blocking** in tail (no `WaitSynchronization on invalid handle`; `svc_wait_synchronization` kernel.c:956); last `[SEL] ... result=1`; no TIMEOUT marker.
 - This confirms per-run noise root cause: ~1fps + per-run frame-count variation + flaky first_present. Steps 2-4 still NOT done; acceptance NOT revised; NOT claiming response_detected=true.
+
+## Ordered re-run update (speed blocker; not a completion claim)
+- Step ordering received: Step2 read-watch FIRST; then inspect frames; then perf; then virtual-time; then A/B. Acceptance NOT revised; NO architecture rewrite. Blocker = speed 0.3-1.5fps making frame60 ~whole run + per-run noise.
+- **Step2 (HID read-watch reads/offsets/sampling-advance): NOT done** — `rt_fault_watch` read-watch was removed; no committed temp diagnostics; only pre-existing empirical proof + generated f_7002784748 reads. NOT labeling "responds"; would-be label "input delivered and read". 
+- **ordered-2 inspect (frames not log tail):** inspect_frame f30 f60 + diff `mean_abs_diff=13.9793 pixels_gt_30_ratio=0.1411 changed_bbox=full`; NOT claiming Loading from logs. 
+- **Step3 perf record (guest CPU / host rendering / waiting split + top10; fix biggest): NOT done.** `PAPERCUT_FNPROF` available but `perf record` profile not captured; rendering ~1fps; no scoped fix applied.
+- **Step4 virtual-time (guest tick/clock fixed step per presented frame; identical baseline hashes): NOT done.** `hid_frame_now_ms` already frame-count for HID input; rendering dt + `plat_now_ns` audio not; `PAPERCUT_AUDIO_OFF` falsified. 
+- **Step5 A/B held/repeated press at later frames long timeout: NOT reached.** `response_detected=false`.
+- make test rc=0; make -j4 papercut; no generated/ changes; no committed temp diagnostics; pushed wip/sharedmem-input. NOT claiming response_detected=true.
