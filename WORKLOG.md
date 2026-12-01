@@ -163,3 +163,7 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 ## Iteration 28 (Step 2: Lock-free per-thread rt_dispatch cache)
 - Added 8192-entry TLS direct-mapped cache with generation invalidation in `runtime/dispatch.c` (`rt_dispatch`, `dispatch_init`, `dispatch_override`) and TDD tests in `tests/test_dispatch.c`.
 - `make test-runtime test-hle-binding` rc=0; 95s real-time playable-level run improved to 59.8-59.9 fps (frames 5000..5500: avg 16.70ms, p50 16.66ms, p95 23.86ms, p99 26.93ms, max 33.69ms, 74.3% CPU).
+
+## Iteration 29 (Step 3: Optimize pcgame.so compiler flags)
+- Added `GAME_CFLAGS ?= -O2 -march=native -fPIC -fno-strict-aliasing -fwrapv` in `Makefile` and rebuilt `build/pcgame.so`.
+- `./probe.py` `TIMEOUT` (30.049s), `fault=null`, `deepest_stage=first_present`, `ipc_calls=34515`; 95s real-time playable-level run locked at 60.0 fps (frames 5000..5500: avg 16.67ms, p50 16.66ms, p95 22.25ms, p99 24.57ms, max 26.07ms, 67.2% CPU).
