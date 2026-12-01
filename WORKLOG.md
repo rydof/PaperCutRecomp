@@ -80,3 +80,9 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - SIGNAL baseline#1 vs injected   : mean_abs_diff=6.882, pixels_gt_30=0.0560, max=191.25, corr=0.8874
 - SIGNAL baseline#2 vs injected   : mean_abs_diff=6.116, pixels_gt_30=0.0494, max=191.25, corr=0.9090
 - CONCLUSION: injected-input difference is NOT larger than baseline-vs-baseline render noise. No reliable rendered-output input signal; `response_detected=false` is due to per-run render variation (~6.5; flaky first_present/audio-pump timing) + ~0 input signal vs threshold 15. The strict two-independent-runs A/B cannot cancel noise. Layout proven correct; button bit irrelevant. make test green. NOT claiming response_detected=true.
+
+## Iteration 12 — non-pixel input-reaction probe (fallback; still NOT confirmed)
+- Concrete non-pixel check: `PAPERCUT_FNPROF=1` logs `[FN] enter=...`; frame-60 two-run compare of generated-call counts.
+- no1 vs no2 (baseline vs baseline, noise): totalA=2635717 totalB=2590681 ndiff=47 distinct=4678/4678
+- no1 vs yes (baseline vs injected, signal): totalA=2635717 totalB=2618547 ndiff=47 distinct=4678/4678 (same fns)
+- CONCLUSION: run-to-run call-count noise (per-run frame-count variation) == injected-vs-baseline; no input REACTION signal non-pixel either. Falsified `PAPERCUT_AUDIO_OFF` noise-reduction (reverted; make test rc=0; git diff clean). Pixel `response_detected=true` unreachable given noise floor >= signal. make test green; nothing to commit; NOT claiming input verified.
