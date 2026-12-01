@@ -141,7 +141,7 @@ runtime-objs:
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c runtime/services/set.c -o build/obj/set.o
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c runtime/hle/binder.c -o build/obj/binder.o
 
-build/nvn/%.o: runtime/nvn/%.c
+build/nvn/%.o: runtime/nvn/%.c runtime/nvn/nvn.h
 	@mkdir -p $(dir $@)
 	$(CC) $(NVN_CFLAGS) -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c $< -o $@
 

@@ -111,3 +111,8 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - Locked `g_virtual_ns` to pure frame-stepped advancement (`kernel_virtual_now_ns()` read-only, `guest_sleep()` 1ms without mutating `g_virtual_ns`, `async_exec()` off under `PAPERCUT_VIRTUAL_TIME=1`, `SDL_GetTicksNS()` virtualized in `exec.c`).
 - Updated `test_virtual_time` in `tests/test_kernel.c`; `make test-kernel test-audio-service` rc=0.
 - Verified two consecutive baseline runs at frame 20 (`62cf403ed759...`, `mean_abs_diff=0.0000`) and frame 60 (`a6c7c1d280a8...`, `mean_abs_diff=0.0000`) are bit-identical. Next: diagnose ~145s exit during RomFS loading.
+
+## Iteration 18 (nvnTextureGetMemoryPool fix + Makefile nvn.h dep)
+- Fixed `nvnTextureGetMemoryPool` in `runtime/nvn/objects.c` / `nvn.h` to return `TEX->pool_guest` instead of `0` (fixes `signal 11 addr=0x158` when freeing loading-screen textures).
+- Added `runtime/nvn/nvn.h` prerequisite to `build/nvn/%.o` in `Makefile`.
+- Verified with `SAVAGEWIND_GPU=1`: passed `t=114s`, reached frame 1691, finished RomFS loading, and hit `[hid] cmd 203 unsupported` (`CreateActiveVibrationDeviceList`). Next: implement `hid` cmd 203+.
