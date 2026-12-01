@@ -10,6 +10,7 @@
 #include "hle.h"
 #include "kernel.h"
 #include "rt.h"
+#include "services/audio.h"
 #include "services/fs.h"
 #include "trace.h"
 #include "compat/settings.h"
@@ -104,14 +105,18 @@ int main(int argc, char **argv) {
     bool is_vtime = (vtime_env && strcmp(vtime_env, "1") == 0);
     bool has_nvn_ui = (nvn_ui_env && strcmp(nvn_ui_env, "1") == 0);
 
-    if (!is_headless && !is_vtime && (force_launcher || (has_nvn_ui && !skip_launcher))) {
+    if (!is_headless && !is_vtime) {
         settings_load();
-        if (force_launcher || g_settings.show_launcher) {
+        if (force_launcher || (has_nvn_ui && !skip_launcher && g_settings.show_launcher)) {
             if (launcher_run(root) == LAUNCHER_QUIT) {
                 return 0;
             }
             settings_load();
         }
+        if (!getenv("PAPERCUT_AUDIO_DEVICE") && g_settings.audio_device[0]) {
+            audio_device_set(g_settings.audio_device);
+        }
+        audio_volume_set(g_settings.volume);
     }
     char exefs[1024], romfs[1024], npdm_path[1024], why[512];
     snprintf(exefs, sizeof exefs, "%s/exefs", root);

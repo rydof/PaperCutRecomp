@@ -338,7 +338,9 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
             for (int i = 0; i < audio_count; i++) {
                 bool sel = (strcmp(cur_audio, audio_devs[i]) == 0);
                 if (ImGui::Selectable(audio_devs[i], sel)) {
-                    audio_device_set(audio_devs[i]);
+                    const char *dev = (strcmp(audio_devs[i], "System Default") == 0) ? "" : audio_devs[i];
+                    audio_device_set(dev);
+                    snprintf(g_settings.audio_device, sizeof(g_settings.audio_device), "%s", dev);
                 }
             }
             ImGui::EndCombo();
@@ -349,6 +351,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
         float vol = audio_volume_get();
         if (ImGui::SliderFloat("Master Volume", &vol, 0.0f, 1.0f, "%.2f")) {
             audio_volume_set(vol);
+            g_settings.volume = vol;
         }
 
         ImGui::Separator();

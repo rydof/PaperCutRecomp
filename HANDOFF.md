@@ -1,36 +1,37 @@
-# Handoff: Snipperclips Plus static recompilation — Smooth 60 FPS Real-Time Performance
+# Handoff: PaperCutRecomp — Audio, Pacing, Custom Menu & PaperCut Launcher
 
-## 1. Repository state
+## 1. Repository State
 - Branch: `test`
-- `make test`: PASSES (rc=0)
-- `./probe.py`: `TIMEOUT` (30.049s), `deepest_stage=first_present`, `distinct_services=14`, `ipc_calls=34515`, `distinct_functions=3827`, `fault=null`, `fingerprint=dec6c35383cc`
+- `make papercut`: PASSES
+- `make test`: PASSES (rc=0, including `test-audio-service`, `test-settings`, `test-launcher-cli`)
+- `./probe.py`: `TIMEOUT` (30.057s), `deepest_stage=first_present`, `distinct_services=14`, `ipc_calls=32638`, `distinct_functions=3827`, `fault=null`, `fingerprint=16444aaa5e0c`
 
-## 2. Implemented Real-Time Performance & Pacing Optimizations
-1. **Eliminated `hid_call_real` Symbol-Table Scans (`runtime/dispatch.c`, `runtime/services/hid.c`, `tests/test_hle_binding.c`)**:
-   - Gated `nn::hid::GetNpadStyleSet`, `GetNpadState*`, and `GetNpadStates*` in `hle_lookup_impl()` behind `PAPERCUT_HID_HLE` so normal runs bind directly to the guest SDK without bouncing through HLE stubs.
-   - Added a 16-entry static symbol cache in `hid_call_real()` as defense-in-depth.
-2. **Lock-Free Per-Thread `rt_dispatch` Cache (`runtime/dispatch.c`, `tests/test_dispatch.c`)**:
-   - Added an 8192-entry TLS direct-mapped cache (`((pc >> 2) ^ (pc >> 15)) & 8191`) with atomic generation invalidation on `dispatch_init()` and `dispatch_override()`.
-3. **Optimized `pcgame.so` Compiler Flags (`Makefile`)**:
-   - Added `GAME_CFLAGS ?= -O2 -march=native -fPIC -fno-strict-aliasing -fwrapv` for `build/pcgame/%.o` and `build/pcgame/gamelib_entry.o`.
+## 2. Completed Milestones (Ordered by Difficulty)
+1. **Working Audio (`runtime/services/audio.h`, `runtime/services/audio.c`, `runtime/main.c`, `tests/test_audio_service.c`)**:
+   - Implemented full `audout:u` / `IAudioOut` PCM16 playback via SDL3 (`SDL_OpenAudioDeviceStream` + `SDL_PutAudioStreamData`), paced by `SDL_GetAudioStreamQueued()`.
+   - Added `audio_devices_list()`, `audio_device_get()` / `audio_device_set()` (hot-switching), `audio_volume_get()` / `audio_volume_set()`, and `audio_play_test_chime()`.
+   - Preserved deterministic `audout_pump()` fallback for `PAPERCUT_VIRTUAL_TIME=1`, `PAPERCUT_NO_AUDIO=1`, and `PAPERCUT_AUDIO_NO_SDL`.
+2. **Frame Drops & Pacing Fixes (`runtime/kernel.c`, `runtime/nvn/objects.c`, `runtime/compat/stubs.c`, `runtime/nvn/vulkan/textures.c`, `Makefile`)**:
+   - Enabled `SAVAGEWIND_NO_PREEMPT=0` by default in `runtime/kernel.c` and added 750 µs early wakeup in `present_pace()`.
+   - Fixed `vk_dlssg_max_mult()` stub from `0` to `1` so Vulkan swapchain uses 3 images instead of 2.
+   - Enabled `async_shaders = true` by default and added deterministic `sha256sum`-based `TRANSLATOR_ID` / `SPIRV_ID` in `Makefile`.
+   - Buffered CPU ASTC decode in cached `__thread` scratch memory before sequential `memcpy` to write-combined BAR staging memory.
+3. **Custom In-Game Settings Menu (`runtime/settings.c`, `runtime/window_size.c`, `runtime/ui/ui_menu.cpp`, `runtime/ui/paper_theme.cpp`, `runtime/nvn/vulkan/imgui_glue.cpp`, `third_party/imgui/`)**:
+   - Implemented `papercut.ini` persistence (`settings_load()` / `settings_save()`) and SDL3 display/monitor/resolution switching (`Windowed`, `Windowed Borderless`, `Exclusive Fullscreen`).
+   - Built a Snipperclips craft-paper themed Dear ImGui overlay toggled via **F1** (or **Esc** when open, or gamepad **L+R+Start**) with Display Mode, Output Monitor, Resolution, VSync, Audio Device + Test Sound + Master Volume, Async Shaders + FPS readout.
+4. **Snipperclips-Themed PaperCut Launcher (`runtime/ui/launcher.h`, `runtime/ui/launcher.cpp`, `runtime/main.c`)**:
+   - Built a standalone SDL3 + Vulkan + ImGui launcher (`980x640`) with a warm cream graph-paper canvas, Snip-coral & Clip-gold cutout motifs, and 4 top notebook tabs (`Play`, `Display & Audio`, `Co-op & Controls`, `Game Files`).
+   - Added `--launcher`, `--play`, and `--no-launcher` CLI flags; `--probe`, `PAPERCUT_VK_HEADLESS=1`, and `PAPERCUT_VIRTUAL_TIME=1` always skip the launcher.
 
-## 3. Verified Before / After Metrics (95s Real-Time Playable-Level Benchmark)
-- **Baseline** (`build/papercut` + `pcgame.so` at `-O1`):
-  - Playable level (frames 4200..4700): **31.9 fps** (avg `31.34 ms`, p50 `31.82 ms`, p95 `40.83 ms`, p99 `51.91 ms`, max `67.84 ms`)
-  - CPU: `89.50s` user (`96.4%` CPU), `13` hitches (>50ms)
-- **After Optimizations**:
-  - Playable level (frames 4200..4700): **60.0 fps** (avg `16.68 ms`, p50 `16.67 ms`, p95 `22.81 ms`, p99 `24.93 ms`, max `31.91 ms`)
-  - Playable level steady (frames 5000..5500): **60.0 fps** (avg `16.67 ms`, p50 `16.66 ms`, p95 `22.25 ms`, p99 `24.57 ms`, max `26.07 ms`)
-  - CPU: `61.32s` user (`67.2%` CPU), `4` hitches (>50ms, all during loading/transitions)
-- **Visible Windowed Check on `eDP-1` (25s, `PAPERCUT_NVN_UI=1 PAPERCUT_NO_FOCUS=1`)**:
-  - `avg=16.73 ms` (**59.8 fps**), `p50=16.65 ms`, `p95=20.74 ms`, `p99=22.39 ms`
-
-## 4. Exact Launch & Verification Commands
+## 3. Exact Launch & Verification Commands
 ```bash
-# Interactive window (launches on internal eDP-1 display at 1280x720):
-make run
+# Launch with PaperCut Launcher:
+make launcher
 # or:
-PAPERCUT_NVN_UI=1 build/papercut
+PAPERCUT_NVN_UI=1 build/papercut --launcher
+
+# Launch straight into the game (skipping launcher):
+PAPERCUT_NVN_UI=1 build/papercut --play
 
 # Full test suite and deterministic probe:
 make test

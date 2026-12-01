@@ -133,6 +133,12 @@ static SDL_AudioStream *open_stream_for_out(uint32_t rate, uint32_t channels, fl
     if (stream) {
         SDL_SetAudioStreamGain(stream, g_audio_volume * out_vol);
         SDL_ResumeAudioStreamDevice(stream);
+        fprintf(stderr, "[audio] opened SDL3 playback device '%s' (%u Hz, %u ch)\n",
+                g_audio_device[0] ? g_audio_device : "System Default",
+                rate ? rate : 48000, channels ? channels : 2);
+    } else {
+        fprintf(stderr, "[audio] SDL3 playback unavailable (%s); using silent pacing\n",
+                SDL_GetError());
     }
     return stream;
 }
@@ -214,13 +220,9 @@ void audio_volume_set(float vol) {
     pthread_mutex_unlock(&g_audio_lock);
 }
 
-void audio_play_test_chime(void) {
 #ifndef PAPERCUT_AUDIO_NO_SDL
-    pthread_mutex_lock(&g_audio_lock);
-    SDL_AudioStream *stream = open_stream_for_out(48000, 2, 1.0f);
-    pthread_mutex_unlock(&g_audio_lock);
-    if (!stream) return;
-
+static void *test_chime_thread(void *arg) {
+    SDL_AudioStream *stream = (SDL_AudioStream *)arg;
     // Synthesize a brief pleasant 2-note chime (C6 -> E6) ~180ms
     const int rate = 48000;
     const int total_frames = (rate * 180) / 1000;
@@ -239,6 +241,23 @@ void audio_play_test_chime(void) {
     struct timespec ts = {0, 200 * 1000 * 1000};
     nanosleep(&ts, NULL);
     SDL_DestroyAudioStream(stream);
+    return NULL;
+}
+#endif
+
+void audio_play_test_chime(void) {
+#ifndef PAPERCUT_AUDIO_NO_SDL
+    pthread_mutex_lock(&g_audio_lock);
+    SDL_AudioStream *stream = open_stream_for_out(48000, 2, 1.0f);
+    pthread_mutex_unlock(&g_audio_lock);
+    if (!stream) return;
+
+    pthread_t th;
+    if (pthread_create(&th, NULL, test_chime_thread, stream) == 0) {
+        pthread_detach(th);
+    } else {
+        SDL_DestroyAudioStream(stream);
+    }
 #endif
 }
 
@@ -599,7 +618,7 @@ void audout_impl(Service *s, IpcReq *req, IpcResp *resp) {
         pthread_mutex_lock(&g_audio_lock);
         a->stream = open_stream_for_out(a->rate, a->channels, a->volume);
         pthread_mutex_unlock(&g_audio_lock);
-        if (a->stream) {
+        if (!kernel_virtual_time_enabled() && !audio_disabled()) {
             if (pthread_create(&a->thread, NULL, audout_thread, a) == 0) {
                 a->has_thread = true;
             }

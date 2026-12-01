@@ -646,12 +646,14 @@ LauncherAction launcher_run(const char *root_dir) {
             if (ImGui::BeginCombo("Audio Device", preview)) {
                 if (ImGui::Selectable("System Default", !cur_audio || !cur_audio[0])) {
                     audio_device_set("");
+                    g_settings.audio_device[0] = '\0';
                     settings_save();
                 }
                 for (int i = 0; i < acount; i++) {
                     bool is_sel = cur_audio && strcmp(cur_audio, audio_names[i]) == 0;
                     if (ImGui::Selectable(audio_names[i], is_sel)) {
                         audio_device_set(audio_names[i]);
+                        snprintf(g_settings.audio_device, sizeof(g_settings.audio_device), "%s", audio_names[i]);
                         settings_save();
                     }
                 }
@@ -743,12 +745,14 @@ LauncherAction launcher_run(const char *root_dir) {
             if (ImGui::BeginCombo("Audio Output Device", apreview)) {
                 if (ImGui::Selectable("System Default", !cur_audio || !cur_audio[0])) {
                     audio_device_set("");
+                    g_settings.audio_device[0] = '\0';
                     settings_save();
                 }
                 for (int i = 0; i < acount; i++) {
                     bool is_sel = cur_audio && strcmp(cur_audio, audio_names[i]) == 0;
                     if (ImGui::Selectable(audio_names[i], is_sel)) {
                         audio_device_set(audio_names[i]);
+                        snprintf(g_settings.audio_device, sizeof(g_settings.audio_device), "%s", audio_names[i]);
                         settings_save();
                     }
                 }
@@ -758,6 +762,7 @@ LauncherAction launcher_run(const char *root_dir) {
             float vol = audio_volume_get();
             if (ImGui::SliderFloat("Master Volume", &vol, 0.0f, 1.0f, "%.2f")) {
                 audio_volume_set(vol);
+                g_settings.volume = vol;
                 settings_save();
             }
             if (ImGui::Button("Test Sound")) {
