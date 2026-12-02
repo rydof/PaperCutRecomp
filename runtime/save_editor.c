@@ -363,8 +363,8 @@ bool save_editor_load(const char *dir, SnipperSaveData *data) {
 bool save_editor_save(const char *dir, const SnipperSaveData *data) {
     if (!mkdir_recursive(dir)) return false;
 
-    // 1. Write version.bin: 8-byte big-endian int64 = 14.
-    uint8_t ver[8] = {0, 0, 0, 0, 0, 0, 0, 14};
+    // 1. Write version.bin: 4-byte big-endian int32 = 14.
+    uint8_t ver[4] = {0, 0, 0, 14};
     char ver_path[SAVE_PATH_MAX];
     if (snprintf(ver_path, sizeof ver_path, "%s/version.bin", dir) >= (int)sizeof ver_path) {
         return false;
@@ -445,6 +445,15 @@ bool save_editor_save(const char *dir, const SnipperSaveData *data) {
         else bw_member_ref(&w, 257 + (i > 6 ? i - 1 : i));
     }
 
+    // ArraySinglePrimitive id=5: WorldUnlocks[10]
+    bw_u8(&w, 0x0f);
+    bw_i32(&w, 5);
+    bw_i32(&w, SAVE_MAX_WORLDS);
+    bw_u8(&w, 0x01);
+    for (int i = 0; i < SAVE_MAX_WORLDS; i++) {
+        bw_u8(&w, data->world_unlocks[i] ? 1 : 0);
+    }
+
     // ClassWithMembersAndTypes id=6 "Options"
     bw_u8(&w, 0x05);
     bw_i32(&w, 6);
@@ -502,15 +511,6 @@ bool save_editor_save(const char *dir, const SnipperSaveData *data) {
         bw_i32(&w, 257 + i);
         bw_i32(&w, 257);
         bw_member_ref(&w, 266 + i);
-    }
-
-    // ArraySinglePrimitive id=5: WorldUnlocks[10]
-    bw_u8(&w, 0x0f);
-    bw_i32(&w, 5);
-    bw_i32(&w, SAVE_MAX_WORLDS);
-    bw_u8(&w, 0x01);
-    for (int i = 0; i < SAVE_MAX_WORLDS; i++) {
-        bw_u8(&w, data->world_unlocks[i] ? 1 : 0);
     }
 
     // ArraySinglePrimitive id=266..274: ScreenStates[0..5, 7..9].LevelHovered[25]

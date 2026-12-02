@@ -1155,7 +1155,8 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
                 ImGui::SameLine(0, 12);
                 char wlbl[16];
                 snprintf(wlbl, sizeof(wlbl), "W%d", w + 1);
-                if (ImGui::Checkbox(wlbl, &save_ui.data.world_unlocks[w])) save_ui.dirty = true;
+                int widx = save_editor_world_index_at(w);
+                if (widx >= 0 && ImGui::Checkbox(wlbl, &save_ui.data.world_unlocks[widx])) save_ui.dirty = true;
             }
 
             ImGui::Separator();

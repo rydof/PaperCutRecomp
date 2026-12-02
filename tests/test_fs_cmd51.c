@@ -158,6 +158,33 @@ int main(void) {
         assert(resp.objects[0] != NULL);
     }
 
+    // Duplicate CreateFile returns nn::fs::ResultPathAlreadyExists = MAKE_RESULT(2, 2).
+    {
+        const char *path = "/save.bin";
+        IpcBuf x = {.addr = (uint64_t)(uintptr_t)path, .size = FS_MAX_PATH};
+        uint8_t in[16] = {0};
+        IpcReq req = {.cmd = 0, .data = in, .data_size = sizeof in, .x = {x}, .nx = 1};
+        IpcResp resp = {0};
+        ifs->handler(ifs, &req, &resp);
+        assert(resp.result == ((2u & 0x1ffu) | ((2u & 0x1fffu) << 9)));
+    }
+
+    // RenameFile (cmd 5) renames /save.bin -> /save2.bin; missing source returns FS_PATH_NOT_FOUND.
+    {
+        const char *src = "/save.bin";
+        const char *dst = "/save2.bin";
+        IpcBuf x0 = {.addr = (uint64_t)(uintptr_t)src, .size = FS_MAX_PATH};
+        IpcBuf x1 = {.addr = (uint64_t)(uintptr_t)dst, .size = FS_MAX_PATH};
+        IpcReq req = {.cmd = 5, .x = {x0, x1}, .nx = 2};
+        IpcResp resp = {0};
+        ifs->handler(ifs, &req, &resp);
+        assert(resp.result == 0);
+
+        resp = (IpcResp){0};
+        ifs->handler(ifs, &req, &resp);
+        assert(resp.result == ((2u & 0x1ffu) | ((1u & 0x1fffu) << 9)));
+    }
+
     printf("test_fs_cmd51: OK\n");
     return 0;
 }

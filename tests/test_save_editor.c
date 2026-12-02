@@ -20,16 +20,31 @@ static void test_default_save_and_reload(const char *dir) {
     assert(d.control_scheme == 0);
     assert(save_editor_save(dir, &d));
 
-    // Verify version.bin is 8-byte BE int64 = 14.
+    // Verify version.bin is 4-byte BE int32 = 14.
     char ver_path[512];
     snprintf(ver_path, sizeof ver_path, "%s/version.bin", dir);
     FILE *vf = fopen(ver_path, "rb");
     assert(vf != NULL);
     uint8_t ver[8] = {0};
-    assert(fread(ver, 1, 8, vf) == 8);
+    assert(fread(ver, 1, sizeof ver, vf) == 4);
     fclose(vf);
-    uint8_t expected_ver[8] = {0, 0, 0, 0, 0, 0, 0, 14};
-    assert(memcmp(ver, expected_ver, 8) == 0);
+    uint8_t expected_ver[4] = {0, 0, 0, 14};
+    assert(memcmp(ver, expected_ver, 4) == 0);
+
+    // Verify save.bin is 5963 bytes and WorldUnlocks (id=5) is at offset 1612.
+    char save_path[512];
+    snprintf(save_path, sizeof save_path, "%s/save.bin", dir);
+    FILE *sf = fopen(save_path, "rb");
+    assert(sf != NULL);
+    assert(fseek(sf, 0, SEEK_END) == 0);
+    long ssz = ftell(sf);
+    assert(ssz == 5963);
+    uint8_t wu_hdr[10] = {0};
+    assert(fseek(sf, 1612, SEEK_SET) == 0);
+    assert(fread(wu_hdr, 1, sizeof wu_hdr, sf) == sizeof wu_hdr);
+    fclose(sf);
+    static const uint8_t expected_wu[10] = {0x0f, 0x05, 0x00, 0x00, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x01};
+    assert(memcmp(wu_hdr, expected_wu, sizeof expected_wu) == 0);
 
     SnipperSaveData loaded;
     assert(save_editor_load(dir, &loaded));

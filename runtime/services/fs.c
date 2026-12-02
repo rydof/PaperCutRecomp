@@ -17,8 +17,8 @@
 
 #define FS_INVALID_ARGUMENT MAKE_RESULT(2, 6001)
 #define FS_PATH_NOT_FOUND MAKE_RESULT(2, 1)
-#define FS_OUT_OF_RESOURCES MAKE_RESULT(2, 2)
-#define FS_ENTRY_EXISTS MAKE_RESULT(2, 4)
+#define FS_ENTRY_EXISTS MAKE_RESULT(2, 2)
+#define FS_OUT_OF_RESOURCES MAKE_RESULT(2, 3200)
 
 #define FS_MAX_PATH 0x301
 #define SAVEFS_PATH_MAX 4096
@@ -211,8 +211,8 @@ static void save_dir_on_close(Service *s) {
 }
 
 // ------------------------------------------------------------------ IFileSystem helpers
-static bool read_guest_path(IpcReq *req, char *out, size_t out_size) {
-    IpcBuf *pb = in_buf(req, 0);
+static bool read_guest_path_at(IpcReq *req, int idx, char *out, size_t out_size) {
+    IpcBuf *pb = in_buf(req, idx);
     if (!pb || pb->size == 0 || !pb->addr) return false;
     size_t n = (size_t)pb->size;
     if (n > out_size - 1) n = out_size - 1;
@@ -221,6 +221,10 @@ static bool read_guest_path(IpcReq *req, char *out, size_t out_size) {
     // guest strings are NUL-terminated within the buffer; trim trailing pad.
     out[out_size - 1] = 0;
     return true;
+}
+
+static bool read_guest_path(IpcReq *req, char *out, size_t out_size) {
+    return read_guest_path_at(req, 0, out, out_size);
 }
 
 // Map an nn::fs guest path ("/", "/foo/bar") onto a host path under root.
@@ -293,10 +297,22 @@ static void save_fs_handler(Service *s, IpcReq *req, IpcResp *resp) {
         LOG("[fs] IFileSystem cmd 4 DeleteDirectoryRecursively (unsupported, %u bytes)\n", req->data_size);
         resp->result = FS_INVALID_ARGUMENT;
         break;
-    case 5: case 6:  // RenameFile/RenameDirectory + two x paths
-        LOG("[fs] IFileSystem cmd %u rename (unsupported, %u bytes)\n", req->cmd, req->data_size);
-        resp->result = FS_INVALID_ARGUMENT;
+    case 5: case 6: {  // RenameFile/RenameDirectory + two x paths
+        char guest_dst[SAVEFS_PATH_MAX];
+        char host_dst[SAVEFS_PATH_MAX];
+        if (!have_path || !read_guest_path_at(req, 1, guest_dst, sizeof guest_dst) ||
+            !map_path(fs, guest, host, sizeof host) ||
+            !map_path(fs, guest_dst, host_dst, sizeof host_dst)) {
+            resp->result = FS_INVALID_ARGUMENT;
+            break;
+        }
+        if (rename(host, host_dst) != 0) {
+            if (errno == ENOENT) resp->result = FS_PATH_NOT_FOUND;
+            else if (errno == EEXIST) resp->result = FS_ENTRY_EXISTS;
+            else resp->result = FS_INVALID_ARGUMENT;
+        }
         break;
+    }
     case 7: {  // GetEntryType + x path -> u32 FsDirEntryType
         if (!have_path || !map_path(fs, guest, host, sizeof host)) { resp->result = FS_INVALID_ARGUMENT; break; }
         struct stat st;
