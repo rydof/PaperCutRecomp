@@ -280,7 +280,7 @@ test-nvn-program-bind:
 
 test-tex-geometry:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -Iruntime/compat -Iruntime/nvn/vulkan $(shell pkg-config --cflags sdl3 2>/dev/null) -o build/test/test_tex_geometry tests/test_tex_geometry.c runtime/nvn/vulkan/tex_geometry.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -Iruntime/compat -Iruntime/nvn/vulkan $(shell pkg-config --cflags sdl3 2>/dev/null) -o build/test/test_tex_geometry tests/test_tex_geometry.c runtime/nvn/vulkan/tex_geometry.c runtime/nvn/formats.c
 	build/test/test_tex_geometry
 
 test-kernel:

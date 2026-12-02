@@ -178,11 +178,21 @@ void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
         vk_defer_image(tmp_img, tmp_mem);
         return;
     }
+    uint32_t lw = b->width >> (uint32_t)level; if (!lw) lw = 1;
+    uint32_t lh = b->height >> (uint32_t)level; if (!lh) lh = 1;
+    uint32_t ld = array ? 1u : (b->depth >> (uint32_t)level ? b->depth >> (uint32_t)level : 1u);
+    int32_t ox = rg[0], oy = rg[1], oz = array ? 0 : rg[2];
+    if (ox < 0 || oy < 0 || oz < 0 || (uint32_t)ox >= lw || (uint32_t)oy >= lh || (uint32_t)oz >= ld) return;
+    uint32_t ew = (uint32_t)rg[3], eh = (uint32_t)rg[4], ed = array ? 1u : nz;
+    if (ew > lw - (uint32_t)ox) ew = lw - (uint32_t)ox;
+    if (eh > lh - (uint32_t)oy) eh = lh - (uint32_t)oy;
+    if (ed > ld - (uint32_t)oz) ed = ld - (uint32_t)oz;
+    if (!ew || !eh || !ed) return;
     VkBufferImageCopy c = {.bufferOffset = s.off, .bufferRowLength = wb * fi->bw, .bufferImageHeight = hb * fi->bh,
                            .imageSubresource = {b->aspect & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : b->aspect,
                                                 (uint32_t)level, array ? (uint32_t)rg[2] : 0, array ? nz : 1},
-                           .imageOffset = {rg[0], rg[1], array ? 0 : rg[2]},
-                           .imageExtent = {(uint32_t)rg[3], (uint32_t)rg[4], array ? 1 : nz}};
+                           .imageOffset = {ox, oy, oz},
+                           .imageExtent = {ew, eh, ed}};
     rec_CmdCopyBufferToImage(cb, s.buf, b->image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
 }
 

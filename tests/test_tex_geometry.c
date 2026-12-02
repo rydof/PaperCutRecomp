@@ -20,6 +20,19 @@ int main(void) {
     t.height = 1;
     assert(tex_geometry_changed(&t, &b));
 
+    // Block-compressed formats (BC1/BC3/ASTC) must never be resolution-scaled.
+    NvnTexture bc1 = {.width = 1024, .height = 576, .format = 0x41, .target = 1, .flags = 8};
+    assert(tex_format_is_block_compressed(&bc1));
+    NvnTexture bc3 = {.width = 1024, .height = 576, .format = 0x44, .target = 1, .flags = 8};
+    assert(tex_format_is_block_compressed(&bc3));
+    NvnTexture astc = {.width = 1024, .height = 576, .format = 0x7d, .target = 1, .flags = 8};
+    assert(tex_format_is_block_compressed(&astc));
+    // Uncompressed render target formats remain eligible for resolution scaling.
+    NvnTexture rgba8 = {.width = 1920, .height = 1080, .format = 0x25, .target = 1, .flags = 9};
+    assert(!tex_format_is_block_compressed(&rgba8));
+    NvnTexture rgba16f = {.width = 1920, .height = 1080, .format = 0x2d, .target = 1, .flags = 8};
+    assert(!tex_format_is_block_compressed(&rgba16f));
+
     puts("test_tex_geometry: OK");
     return 0;
 }

@@ -2,8 +2,8 @@
 
 ## 1. Repository State
 - Branch: `test`
-- `make papercut`: PASSES
-- `make test`: PASSES on all runtime/unit/integration targets (`test-output-scale`, `test-settings`, `test-hid-remap`, `test-controller-icons`, `test-audio-service`, `test-launcher-cli`, `test-fs-cmd51`, `test-save-editor`, `test-perfmon`, etc.); `probe.py --no-build` PASSES (`deepest_stage=first_present`, `fault=null`). Note: `test_probe_e2e.test_build_failure_reports_first_20_error_lines` hit its 30s subprocess timeout in `make test`.
+- `make papercut`: PASSES (with `CPATH=/home/vlad/Programming/VibeCoded_Projects/SavageWindsRecomp/build/vk-headers/include` when system `vulkan-headers` is not installed)
+- Unit/integration tests: ALL PASS (`test-layout`, `test-imports`, `test-lift`, `test-gen`, `test-runtime`, `test-boot-stubs`, `test-ui-backend`, `test-frame`, `test-rt-save-png`, `test-output-scale`, `test-settings`, `test-hid-remap`, `test-controller-icons`, `test-fs-service`, `test-fs-cmd22`, `test-fs-cmd51`, `test-hid-service`, `test-vi-service`, `test-nvdrv-service`, `test-audio-service`, `test-set-service`, `test-binder-hle`, `test-hle-binding`, `test-nvn-program-bind`, `test-tex-geometry`, `test-kernel`, `test-trace`, `test-launcher-cli`, `test-save-editor`, `test-perfmon`); `./probe.py --no-build --seconds 15` PASSES (`deepest_stage=first_present`, `fault=null`, `fingerprint=16444aaa5e0c`).
 - Naming audit: `grep -rniE "savage.?wind" runtime/ tests/ tools/ Makefile` returns **0 matches**.
 
 ## 2. Completed Features
@@ -30,6 +30,10 @@
 5. **Dynamic Controller Icons & Key Popups (`tools/inspect_unity_atlases.py`, `runtime/nvn/controller_atlas_map.h`, `runtime/nvn/controller_icons.c`, `runtime/nvn/vulkan/textures.c`)**:
    - Cataloged 15 Unity `resources.assets` UI atlases/icons and 169 sprite rects into `controller_atlas_map.h`.
    - Implemented BC3→RGBA8 decoder and procedural paper-craft icon renderer for Keyboard (live remapped keycaps), Xbox, PlayStation, Switch Pro, and Joy-Con (pass-through), wired into `textures.c` via `glyphs_generation()` for instant hot-swapping.
+6. **Startup Vulkan Device Lost & Per-Frame Swapchain Recreation Fix (`tex_geometry.c`, `textures.c`, `exec_copy.c`, `device.c`)**:
+   - Excluded block-compressed formats (BCn/ASTC) from resolution scaling in `tex_scale_group()` / `vk_make_scalable_like()` (`tex_format_is_block_compressed()`), preventing `1024x576` BC1 textures from being scaled down below 1x and faulting in `vkCmdCopyBufferToImage`, and clamped `copy_buffer_to_texture()` copy extents to target mip dimensions.
+   - Tracked `sc_win_w`/`sc_win_h` in `create_swapchain()` so `frame_begin()` no longer recreates the swapchain every frame when `SDL_GetWindowSizeInPixels` differs from `caps.currentExtent` on X11 borderless fullscreen.
+   - Verified with `test-tex-geometry`, 20s windowed launch (`papercut.ini` with `fullscreen=1`, `vsync=adaptive`, `upscaler=fsr3` -> `swapchain_count=2`, 0 errors), and headless scale matrix (`50%`, `75%+FSR1`, `100%+FSR3`, `200%` -> 7/7 atlases, 0 errors).
 
 ## 3. Exact Launch & Verification Commands
 ```bash

@@ -253,6 +253,9 @@ static uint8_t tex_scale_group(const NvnTexture *t) {
     static int on = -1;
     if (on < 0) on = getenv("PAPERCUT_NO_SCALE") == NULL;
     if (!on) return RS_NONE;
+    // Block-compressed formats (BCn/ASTC) are sampled textures, never render targets; scaling them produces
+    // non-block-aligned or undersized images that fault on CopyBufferToImage when scale < 1x.
+    if (tex_format_is_block_compressed(t)) return RS_NONE;
     if ((t->target == 1 || t->target == 4) && t->samples <= 1 && (t->flags & 8) && renderer_format_is_depth(t->format) &&
         t->width == t->height && t->width >= 512)
         return RS_SHADOW;
@@ -2261,6 +2264,7 @@ void renderer_make_scalable(NvnTexture *t) { vk_make_scalable_like(t, NULL); }
 // ... at the scale of `like` (another attachment of the same pass; NULL: the scene's)
 void vk_make_scalable_like(NvnTexture *t, NvnTexture *like) {
     TexBackend *b = tex_backend(t);
+    if (tex_format_is_block_compressed(t)) return;
     uint8_t g = like ? tex_backend(like)->rs_group : RS_SCENE;
     if (b->native_post || b->rs_group || !g || (t->target != 1 && t->target != 4) || t->samples > 1) return;  // (a group stays)
     b->rs_group = g;

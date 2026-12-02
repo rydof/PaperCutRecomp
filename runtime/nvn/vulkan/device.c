@@ -1977,6 +1977,7 @@ static void hdr_make_images(uint32_t n, VkExtent2D ext) {
 }
 
 static VkPresentModeKHR sc_wanted_mode = VK_PRESENT_MODE_MAX_ENUM_KHR;
+static int sc_win_w, sc_win_h;
 
 static void create_swapchain(void) {
     VkSurfaceCapabilitiesKHR caps;
@@ -2035,6 +2036,8 @@ static void create_swapchain(void) {
     if (old) vkDestroySwapchainKHR(g_vk.dev, old, NULL);
     g_vk.sc_format = draw.format;
     g_vk.sc_extent = ext;
+    sc_win_w = w;
+    sc_win_h = h;
     g_vk.sc_mode = mode;
     sc_wanted_mode = wanted_present_mode();
     g_vk.sc_mode = wanted_present_mode();  // (what was asked: a change of Video > VSync makes it again)
@@ -2820,7 +2823,7 @@ static bool frame_begin(const float clear[4], bool hdr_game) {
         float white;  // (Windows HDR turned on or off, the window moved to another display, Video > HDR changed)
         bool hdr = hdr_wanted(&white);
         if (g_hdr) g_hdr_white = white;
-        if (!g_vk.swapchain || (uint32_t)w != g_vk.sc_extent.width || (uint32_t)h != g_vk.sc_extent.height ||
+        if (!g_vk.swapchain || w != sc_win_w || h != sc_win_h ||
             atomic_exchange(&pres_stale, 0) || sc_wanted_mode != wanted_present_mode() || hdr != (g_hdr || hdr_failed))
             recreate_swapchain();
         if (!g_vk.swapchain) return false;
