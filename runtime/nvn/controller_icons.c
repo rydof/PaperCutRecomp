@@ -169,7 +169,8 @@ static void blend_pixel(Canvas *c, int lx, int ly, Color4 src, float cov) {
     if (lx < 0 || ly < 0 || (uint32_t)lx >= c->rw || (uint32_t)ly >= c->rh) return;
     float sa = (src.a / 255.0f) * clampf(cov, 0.0f, 1.0f);
     if (sa <= 0.001f) return;
-    uint8_t *dst = c->buf + ((size_t)(c->ry + (uint32_t)ly) * c->stride + (c->rx + (uint32_t)lx)) * 4;
+    uint32_t by = c->ry + (c->rh - 1u - (uint32_t)ly);
+    uint8_t *dst = c->buf + ((size_t)by * c->stride + (c->rx + (uint32_t)lx)) * 4;
     float da = dst[3] / 255.0f;
     float out_a = sa + da * (1.0f - sa);
     if (out_a <= 0.0001f) return;
@@ -182,6 +183,15 @@ static void blend_pixel(Canvas *c, int lx, int ly, Color4 src, float cov) {
         dst[i] = (uint8_t)clampf(oc + 0.5f, 0.0f, 255.0f);
     }
     dst[3] = (uint8_t)clampf(out_a * 255.0f + 0.5f, 0.0f, 255.0f);
+}
+
+static void punch_pixel(Canvas *c, int lx, int ly, float cov) {
+    if (lx < 0 || ly < 0 || (uint32_t)lx >= c->rw || (uint32_t)ly >= c->rh) return;
+    float k = clampf(cov, 0.0f, 1.0f);
+    if (k <= 0.001f) return;
+    uint32_t by = c->ry + (c->rh - 1u - (uint32_t)ly);
+    uint8_t *dst = c->buf + ((size_t)by * c->stride + (c->rx + (uint32_t)lx)) * 4;
+    dst[3] = (uint8_t)clampf((float)dst[3] * (1.0f - k) + 0.5f, 0.0f, 255.0f);
 }
 
 static inline void blend_pixel_fast(uint8_t *dst, Color4 src, float cov) {
@@ -213,7 +223,8 @@ static void fill_circle(Canvas *c, float cx, float cy, float r, Color4 fill, flo
     int x1 = (int)ceilf(cx + r + pad + 2.0f); if (x1 > (int)c->rw) x1 = (int)c->rw;
     int y1 = (int)ceilf(cy + r + pad + 2.5f); if (y1 > (int)c->rh) y1 = (int)c->rh;
     for (int y = y0; y < y1; y++) {
-        uint8_t *row = c->buf + ((size_t)(c->ry + (uint32_t)y) * c->stride + c->rx) * 4;
+        uint32_t by = c->ry + (c->rh - 1u - (uint32_t)y);
+        uint8_t *row = c->buf + ((size_t)by * c->stride + c->rx) * 4;
         float py = (float)y + 0.5f;
         float dy = py - cy;
         float sdy = dy - 2.0f;
@@ -246,7 +257,8 @@ static void fill_rrect(Canvas *c, float cx, float cy, float hw, float hh, float 
     int y1 = (int)ceilf(cy + hh + pad + 2.5f); if (y1 > (int)c->rh) y1 = (int)c->rh;
     float ihw = hw - r, ihh = hh - r;
     for (int y = y0; y < y1; y++) {
-        uint8_t *row = c->buf + ((size_t)(c->ry + (uint32_t)y) * c->stride + c->rx) * 4;
+        uint32_t by = c->ry + (c->rh - 1u - (uint32_t)y);
+        uint8_t *row = c->buf + ((size_t)by * c->stride + c->rx) * 4;
         float py = (float)y + 0.5f;
         for (int x = x0; x < x1; x++) {
             float px = (float)x + 0.5f;
@@ -345,7 +357,7 @@ static const uint8_t kFont5x7[][5] = {
     {0x40,0x40,0x40,0x40,0x40}, // '_'
 };
 
-static void draw_text_centered(Canvas *c, const char *txt, float cx, float cy, float max_w, float max_h, Color4 col) {
+static void draw_text_centered_impl(Canvas *c, const char *txt, float cx, float cy, float max_w, float max_h, Color4 col, bool punch) {
     if (!txt || !txt[0]) return;
     size_t len = strlen(txt);
     float char_w = 5.0f, gap = 1.5f;
@@ -374,7 +386,8 @@ static void draw_text_centered(Canvas *c, const char *txt, float cx, float cy, f
                     int y1 = (int)ceilf(start_y + (row_i + 1) * scale);
                     for (int py = y0; py < y1; py++) {
                         for (int px = x0; px < x1; px++) {
-                            blend_pixel(c, px, py, col, 1.0f);
+                            if (punch) punch_pixel(c, px, py, 1.0f);
+                            else blend_pixel(c, px, py, col, 1.0f);
                         }
                     }
                 }
@@ -383,7 +396,19 @@ static void draw_text_centered(Canvas *c, const char *txt, float cx, float cy, f
     }
 }
 
+static void draw_text_centered(Canvas *c, const char *txt, float cx, float cy, float max_w, float max_h, Color4 col) {
+    draw_text_centered_impl(c, txt, cx, cy, max_w, max_h, col, false);
+}
+
+static void punch_text_centered(Canvas *c, const char *txt, float cx, float cy, float max_w, float max_h) {
+    draw_text_centered_impl(c, txt, cx, cy, max_w, max_h, COL_WHITE, true);
+}
+
 static void scancode_label(int sc, char *out, size_t out_sz) {
+    if (sc <= 0) {
+        snprintf(out, out_sz, "-");
+        return;
+    }
     if (sc >= 4 && sc <= 29) { // SDL_SCANCODE_A..Z
         snprintf(out, out_sz, "%c", 'A' + (sc - 4));
         return;
@@ -430,8 +455,58 @@ static int role_to_key_action(IconRole role) {
         case ROLE_DPAD_RIGHT: return KA_DPAD_RIGHT;
         case ROLE_STICK_L: return KA_LSTICK_CLICK;
         case ROLE_STICK_R: return KA_RSTICK_CLICK;
+        case ROLE_STICK_L_CLICK: return KA_LSTICK_CLICK;
+        case ROLE_STICK_R_CLICK: return KA_RSTICK_CLICK;
         case ROLE_BTN_GENERIC: return KA_A;
         default: return -1;
+    }
+}
+
+static void role_to_keyboard_label(IconRole role, char *out, size_t out_sz) {
+    if (role == ROLE_ARROW_L) { snprintf(out, out_sz, "<"); return; }
+    if (role == ROLE_ARROW_R) { snprintf(out, out_sz, ">"); return; }
+    if (role == ROLE_STICK_L) {
+        char u[8], l[8], d[8], r[8];
+        scancode_label(g_settings.keybinds[KA_LSTICK_UP], u, sizeof(u));
+        scancode_label(g_settings.keybinds[KA_LSTICK_LEFT], l, sizeof(l));
+        scancode_label(g_settings.keybinds[KA_LSTICK_DOWN], d, sizeof(d));
+        scancode_label(g_settings.keybinds[KA_LSTICK_RIGHT], r, sizeof(r));
+        if (strlen(u) == 1 && strlen(l) == 1 && strlen(d) == 1 && strlen(r) == 1 &&
+            u[0] != '-' && l[0] != '-' && d[0] != '-' && r[0] != '-') {
+            snprintf(out, out_sz, "%c%c%c%c", u[0], l[0], d[0], r[0]);
+        } else {
+            snprintf(out, out_sz, "LS");
+        }
+        return;
+    }
+    if (role == ROLE_STICK_R) { snprintf(out, out_sz, "RS"); return; }
+    if (role == ROLE_STICK_L_CLICK) {
+        int sc = g_settings.keybinds[KA_LSTICK_CLICK];
+        if (sc > 0) scancode_label(sc, out, out_sz);
+        else snprintf(out, out_sz, "LS");
+        return;
+    }
+    if (role == ROLE_STICK_R_CLICK) {
+        int sc = g_settings.keybinds[KA_RSTICK_CLICK];
+        if (sc > 0) scancode_label(sc, out, out_sz);
+        else snprintf(out, out_sz, "RS");
+        return;
+    }
+    if (role == ROLE_BTN_SL) {
+        int sc = g_settings.keybinds[KA_SL] > 0 ? g_settings.keybinds[KA_SL] : g_settings.keybinds[KA_L];
+        scancode_label(sc, out, out_sz);
+        return;
+    }
+    if (role == ROLE_BTN_SR) {
+        int sc = g_settings.keybinds[KA_SR] > 0 ? g_settings.keybinds[KA_SR] : g_settings.keybinds[KA_R];
+        scancode_label(sc, out, out_sz);
+        return;
+    }
+    int ka = role_to_key_action(role);
+    if (ka >= 0 && ka < KA_COUNT) {
+        scancode_label(g_settings.keybinds[ka], out, out_sz);
+    } else {
+        snprintf(out, out_sz, "?");
     }
 }
 
@@ -488,67 +563,61 @@ static void render_role_icon(Canvas *c, IconRole role, int ctrl_type) {
     }
 
     if (ctrl_type == CTRL_KEYBOARD) {
-        int ka = role_to_key_action(role);
         char label[16] = "?";
-        if (ka >= 0 && ka < KA_COUNT) {
-            scancode_label(g_settings.keybinds[ka], label, sizeof(label));
-        } else if (role == ROLE_ARROW_L) {
-            snprintf(label, sizeof(label), "<");
-        } else if (role == ROLE_ARROW_R) {
-            snprintf(label, sizeof(label), ">");
-        }
-        // High-contrast dark charcoal keycap with crisp white rim and pure white letter.
-        // Remains readable on dark screens, light paper backgrounds, and under Unity vertex-color tints.
-        float rim = clampf(s * 0.035f, 1.5f, 3.0f);
-        fill_rrect(c, cx, cy, s * 0.39f, s * 0.37f, s * 0.10f, COL_WHITE, outline * 0.85f, true);
-        fill_rrect(c, cx, cy, s * 0.39f - rim, s * 0.37f - rim, s * 0.08f, COL_KEY_BG, 0.0f, false);
-        draw_text_centered(c, label, cx + 1.0f, cy + 1.0f, s * 0.58f, s * 0.48f, COL_KEY_SHADOW);
-        draw_text_centered(c, label, cx, cy, s * 0.58f, s * 0.48f, COL_WHITE);
+        role_to_keyboard_label(role, label, sizeof(label));
+        // Native Unity button sprites are pure white (255,255,255) alpha masks
+        // multiplied by Unity UI vertex tinting (navy blue on cream paper, white on dark banners).
+        // Draw a crisp rounded-square keycap silhouette in pure white and punch out the key label.
+        fill_rrect(c, cx, cy, s * 0.41f, s * 0.39f, s * 0.11f, COL_WHITE, 0.0f, false);
+        punch_text_centered(c, label, cx, cy, s * 0.62f, s * 0.48f);
         return;
     }
 
-    // Gamepad roles
+    // Gamepad roles: pure white alpha masks with punched-out glyph labels so Unity vertex tinting applies cleanly.
     const char *label = NULL;
-    Color4 fill = COL_PAPER_CREAM;
-    Color4 text_col = COL_INK;
     bool circle = true;
 
     if (ctrl_type == CTRL_XBOX) {
         switch (role) {
-            case ROLE_BTN_A: label = "A"; fill = COL_GREEN; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_B: label = "B"; fill = COL_RED; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_X: label = "X"; fill = COL_BLUE; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_Y: label = "Y"; fill = COL_YELLOW; text_col = COL_INK; break;
-            case ROLE_BTN_L: label = "LB"; circle = false; fill = COL_DARK_SLATE; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_R: label = "RB"; circle = false; fill = COL_DARK_SLATE; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_ZL: label = "LT"; circle = false; fill = COL_DARK_SLATE; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_ZR: label = "RT"; circle = false; fill = COL_DARK_SLATE; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_PLUS: label = "MNU"; fill = COL_DARK_SLATE; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_MINUS: label = "VW"; fill = COL_DARK_SLATE; text_col = COL_PAPER_CREAM; break;
-            case ROLE_STICK_L: label = "LS"; fill = COL_DARK_SLATE; text_col = COL_PAPER_CREAM; break;
-            case ROLE_STICK_R: label = "RS"; fill = COL_DARK_SLATE; text_col = COL_PAPER_CREAM; break;
+            case ROLE_BTN_A: label = "A"; break;
+            case ROLE_BTN_B: label = "B"; break;
+            case ROLE_BTN_X: label = "X"; break;
+            case ROLE_BTN_Y: label = "Y"; break;
+            case ROLE_BTN_L: case ROLE_BTN_SL: label = "LB"; circle = false; break;
+            case ROLE_BTN_R: case ROLE_BTN_SR: label = "RB"; circle = false; break;
+            case ROLE_BTN_ZL: label = "LT"; circle = false; break;
+            case ROLE_BTN_ZR: label = "RT"; circle = false; break;
+            case ROLE_BTN_PLUS: label = "MNU"; break;
+            case ROLE_BTN_MINUS: label = "VW"; break;
+            case ROLE_STICK_L: case ROLE_STICK_L_CLICK: label = "LS"; break;
+            case ROLE_STICK_R: case ROLE_STICK_R_CLICK: label = "RS"; break;
+            case ROLE_DPAD_UP: label = "^"; break;
+            case ROLE_DPAD_DOWN: label = "V"; break;
+            case ROLE_DPAD_LEFT: case ROLE_ARROW_L: label = "<"; break;
+            case ROLE_DPAD_RIGHT: case ROLE_ARROW_R: label = ">"; break;
             default: label = "*"; break;
         }
     } else if (ctrl_type == CTRL_PLAYSTATION) {
-        fill = COL_DARK_SLATE;
         switch (role) {
-            case ROLE_BTN_A: label = "O"; text_col = COL_RED; break;
-            case ROLE_BTN_B: label = "X"; text_col = COL_BLUE; break;
-            case ROLE_BTN_X: label = "^"; text_col = COL_GREEN; break;
-            case ROLE_BTN_Y: label = "[]"; text_col = COL_PINK; break;
-            case ROLE_BTN_L: label = "L1"; circle = false; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_R: label = "R1"; circle = false; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_ZL: label = "L2"; circle = false; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_ZR: label = "R2"; circle = false; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_PLUS: label = "OPT"; text_col = COL_PAPER_CREAM; break;
-            case ROLE_BTN_MINUS: label = "SHR"; text_col = COL_PAPER_CREAM; break;
-            case ROLE_STICK_L: label = "L3"; text_col = COL_PAPER_CREAM; break;
-            case ROLE_STICK_R: label = "R3"; text_col = COL_PAPER_CREAM; break;
-            default: label = "*"; text_col = COL_PAPER_CREAM; break;
+            case ROLE_BTN_A: label = "O"; break;
+            case ROLE_BTN_B: label = "X"; break;
+            case ROLE_BTN_X: label = "^"; break;
+            case ROLE_BTN_Y: label = "[]"; break;
+            case ROLE_BTN_L: case ROLE_BTN_SL: label = "L1"; circle = false; break;
+            case ROLE_BTN_R: case ROLE_BTN_SR: label = "R1"; circle = false; break;
+            case ROLE_BTN_ZL: label = "L2"; circle = false; break;
+            case ROLE_BTN_ZR: label = "R2"; circle = false; break;
+            case ROLE_BTN_PLUS: label = "OPT"; break;
+            case ROLE_BTN_MINUS: label = "SHR"; break;
+            case ROLE_STICK_L: case ROLE_STICK_L_CLICK: label = "L3"; break;
+            case ROLE_STICK_R: case ROLE_STICK_R_CLICK: label = "R3"; break;
+            case ROLE_DPAD_UP: label = "^"; break;
+            case ROLE_DPAD_DOWN: label = "V"; break;
+            case ROLE_DPAD_LEFT: case ROLE_ARROW_L: label = "<"; break;
+            case ROLE_DPAD_RIGHT: case ROLE_ARROW_R: label = ">"; break;
+            default: label = "*"; break;
         }
     } else { // CTRL_SWITCH_PRO
-        fill = COL_DARK_SLATE;
-        text_col = COL_PAPER_CREAM;
         switch (role) {
             case ROLE_BTN_A: label = "A"; break;
             case ROLE_BTN_B: label = "B"; break;
@@ -562,18 +631,22 @@ static void render_role_icon(Canvas *c, IconRole role, int ctrl_type) {
             case ROLE_BTN_SR: label = "SR"; circle = false; break;
             case ROLE_BTN_PLUS: label = "+"; break;
             case ROLE_BTN_MINUS: label = "-"; break;
-            case ROLE_STICK_L: label = "L"; break;
-            case ROLE_STICK_R: label = "R"; break;
-            default: label = "*"; fill = COL_MID_GRAY; break;
+            case ROLE_STICK_L: case ROLE_STICK_L_CLICK: label = "L"; break;
+            case ROLE_STICK_R: case ROLE_STICK_R_CLICK: label = "R"; break;
+            case ROLE_DPAD_UP: label = "^"; break;
+            case ROLE_DPAD_DOWN: label = "V"; break;
+            case ROLE_DPAD_LEFT: case ROLE_ARROW_L: label = "<"; break;
+            case ROLE_DPAD_RIGHT: case ROLE_ARROW_R: label = ">"; break;
+            default: label = "*"; break;
         }
     }
 
     if (circle) {
-        fill_circle(c, cx, cy, s * 0.36f, fill, outline, true);
+        fill_circle(c, cx, cy, s * 0.38f, COL_WHITE, 0.0f, false);
     } else {
-        fill_rrect(c, cx, cy, s * 0.40f, s * 0.28f, s * 0.10f, fill, outline, true);
+        fill_rrect(c, cx, cy, s * 0.42f, s * 0.30f, s * 0.10f, COL_WHITE, 0.0f, false);
     }
-    draw_text_centered(c, label, cx, cy, s * 0.54f, s * 0.42f, text_col);
+    punch_text_centered(c, label, cx, cy, s * 0.56f, s * 0.44f);
 }
 
 bool controller_icons_patch_atlas(const ControllerAtlasEntry *entry, const uint8_t *src_level0, size_t src_bytes,
