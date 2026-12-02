@@ -191,6 +191,8 @@ build/nvn/%.o: runtime/nvn/%.c runtime/nvn/nvn.h
 	@mkdir -p $(dir $@)
 	$(CC) $(NVN_CFLAGS) -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c $< -o $@
 
+build/nvn/controller_icons.o: runtime/nvn/controller_atlas_map.h runtime/nvn/controller_icons.h
+
 build/nvn/vulkan/vma.o: runtime/nvn/vulkan/vma.cpp
 	@mkdir -p $(dir $@)
 	clang++ -std=c++17 -Wno-nullability-completeness $(NVN_INCLUDES) -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c $< -o $@
