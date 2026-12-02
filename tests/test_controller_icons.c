@@ -131,6 +131,20 @@ static void test_patch_atlas_and_remap(void) {
     }
     assert(memcmp(crop_kb1, crop_kb2, rect_bytes) != 0);
 
+    // Verify high contrast on keyboard keycap: dark interior + bright white glyph pixels
+    int dark_px = 0, bright_px = 0;
+    for (uint32_t py = rect_a->h / 4; py < (rect_a->h * 3) / 4; py++) {
+        for (uint32_t px = rect_a->w / 4; px < (rect_a->w * 3) / 4; px++) {
+            const uint8_t *p = crop_kb1 + (py * rect_a->w + px) * 4;
+            if (p[3] > 200) {
+                int lum = (p[0] + p[1] + p[2]) / 3;
+                if (lum <= 48) dark_px++;
+                else if (lum >= 240) bright_px++;
+            }
+        }
+    }
+    assert(dark_px > 100 && bright_px > 20);
+
     free(crop_kb1);
     free(crop_kb2);
     free(crop_xbox);

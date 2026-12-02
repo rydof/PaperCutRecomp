@@ -2248,6 +2248,14 @@ void renderer_mark_gpu_owned(NvnTexture *t) {
     b->gpu_owned = true;
 }
 
+TexBackend *vk_tex_for_full_copy(NvnTexture *t) {
+    TexBackend *b = tex_backend(t);
+    b->gpu_owned = true;
+    b->uploaded = true;
+    __atomic_store_n(&t->cpu_levels, 0, __ATOMIC_RELEASE);
+    return b;
+}
+
 // Guest memory -> image for every level, whoever owns the image (exec.c: linear render targets the CPU wrote).
 void vk_texture_reload(NvnTexture *t) {
     TexBackend *b = tex_backend(t);

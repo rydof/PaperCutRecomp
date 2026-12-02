@@ -66,8 +66,11 @@ void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
     uint64_t row, img;
     copy_region_dims(t, dst, &fi, rg, &level, &row, &img);
     if (!fi || !fi->bpb) return;
-    TexBackend *b = vk_tex(t, false);  // prior CPU contents uploaded first
-    renderer_mark_gpu_owned(t);
+    bool full_overwrite = (level == 0 && rg[0] == 0 && rg[1] == 0 && rg[2] == 0 &&
+                           rg[3] == (int32_t)t->width && rg[4] == (int32_t)t->height &&
+                           (t->levels <= 1) && (t->depth <= 1 || rg[5] == (int32_t)t->depth));
+    TexBackend *b = full_overwrite ? vk_tex_for_full_copy(t) : vk_tex(t, false);
+    if (!full_overwrite) renderer_mark_gpu_owned(t);
     vk_trace_event(t, 0, NULL, 0, "copy from buffer %llx", (unsigned long long)src);
     if (ENV_ONCE("PAPERCUT_LOG_COPIES")) {  // (debugging)
         static int n;

@@ -135,6 +135,9 @@ void controller_icons_decode_bc3(const uint8_t *src_blocks, uint32_t w, uint32_t
 typedef struct { uint8_t r, g, b, a; } Color4;
 
 static const Color4 COL_INK         = { 35,  31,  32, 255 };
+static const Color4 COL_KEY_BG      = { 28,  30,  38, 255 };
+static const Color4 COL_WHITE       = { 255, 255, 255, 255 };
+static const Color4 COL_KEY_SHADOW  = { 12,  12,  16, 220 };
 static const Color4 COL_PAPER_CREAM = { 248, 244, 232, 255 };
 static const Color4 COL_PAPER_WARM  = { 235, 228, 210, 255 };
 static const Color4 COL_DARK_SLATE  = { 58,  62,  72, 255 };
@@ -494,8 +497,13 @@ static void render_role_icon(Canvas *c, IconRole role, int ctrl_type) {
         } else if (role == ROLE_ARROW_R) {
             snprintf(label, sizeof(label), ">");
         }
-        fill_rrect(c, cx, cy, s * 0.38f, s * 0.36f, s * 0.09f, COL_PAPER_CREAM, outline, true);
-        draw_text_centered(c, label, cx, cy, s * 0.56f, s * 0.44f, COL_INK);
+        // High-contrast dark charcoal keycap with crisp white rim and pure white letter.
+        // Remains readable on dark screens, light paper backgrounds, and under Unity vertex-color tints.
+        float rim = clampf(s * 0.035f, 1.5f, 3.0f);
+        fill_rrect(c, cx, cy, s * 0.39f, s * 0.37f, s * 0.10f, COL_WHITE, outline * 0.85f, true);
+        fill_rrect(c, cx, cy, s * 0.39f - rim, s * 0.37f - rim, s * 0.08f, COL_KEY_BG, 0.0f, false);
+        draw_text_centered(c, label, cx + 1.0f, cy + 1.0f, s * 0.58f, s * 0.48f, COL_KEY_SHADOW);
+        draw_text_centered(c, label, cx, cy, s * 0.58f, s * 0.48f, COL_WHITE);
         return;
     }
 

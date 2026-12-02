@@ -34,6 +34,9 @@
    - Excluded block-compressed formats (BCn/ASTC) from resolution scaling in `tex_scale_group()` / `vk_make_scalable_like()` (`tex_format_is_block_compressed()`), preventing `1024x576` BC1 textures from being scaled down below 1x and faulting in `vkCmdCopyBufferToImage`, and clamped `copy_buffer_to_texture()` copy extents to target mip dimensions.
    - Tracked `sc_win_w`/`sc_win_h` in `create_swapchain()` so `frame_begin()` no longer recreates the swapchain every frame when `SDL_GetWindowSizeInPixels` differs from `caps.currentExtent` on X11 borderless fullscreen.
    - Verified with `test-tex-geometry`, 20s windowed launch (`papercut.ini` with `fullscreen=1`, `vsync=adaptive`, `upscaler=fsr3` -> `swapchain_count=2`, 0 errors), and headless scale matrix (`50%`, `75%+FSR1`, `100%+FSR3`, `200%` -> 7/7 atlases, 0 errors).
+7. **CopyBufferToTexture Double-Upload Elimination & High-Contrast Keyboard Keycaps (`textures.c`, `exec_copy.c`, `controller_icons.c`)**:
+   - Eliminated redundant full-texture CPU uploads in `copy_buffer_to_texture()` via `vk_tex_for_full_copy()`: loading uploads dropped 338.8→205.1 MB, `tex upload` CPU time 297→7 ms, loading p99 60.95→31.36 ms, max hitch 259.95→134.56 ms.
+   - Switched keyboard keycaps in `controller_icons.c` to dark charcoal fill (`#1C1E26`) with crisp white rim + pure white letter + subtle shadow for high contrast under Unity vertex tinting and on both light/dark backgrounds.
 
 ## 3. Exact Launch & Verification Commands
 ```bash
