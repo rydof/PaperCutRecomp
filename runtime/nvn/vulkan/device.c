@@ -1974,6 +1974,8 @@ static void hdr_make_images(uint32_t n, VkExtent2D ext) {
     hdr_count = hdr_game_count = n;
 }
 
+static VkPresentModeKHR sc_wanted_mode = VK_PRESENT_MODE_MAX_ENUM_KHR;
+
 static void create_swapchain(void) {
     VkSurfaceCapabilitiesKHR caps;
     VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_vk.phys, g_vk.surface, &caps));
@@ -2031,6 +2033,8 @@ static void create_swapchain(void) {
     if (old) vkDestroySwapchainKHR(g_vk.dev, old, NULL);
     g_vk.sc_format = draw.format;
     g_vk.sc_extent = ext;
+    g_vk.sc_mode = mode;
+    sc_wanted_mode = wanted_present_mode();
     g_vk.sc_mode = wanted_present_mode();  // (what was asked: a change of Video > VSync makes it again)
     g_vk.sc_count = 8;
     vkGetSwapchainImagesKHR(g_vk.dev, g_vk.swapchain, &g_vk.sc_count, g_vk.sc_images);
@@ -2815,7 +2819,7 @@ static bool frame_begin(const float clear[4], bool hdr_game) {
         bool hdr = hdr_wanted(&white);
         if (g_hdr) g_hdr_white = white;
         if (!g_vk.swapchain || (uint32_t)w != g_vk.sc_extent.width || (uint32_t)h != g_vk.sc_extent.height ||
-            atomic_exchange(&pres_stale, 0) || g_vk.sc_mode != wanted_present_mode() || hdr != (g_hdr || hdr_failed))
+            atomic_exchange(&pres_stale, 0) || sc_wanted_mode != wanted_present_mode() || hdr != (g_hdr || hdr_failed))
             recreate_swapchain();
         if (!g_vk.swapchain) return false;
     }
