@@ -57,7 +57,7 @@ const char *settings_key_action_label(int action) {
     return k_key_actions[action].label;
 }
 
-static void settings_set_defaults(void) {
+void settings_set_defaults(void) {
     memset(&g_settings, 0, sizeof(g_settings));
     g_settings.fullscreen = false;
     g_settings.fullscreen_mode = FSMODE_BORDERLESS;

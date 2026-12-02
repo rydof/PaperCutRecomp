@@ -10,6 +10,7 @@
 #include "exec_copy.h"
 #include "record.h"
 #include "../renderer.h"
+#include "../controller_icons.h"
 
 // (exec.c's draw code and the tests below read these from the executor)
 void renderer_texture_scale(NvnTexture *t, float *sx, float *sy);
@@ -97,6 +98,42 @@ void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
             if (out_bpb == fi->bpb) memcpy(dr, sr, out_row);
             else for (uint32_t x = 0; x < wb; x++) { memcpy(dr + x * 4, sr + x * 3, 3); dr[x * 4 + 3] = 255; }
         }
+    if (level == 0 && rg[0] == 0 && rg[1] == 0 && rg[3] == (int32_t)t->width && rg[4] == (int32_t)t->height &&
+        nz == 1 && controller_icons_has_dim(t->width, t->height, t->format)) {
+        if (vk_try_patch_controller_atlas(t, b, cb, (const uint8_t *)s.ptr, out_row * hb)) return;
+    }
+    float tsx = 1.0f, tsy = 1.0f;
+    renderer_texture_scale(t, &tsx, &tsy);
+    if (b->scalable && (b->width != t->width || b->height != t->height) && level == 0 &&
+        !renderer_format_is_depth(t->format) && fi->bw == 1 && fi->bh == 1 && nz == 1 && !array) {
+        VkImageCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = b->format,
+                                .extent = {(uint32_t)rg[3], (uint32_t)rg[4], 1}, .mipLevels = 1, .arrayLayers = 1,
+                                .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
+                                .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT};
+        VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+        VkImage tmp_img = VK_NULL_HANDLE;
+        VmaAllocation tmp_mem = NULL;
+        VK_CHECK(vmaCreateImage(g_vk.vma, &ci, &ai, &tmp_img, &tmp_mem, NULL));
+        vk_image_init_layout(cb, tmp_img, VK_IMAGE_ASPECT_COLOR_BIT);
+        VkBufferImageCopy c = {.bufferOffset = s.off, .bufferRowLength = wb * fi->bw, .bufferImageHeight = hb * fi->bh,
+                               .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                               .imageOffset = {0, 0, 0},
+                               .imageExtent = {(uint32_t)rg[3], (uint32_t)rg[4], 1}};
+        rec_CmdCopyBufferToImage(cb, s.buf, tmp_img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        vk_full_barrier(cb);
+        int32_t dx0 = (int32_t)lroundf((float)rg[0] * tsx);
+        int32_t dy0 = (int32_t)lroundf((float)rg[1] * tsy);
+        int32_t dx1 = (int32_t)lroundf((float)(rg[0] + rg[3]) * tsx);
+        int32_t dy1 = (int32_t)lroundf((float)(rg[1] + rg[4]) * tsy);
+        if (dx1 > (int32_t)b->width) dx1 = (int32_t)b->width;
+        if (dy1 > (int32_t)b->height) dy1 = (int32_t)b->height;
+        VkImageBlit bl = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{0, 0, 0}, {rg[3], rg[4], 1}},
+                          .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstOffsets = {{dx0, dy0, 0}, {dx1, dy1, 1}}};
+        rec_CmdBlitImage(cb, tmp_img, VK_IMAGE_LAYOUT_GENERAL, b->image, VK_IMAGE_LAYOUT_GENERAL, 1, &bl, VK_FILTER_LINEAR);
+        vk_full_barrier(cb);
+        vk_defer_image(tmp_img, tmp_mem);
+        return;
+    }
     VkBufferImageCopy c = {.bufferOffset = s.off, .bufferRowLength = wb * fi->bw, .bufferImageHeight = hb * fi->bh,
                            .imageSubresource = {b->aspect & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : b->aspect,
                                                 (uint32_t)level, array ? (uint32_t)rg[2] : 0, array ? nz : 1},

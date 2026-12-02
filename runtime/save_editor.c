@@ -235,9 +235,6 @@ static bool write_atomic(const char *path, const void *data, size_t size) {
 
 void save_editor_init_default(SnipperSaveData *data) {
     memset(data, 0, sizeof *data);
-    for (int i = 0; i < SAVE_MAX_LEVELS; i++) {
-        data->levels[i].world = i / SAVE_LEVELS_PER_WORLD;
-    }
     data->world_unlocks[0] = true;
     data->music = 1;
     data->sfx = 1;
@@ -310,9 +307,15 @@ bool save_editor_load(const char *dir, SnipperSaveData *data) {
     // 2. Options: "\x07Options\x03\x00\x00\x00\x05music\x03sfx\x0dcontrolScheme" (36 bytes)
     //    + 3 type codes + 3 additional infos + libId(4) = +46 bytes.
     const uint8_t *opt_vals = opt_hdr + 46;
-    data->music = rd_i32(opt_vals + 0);
-    data->sfx = rd_i32(opt_vals + 4);
-    data->control_scheme = rd_i32(opt_vals + 8);
+    if (opt_hdr[39] == 0x01 && opt_hdr[40] == 0x01) {
+        data->music = (opt_vals[0] != 0) ? 1 : 0;
+        data->sfx = (opt_vals[1] != 0) ? 1 : 0;
+        data->control_scheme = rd_i32(opt_vals + 2);
+    } else {
+        data->music = rd_i32(opt_vals + 0);
+        data->sfx = rd_i32(opt_vals + 4);
+        data->control_scheme = rd_i32(opt_vals + 8);
+    }
 
     // 3. LevelStatus[0..249]:
     //    "\x0bLevelStatus\x03\x00\x00\x00\x05World\x08Complete\x0dBonusComplete" (45 bytes)
@@ -336,13 +339,20 @@ bool save_editor_load(const char *dir, SnipperSaveData *data) {
         data->world_unlocks[w] = (wu_hdr[10 + w] != 0);
     }
 
-    // 5. ScreenStates[0..9].LevelHovered[0..24]: 10 ArraySinglePrimitive records
-    //    immediately following WorldUnlocks (each 10-byte header + 25 bools = 35 bytes).
-    const uint8_t *ss_base = wu_hdr + 20;
-    for (int w = 0; w < SAVE_MAX_WORLDS; w++) {
-        const uint8_t *arr = ss_base + (size_t)w * 35 + 10;
-        for (int l = 0; l < SAVE_LEVELS_PER_WORLD; l++) {
-            data->screen_hovered[w][l] = (arr[l] != 0);
+    // 5. ScreenStates[0..5, 7..9].LevelHovered[0..24]: ArraySinglePrimitive records
+    //    (record type 0x0f, id:4, len=25, prim=0x01) after LevelStatus[249].
+    const uint8_t *scan = lvl_rest + (size_t)(SAVE_MAX_LEVELS - 1) * 15;
+    static const int ss_slots[9] = {0, 1, 2, 3, 4, 5, 7, 8, 9};
+    int ss_found = 0;
+    while (scan + 35 <= s + slen && ss_found < 9) {
+        if (scan[0] == 0x0f && rd_i32(scan + 5) == SAVE_LEVELS_PER_WORLD && scan[9] == 0x01) {
+            int w = ss_slots[ss_found++];
+            for (int l = 0; l < SAVE_LEVELS_PER_WORLD; l++) {
+                data->screen_hovered[w][l] = (scan[10 + l] != 0);
+            }
+            scan += 35;
+        } else {
+            scan++;
         }
     }
 
@@ -430,7 +440,10 @@ bool save_editor_save(const char *dir, const SnipperSaveData *data) {
     bw_u8(&w, 0x04); // Class
     bw_str(&w, "ScreenStage");
     bw_i32(&w, 2);
-    for (int i = 0; i < SAVE_MAX_WORLDS; i++) bw_member_ref(&w, 257 + i);
+    for (int i = 0; i < SAVE_MAX_WORLDS; i++) {
+        if (i == 6) bw_u8(&w, 0x0a); // ObjectNull for ScreenStates[6]
+        else bw_member_ref(&w, 257 + (i > 6 ? i - 1 : i));
+    }
 
     // ClassWithMembersAndTypes id=6 "Options"
     bw_u8(&w, 0x05);
@@ -441,10 +454,10 @@ bool save_editor_save(const char *dir, const SnipperSaveData *data) {
     bw_str(&w, "sfx");
     bw_str(&w, "controlScheme");
     bw_u8(&w, 0x00); bw_u8(&w, 0x00); bw_u8(&w, 0x00);
-    bw_u8(&w, 0x08); bw_u8(&w, 0x08); bw_u8(&w, 0x08); // Int32
+    bw_u8(&w, 0x01); bw_u8(&w, 0x01); bw_u8(&w, 0x08); // Boolean, Boolean, Int32
     bw_i32(&w, 2);
-    bw_i32(&w, data->music);
-    bw_i32(&w, data->sfx);
+    bw_u8(&w, data->music ? 1 : 0);
+    bw_u8(&w, data->sfx ? 1 : 0);
     bw_i32(&w, data->control_scheme);
 
     // LevelStatus[0]: ClassWithMembersAndTypes id=7
@@ -481,14 +494,14 @@ bool save_editor_save(const char *dir, const SnipperSaveData *data) {
     bw_u8(&w, 0x07); // PrimitiveArray
     bw_u8(&w, 0x01); // Boolean
     bw_i32(&w, 2);
-    bw_member_ref(&w, 267);
+    bw_member_ref(&w, 266);
 
-    // ScreenStage[1..9]: ClassWithId id=258..266
-    for (int i = 1; i < SAVE_MAX_WORLDS; i++) {
+    // ScreenStage[1..8]: ClassWithId id=258..265 (for ScreenStates[1..5, 7..9])
+    for (int i = 1; i < 9; i++) {
         bw_u8(&w, 0x01);
         bw_i32(&w, 257 + i);
         bw_i32(&w, 257);
-        bw_member_ref(&w, 267 + i);
+        bw_member_ref(&w, 266 + i);
     }
 
     // ArraySinglePrimitive id=5: WorldUnlocks[10]
@@ -500,14 +513,16 @@ bool save_editor_save(const char *dir, const SnipperSaveData *data) {
         bw_u8(&w, data->world_unlocks[i] ? 1 : 0);
     }
 
-    // ArraySinglePrimitive id=267..276: ScreenStates[0..9].LevelHovered[25]
-    for (int i = 0; i < SAVE_MAX_WORLDS; i++) {
+    // ArraySinglePrimitive id=266..274: ScreenStates[0..5, 7..9].LevelHovered[25]
+    static const int ss_slots[9] = {0, 1, 2, 3, 4, 5, 7, 8, 9};
+    for (int i = 0; i < 9; i++) {
+        int slot = ss_slots[i];
         bw_u8(&w, 0x0f);
-        bw_i32(&w, 267 + i);
+        bw_i32(&w, 266 + i);
         bw_i32(&w, SAVE_LEVELS_PER_WORLD);
         bw_u8(&w, 0x01);
         for (int j = 0; j < SAVE_LEVELS_PER_WORLD; j++) {
-            bw_u8(&w, data->screen_hovered[i][j] ? 1 : 0);
+            bw_u8(&w, data->screen_hovered[slot][j] ? 1 : 0);
         }
     }
 

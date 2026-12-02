@@ -108,7 +108,9 @@ int main(int argc, char **argv) {
     bool has_nvn_ui = (nvn_ui_env && strcmp(nvn_ui_env, "1") == 0);
 
     static char chosen_dir[1024];
-    if (!is_headless && !is_vtime) {
+    if (is_headless || is_vtime) {
+        settings_set_defaults();
+    } else {
         settings_load();
         if (!explicit_root && g_settings.game_dir[0]) {
             root = g_settings.game_dir;

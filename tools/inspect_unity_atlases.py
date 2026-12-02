@@ -264,13 +264,28 @@ def parse_sprite(data: bytes, offset: int) -> dict:
     # texture: PPtr<Texture2D> (fileID i32, pathID i64)
     tex_file_id = r.read_i32()
     tex_path_id = r.read_i64()
+    # alphaTexture: PPtr<Texture2D> (fileID i32, pathID i64)
+    _alpha_file_id = r.read_i32()
+    _alpha_path_id = r.read_i64()
+    # vertices: vector<SpriteVertex> (Vector3f pos = 12 bytes each in Unity 5.5)
+    vc = r.read_i32()
+    r.pos += vc * 12
+    # indices: vector<UInt16>
+    ic = r.read_i32()
+    r.pos += ic * 2
+    r.align4()
+    # textureRect: Rectf (packed atlas coordinates)
+    tex_rect_x = r.read_f32()
+    tex_rect_y = r.read_f32()
+    tex_rect_w = r.read_f32()
+    tex_rect_h = r.read_f32()
 
     return {
         "name": name,
-        "rect_x": rect_x,
-        "rect_y": rect_y,
-        "rect_w": rect_w,
-        "rect_h": rect_h,
+        "rect_x": tex_rect_x,
+        "rect_y": tex_rect_y,
+        "rect_w": tex_rect_w,
+        "rect_h": tex_rect_h,
         "tex_file_id": tex_file_id,
         "tex_path_id": tex_path_id,
     }
@@ -381,12 +396,33 @@ def write_header(
             f"    {{ {t['width']}u, {t['height']}u, 0x{t['nvn_fmt']:02X}u, "
             f"0x{t['fnv1a_64']:016X}ULL }},"
         )
+    tmp_btn_roles = {
+        0: "ROLE_BTN_A",
+        1: "ROLE_BTN_B",
+        2: "ROLE_BTN_X",
+        3: "ROLE_BTN_Y",
+        10: "ROLE_BTN_L",
+        11: "ROLE_BTN_R",
+        13: "ROLE_BTN_ZL",
+        31: "ROLE_STICK_L",
+    }
+    tmp_btn_entries = []
+    for i, t in enumerate(sorted_tex):
+        if t["name"] == "SPRITE TEXTURE BUTTONS FOR TEXT 2":
+            for cell_idx, role in sorted(tmp_btn_roles.items()):
+                col = cell_idx % 10
+                row = cell_idx // 10
+                tmp_btn_entries.append(
+                    f"    {{ {i}u, {col * 100}u, {row * 100}u, 100u, 100u, {role} }},"
+                )
+
     lines.extend([
         "};",
         "",
-        f"#define CONTROLLER_SPRITE_RECT_COUNT {len(matched_sprites)}",
+        f"#define CONTROLLER_SPRITE_RECT_COUNT {len(matched_sprites) + len(tmp_btn_entries)}",
         "static const ControllerSpriteRect kControllerSpriteRects[CONTROLLER_SPRITE_RECT_COUNT] = {",
     ])
+    lines.extend(tmp_btn_entries)
     for s in sorted(matched_sprites, key=lambda x: (tex_index[x["tex_path_id"]], x["name"])):
         t = textures[s["tex_path_id"]]
         idx = tex_index[s["tex_path_id"]]

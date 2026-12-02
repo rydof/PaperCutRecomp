@@ -632,6 +632,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
                             }
                         }
                         g_settings.keybinds[rebinding_action] = (int)ev.key.scancode;
+                        input_bump_glyph_gen();
                         settings_save();
                         rebinding_action = -1;
                     }
@@ -1260,6 +1261,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
             ImGui::SetNextItemWidth(220);
             if (ImGui::Combo("Controller Prompts", &prompt_idx, prompt_items, 6)) {
                 g_settings.button_icons = prompt_idx;
+                input_bump_glyph_gen();
                 settings_save();
             }
             ImGui::SameLine(0, 12);
@@ -1274,6 +1276,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
             ImGui::SetNextItemWidth(220);
             if (ImGui::Combo("Gamepad Button Layout", &layout_idx, layout_items, 3)) {
                 g_settings.button_layout = layout_vals[layout_idx];
+                input_bump_glyph_gen();
                 settings_save();
             }
 
@@ -1316,6 +1319,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
             ImGui::Spacing();
             if (paper_button_auto("Reset Defaults")) {
                 settings_default_keybinds(g_settings.keybinds);
+                input_bump_glyph_gen();
                 settings_save();
                 rebinding_action = -1;
             }

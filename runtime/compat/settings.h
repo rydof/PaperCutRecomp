@@ -405,6 +405,7 @@ enum {
 
 extern Settings g_settings;
 
+void settings_set_defaults(void);
 void settings_load(void);
 void settings_save(void);
 int hdr_look_current(void);   // 0 Off, 1..3 the selected slot while its values still match, or 4 (Custom)

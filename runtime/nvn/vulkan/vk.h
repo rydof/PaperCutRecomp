@@ -162,6 +162,9 @@ typedef struct TexBackend {
     uint32_t text_wait;          // ... once their outlines are made: up again when text_redraw_generation() is past this
     bool heart_half;             // the HUD's half heart, HEART_SCALE times wider on upload (textures.c)
     uint32_t glyph_gen;          // a button glyph sheet (runtime/nvn/glyphs.c): the icons it was uploaded with
+    const void *icon_atlas;      // matched ControllerAtlasEntry* for live re-patching
+    uint8_t *icon_orig_l0;       // cached original level-0 bytes
+    size_t icon_orig_size;
     uint8_t glyph_scale;         // Sharper text: that sheet drawn this much larger on upload (glyphs_draw_sheet); 0: not
     // textures.c: one image per memory and shape, shared by every texture made there
     uint64_t key_addr;           // 0: not shared
@@ -233,6 +236,7 @@ VkSampler vk_glyph_sampler(void);  // (the button glyph sheet drawn larger: text
 void vk_image_init_layout(VkCommandBuffer cb, VkImage img, VkImageAspectFlags aspect);
 // Destruction once every submission that may use the object has completed.
 void vk_defer_image(VkImage img, VmaAllocation mem);
+bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer cb, const uint8_t *lin0, size_t sz0);
 void vk_defer_view(VkImageView v);
 void vk_views_forget(TexBackend *b);  // drop (deferred) the cached views of an image being replaced
 void vk_make_scalable_like(NvnTexture *t, NvnTexture *like);  // a pass's attachments share one scale

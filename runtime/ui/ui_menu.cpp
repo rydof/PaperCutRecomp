@@ -159,6 +159,7 @@ bool menu_handle_event(const SDL_Event *e) {
                     }
                 }
                 g_settings.keybinds[s_rebinding_action] = (int)e->key.scancode;
+                input_bump_glyph_gen();
                 settings_save();
                 s_rebinding_action = -1;
                 return true;
@@ -501,6 +502,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
                     if (prompt_idx < 0 || prompt_idx >= 6) prompt_idx = 0;
                     if (ImGui::Combo("Controller Prompts", &prompt_idx, prompt_items, 6)) {
                         g_settings.button_icons = prompt_idx;
+                        input_bump_glyph_gen();
                         settings_save();
                     }
 
@@ -512,6 +514,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
                     }
                     if (ImGui::Combo("Gamepad Layout", &layout_idx, layout_items, 3)) {
                         g_settings.button_layout = layout_vals[layout_idx];
+                        input_bump_glyph_gen();
                         settings_save();
                     }
 
@@ -547,6 +550,7 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
 
                     if (ImGui::Button("Reset Defaults")) {
                         settings_default_keybinds(g_settings.keybinds);
+                        input_bump_glyph_gen();
                         settings_save();
                         s_rebinding_action = -1;
                     }

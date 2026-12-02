@@ -31,8 +31,8 @@ extern bool vk_hdr_output(void);
 extern bool fsr3_available(void);
 
 #define MAX_TEX 16384.0
-#define BASE_W 1280.0
-#define BASE_H 720.0
+#define BASE_W 1920.0
+#define BASE_H 1080.0
 
 static volatile int g_out_lines = 0;
 

@@ -45,7 +45,7 @@ static void test_toggling_save_and_reload(const char *dir) {
     d.played_tutorial = true;
     d.unlocked_random_shape = true;
     d.shown_unlocked_random_shape = true;
-    d.music = 2;
+    d.music = 1;
     d.sfx = 0;
     d.control_scheme = 1;
     d.screen_hovered[3][5] = true;
@@ -58,7 +58,7 @@ static void test_toggling_save_and_reload(const char *dir) {
     assert(loaded.levels[0].complete && !loaded.levels[0].bonus_complete);
     assert(loaded.levels[175].complete && loaded.levels[175].bonus_complete);
     assert(loaded.played_tutorial && loaded.unlocked_random_shape && loaded.shown_unlocked_random_shape);
-    assert(loaded.music == 2 && loaded.sfx == 0 && loaded.control_scheme == 1);
+    assert(loaded.music == 1 && loaded.sfx == 0 && loaded.control_scheme == 1);
     assert(loaded.screen_hovered[3][5] == true);
     assert(memcmp(&d, &loaded, sizeof d) == 0);
 

@@ -17,12 +17,12 @@ int main(void) {
     g_settings.render_scale = RSCALE_100;
     OutScale os;
     memset(&os, 0x7f, sizeof os);
-    output_scale(1280, 720, false, &os);
+    output_scale(1920, 1080, false, &os);
     assert(os.sx == 1.0 && os.sy == 1.0);
     assert(os.scene_sx == 1.0 && os.scene_sy == 1.0);
     assert(os.shape == 1.0);
     assert(os.vx == 0.0 && os.vy == 0.0);
-    assert(os.vw == 1280.0 && os.vh == 720.0);
+    assert(os.vw == 1920.0 && os.vh == 1080.0);
     assert(os.crop[0] == 0.0 && os.crop[1] == 0.0);
     assert(os.crop[2] == 1.0 && os.crop[3] == 1.0);
 
@@ -67,29 +67,29 @@ int main(void) {
     g_settings.upscaler = UPSCALE_OFF;
     g_settings.render_scale = RSCALE_50;
     assert(render_scale_now() == RSCALE_50);
-    output_scale(1280, 720, false, &os);
+    output_scale(1920, 1080, false, &os);
     assert(os.sx == 1.0 && os.sy == 1.0);
     assert(os.scene_sx == 0.5 && os.scene_sy == 0.5);
 
     g_settings.render_scale = RSCALE_75;
     assert(render_scale_now() == RSCALE_75);
-    output_scale(1280, 720, false, &os);
+    output_scale(1920, 1080, false, &os);
     assert(os.sx == 1.0 && os.sy == 1.0);
     assert(os.scene_sx == 0.75 && os.scene_sy == 0.75);
 
     /* Render scale downscaling / supersampling (> 100%): 125%, 150%, 200% */
     g_settings.render_scale = RSCALE_125;
     assert(render_scale_now() == RSCALE_125);
-    output_scale(1280, 720, false, &os);
+    output_scale(1920, 1080, false, &os);
     assert(os.sx == 1.0 && os.sy == 1.0);
     assert(os.scene_sx == 1.25 && os.scene_sy == 1.25);
 
     g_settings.render_scale = RSCALE_150;
-    output_scale(1280, 720, false, &os);
+    output_scale(1920, 1080, false, &os);
     assert(os.scene_sx == 1.5 && os.scene_sy == 1.5);
 
     g_settings.render_scale = RSCALE_200;
-    output_scale(1280, 720, false, &os);
+    output_scale(1920, 1080, false, &os);
     assert(os.scene_sx == 2.0 && os.scene_sy == 2.0);
 
     /* FSR 1 upscaler quality factors */
@@ -106,7 +106,7 @@ int main(void) {
     g_settings.upscale_quality = UPQ_PERFORMANCE;
     assert(upscale_quality_now() == UPQ_PERFORMANCE);
     assert(upscale_factor() == 2.0);
-    output_scale(1280, 720, false, &os);
+    output_scale(1920, 1080, false, &os);
     assert(os.sx == 1.0 && os.sy == 1.0);
     assert(os.scene_sx == 0.5 && os.scene_sy == 0.5);
 

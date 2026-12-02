@@ -1750,6 +1750,110 @@ VkSampler vk_glyph_sampler(void) {
 }
 
 // Guest memory -> image for the levels in level_mask (bit per level), every layer or slice.
+bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer cb, const uint8_t *lin0, size_t sz0) {
+    if (!t || !b || !lin0 || !sz0) return false;
+    const ControllerAtlasEntry *atlas = (const ControllerAtlasEntry *)b->icon_atlas;
+    if (!atlas) {
+        if (!controller_icons_has_dim(t->width, t->height, t->format)) return false;
+        uint64_t h0 = controller_icons_fnv1a_64(lin0, sz0);
+        atlas = controller_icons_match(t->width, t->height, t->format, h0);
+        if (!atlas) return false;
+        b->icon_atlas = atlas;
+        if (!b->icon_orig_l0) {
+            b->icon_orig_l0 = (uint8_t *)malloc(sz0);
+            if (b->icon_orig_l0) {
+                memcpy(b->icon_orig_l0, lin0, sz0);
+                b->icon_orig_size = sz0;
+            }
+        }
+    }
+    b->glyph_gen = glyphs_generation();
+    int ctrl_type = input_effective_controller_type();
+    VkFormat target_fmt = (b->format == VK_FORMAT_BC3_SRGB_BLOCK || b->format == VK_FORMAT_R8G8B8A8_SRGB)
+                              ? VK_FORMAT_R8G8B8A8_SRGB
+                              : VK_FORMAT_R8G8B8A8_UNORM;
+    if (ctrl_type == CTRL_JOYCON && b->format != target_fmt) {
+        return false; // let normal BC3/RGBA8 upload handle untouched Joy-Con art
+    }
+    if (b->format != target_fmt) {
+        views_forget(b);
+        texmem_forget(b);
+        if (b->image) vk_defer_image(b->image, b->mem);
+        b->image = VK_NULL_HANDLE;
+        b->mem = VK_NULL_HANDLE;
+        b->format = target_fmt;
+        VkImageCreateInfo ci = {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+            .imageType = VK_IMAGE_TYPE_2D,
+            .format = target_fmt,
+            .extent = { t->width, t->height, 1 },
+            .mipLevels = b->levels,
+            .arrayLayers = b->layers,
+            .samples = VK_SAMPLE_COUNT_1_BIT,
+            .tiling = VK_IMAGE_TILING_OPTIMAL,
+            .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        };
+        VmaAllocationCreateInfo ai = { .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE };
+        VK_CHECK(vmaCreateImage(g_vk.vma, &ci, &ai, &b->image, &b->mem, NULL));
+        VkImageMemoryBarrier bar = {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .srcAccessMask = 0,
+            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+            .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+            .image = b->image,
+            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, b->levels, 0, b->layers },
+        };
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &bar);
+    }
+    uint64_t out_bytes = (uint64_t)t->width * t->height * 4;
+    VkSpan s = vk_transient(out_bytes, 16);
+    bool ok = false;
+    if (ctrl_type == CTRL_JOYCON) {
+        if (atlas->nvn_format == 0x44u) {
+            controller_icons_decode_bc3(lin0, t->width, t->height, (uint8_t *)s.ptr);
+            ok = true;
+        } else if (sz0 >= out_bytes) {
+            memcpy(s.ptr, lin0, out_bytes);
+            ok = true;
+        }
+    } else {
+        ok = controller_icons_patch_atlas(atlas, lin0, sz0, (uint8_t *)s.ptr, ctrl_type);
+    }
+    if (!ok) return false;
+
+    vk_full_barrier(cb);
+    VkBufferImageCopy rg = {
+        .bufferOffset = s.off,
+        .bufferRowLength = t->width,
+        .bufferImageHeight = t->height,
+        .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+        .imageExtent = { t->width, t->height, 1 },
+    };
+    rec_CmdCopyBufferToImage(cb, s.buf, b->image, VK_IMAGE_LAYOUT_GENERAL, 1, &rg);
+    if (b->levels > 1) {
+        int32_t mw = (int32_t)t->width, mh = (int32_t)t->height;
+        for (uint32_t ml = 1; ml < b->levels; ml++) {
+            vk_full_barrier(cb);
+            int32_t nw = mw > 1 ? mw / 2 : 1;
+            int32_t nh = mh > 1 ? mh / 2 : 1;
+            VkImageBlit blit = {
+                .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, ml - 1, 0, 1 },
+                .srcOffsets = { {0, 0, 0}, {mw, mh, 1} },
+                .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, ml, 0, 1 },
+                .dstOffsets = { {0, 0, 0}, {nw, nh, 1} },
+            };
+            rec_CmdBlitImage(cb, b->image, VK_IMAGE_LAYOUT_GENERAL, b->image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit, VK_FILTER_LINEAR);
+            mw = nw;
+            mh = nh;
+        }
+    }
+    vk_full_barrier(cb);
+    LOG("[icons] patched atlas #%u (%ux%u) for %s\n", atlas->atlas_index, t->width, t->height, input_controller_type_name(ctrl_type));
+    return true;
+}
+
 static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
     const FormatInfo *fi = t->layout.fmt;
     VkFmt mf = fmt_of(t->format);
@@ -1774,76 +1878,9 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
             } else {
                 tegra_deswizzle(src0, lin0, l0.wb, l0.hb, l0.d, fi->bpb, l0.block_height_log2, l0.block_depth_log2);
             }
-            uint64_t h0 = controller_icons_fnv1a_64(lin0, sz0);
-            const ControllerAtlasEntry *atlas = controller_icons_match(t->width, t->height, t->format, h0);
-            if (atlas) {
-                b->glyph_gen = glyphs_generation();
-                int ctrl_type = input_effective_controller_type();
-                if (ctrl_type != CTRL_JOYCON) {
-                    VkFormat target_fmt = (b->format == VK_FORMAT_BC3_SRGB_BLOCK || b->format == VK_FORMAT_R8G8B8A8_SRGB)
-                                              ? VK_FORMAT_R8G8B8A8_SRGB
-                                              : VK_FORMAT_R8G8B8A8_UNORM;
-                    if (b->format != target_fmt) {
-                        if (b->image) vmaDestroyImage(g_vk.vma, b->image, b->mem);
-                        b->image = VK_NULL_HANDLE;
-                        b->mem = VK_NULL_HANDLE;
-                        b->format = target_fmt;
-                        VkImageCreateInfo ci = {
-                            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-                            .imageType = VK_IMAGE_TYPE_2D,
-                            .format = target_fmt,
-                            .extent = { t->width, t->height, 1 },
-                            .mipLevels = b->levels,
-                            .arrayLayers = b->layers,
-                            .samples = VK_SAMPLE_COUNT_1_BIT,
-                            .tiling = VK_IMAGE_TILING_OPTIMAL,
-                            .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-                        };
-                        VmaAllocationCreateInfo ai = { .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE };
-                        VK_CHECK(vmaCreateImage(g_vk.vma, &ci, &ai, &b->image, &b->mem, NULL));
-                        VkImageMemoryBarrier bar = {
-                            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-                            .srcAccessMask = 0,
-                            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
-                            .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-                            .newLayout = VK_IMAGE_LAYOUT_GENERAL,
-                            .image = b->image,
-                            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, b->levels, 0, b->layers },
-                        };
-                        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &bar);
-                    }
-                    uint64_t out_bytes = (uint64_t)t->width * t->height * 4;
-                    VkSpan s = vk_transient(out_bytes, 16);
-                    if (controller_icons_patch_atlas(atlas, lin0, sz0, (uint8_t *)s.ptr, ctrl_type)) {
-                        VkBufferImageCopy rg = {
-                            .bufferOffset = s.off,
-                            .bufferRowLength = t->width,
-                            .bufferImageHeight = t->height,
-                            .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
-                            .imageExtent = { t->width, t->height, 1 },
-                        };
-                        rec_CmdCopyBufferToImage(cb, s.buf, b->image, VK_IMAGE_LAYOUT_GENERAL, 1, &rg);
-                        if (b->levels > 1) {
-                            int32_t mw = (int32_t)t->width, mh = (int32_t)t->height;
-                            for (uint32_t ml = 1; ml < b->levels; ml++) {
-                                int32_t nw = mw > 1 ? mw / 2 : 1;
-                                int32_t nh = mh > 1 ? mh / 2 : 1;
-                                VkImageBlit blit = {
-                                    .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, ml - 1, 0, 1 },
-                                    .srcOffsets = { {0, 0, 0}, {mw, mh, 1} },
-                                    .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, ml, 0, 1 },
-                                    .dstOffsets = { {0, 0, 0}, {nw, nh, 1} },
-                                };
-                                rec_CmdBlitImage(cb, b->image, VK_IMAGE_LAYOUT_GENERAL, b->image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit, VK_FILTER_LINEAR);
-                                mw = nw;
-                                mh = nh;
-                            }
-                        }
-                        free(lin0);
-                        return;
-                    }
-                }
+            if (vk_try_patch_controller_atlas(t, b, cb, lin0, sz0)) {
+                free(lin0);
+                return;
             }
             free(lin0);
         }
@@ -2136,7 +2173,11 @@ TexBackend *vk_tex(NvnTexture *t, bool for_render) {
     if (b->glyph_gen && b->glyph_gen != glyphs_generation()) {
         b->stable_checks = 0;
         b->next_check_frame = 0;
-        upload_levels(t, b, 1);  // (button icons: other device)
+        if (b->icon_atlas && b->icon_orig_l0) {
+            vk_try_patch_controller_atlas(t, b, vk_cmd(), b->icon_orig_l0, b->icon_orig_size);
+        } else {
+            upload_levels(t, b, 1);  // (button icons: other device)
+        }
     }
     if (b->text_wait && b->text_wait != text_redraw_generation()) {  // (a font sheet: outlines made since, text_redraw.c)
         b->text_wait = 0;

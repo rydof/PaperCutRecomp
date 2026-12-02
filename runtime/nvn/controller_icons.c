@@ -555,6 +555,7 @@ bool controller_icons_patch_atlas(const ControllerAtlasEntry *entry, const uint8
     for (uint32_t i = 0; i < CONTROLLER_SPRITE_RECT_COUNT; i++) {
         const ControllerSpriteRect *r = &kControllerSpriteRects[i];
         if (r->atlas_index != entry->atlas_index) continue;
+        if (r->role == ROLE_UNKNOWN) continue;
         if (r->x + r->w > w || r->y + r->h > h) continue;
 
         // Clear only this sprite rect

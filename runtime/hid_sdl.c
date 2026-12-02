@@ -18,6 +18,13 @@ void input_bump_glyph_gen(void) {
     atomic_fetch_add_explicit(&g_glyph_gen, 1, memory_order_relaxed);
 }
 
+static void set_active_controller_type(int type) {
+    int prev = atomic_exchange_explicit(&g_active_controller_type, type, memory_order_relaxed);
+    if (prev != type) {
+        input_bump_glyph_gen();
+    }
+}
+
 uint32_t input_glyph_gen(void) {
     return atomic_load_explicit(&g_glyph_gen, memory_order_relaxed);
 }
@@ -144,7 +151,7 @@ static void open_gamepad(SDL_JoystickID id) {
             if (!pad) return;
             g_pads[i].pad = pad;
             g_pads[i].id = id;
-            atomic_store_explicit(&g_active_controller_type, classify_gamepad(pad), memory_order_relaxed);
+            set_active_controller_type(classify_gamepad(pad));
             hid_host_set_connected((uint32_t)i, 1);
             push_player_state((uint32_t)i);
             return;
@@ -259,7 +266,7 @@ void input_handle_event(const SDL_Event *e) {
             }
         }
         if (matched && down) {
-            atomic_store_explicit(&g_active_controller_type, CTRL_KEYBOARD, memory_order_relaxed);
+            set_active_controller_type(CTRL_KEYBOARD);
         }
         push_player_state(0);
         break;
@@ -275,7 +282,7 @@ void input_handle_event(const SDL_Event *e) {
         int slot = find_pad_slot(e->gbutton.which);
         if (slot < 0) break;
         if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-            atomic_store_explicit(&g_active_controller_type, classify_gamepad(g_pads[slot].pad), memory_order_relaxed);
+            set_active_controller_type(classify_gamepad(g_pads[slot].pad));
         }
         uint64_t bit = map_gamepad_btn(e->gbutton.button);
         if (bit) {
@@ -317,7 +324,7 @@ void input_handle_event(const SDL_Event *e) {
         default: break;
         }
         if (active) {
-            atomic_store_explicit(&g_active_controller_type, classify_gamepad(g_pads[slot].pad), memory_order_relaxed);
+            set_active_controller_type(classify_gamepad(g_pads[slot].pad));
         }
         push_player_state((uint32_t)slot);
         break;
