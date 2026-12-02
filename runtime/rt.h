@@ -142,6 +142,13 @@ extern uint64_t g_program_id;     // from main.npdm's ACI0 (runtime/main.c); 0 b
 uint64_t fs_aoc_base_id(void);    // add-on content: the base id, and whether index's image is set up (services/fs.c)
 bool fs_aoc_present(int index);
 
+// ---- input / controller detection (runtime/hid_sdl.c)
+int input_effective_controller_type(void);
+const char *input_controller_type_name(int type);
+void input_bump_glyph_gen(void);
+uint32_t input_glyph_gen(void);
+int input_classify_gamepad_ids(int real_type, int type, uint16_t vendor);
+
 #ifdef __cplusplus
 }  // extern "C"
 #endif

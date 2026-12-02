@@ -295,6 +295,11 @@ test-settings:
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -Iruntime/compat -o build/test/test_settings tests/test_settings.c runtime/settings.c -lm
 	build/test/test_settings
 
+test-hid-remap:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) $(SDL3_CFLAGS) -I. -Iruntime -Iruntime/compat -o build/test/test_hid_remap tests/test_hid_remap.c runtime/hid_sdl.c runtime/settings.c $(SDL3_LIBS) -lm
+	build/test/test_hid_remap
+
 test-launcher-cli: papercut
 	$(PYTHON) -m unittest tests.test_launcher_cli -v
 
@@ -308,4 +313,4 @@ test-perfmon:
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -Iruntime/compat -o build/test/test_perfmon tests/test_perfmon.c runtime/perfmon.c -lpthread -lm
 	build/test/test_perfmon
 
-test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-output-scale test-settings test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe test-launcher-cli test-save-editor test-perfmon
+test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-output-scale test-settings test-hid-remap test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe test-launcher-cli test-save-editor test-perfmon

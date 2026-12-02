@@ -8,6 +8,55 @@
 
 Settings g_settings;
 
+typedef struct {
+    const char *name;
+    const char *label;
+    int default_scancode;
+} KeyActionInfo;
+
+// USB HID / SDL3 scancode values so settings.c does not require SDL headers.
+static const KeyActionInfo k_key_actions[KA_COUNT] = {
+    [KA_A]            = { "a",            "A",                 29 }, // SDL_SCANCODE_Z
+    [KA_B]            = { "b",            "B",                 27 }, // SDL_SCANCODE_X
+    [KA_X]            = { "x",            "X",                  6 }, // SDL_SCANCODE_C
+    [KA_Y]            = { "y",            "Y",                 25 }, // SDL_SCANCODE_V
+    [KA_L]            = { "l",            "L",                 20 }, // SDL_SCANCODE_Q
+    [KA_R]            = { "r",            "R",                  8 }, // SDL_SCANCODE_E
+    [KA_ZL]           = { "zl",           "ZL",                30 }, // SDL_SCANCODE_1
+    [KA_ZR]           = { "zr",           "ZR",                32 }, // SDL_SCANCODE_3
+    [KA_SL]           = { "sl",           "SL",                 0 },
+    [KA_SR]           = { "sr",           "SR",                 0 },
+    [KA_PLUS]         = { "plus",         "Plus (+)",          41 }, // SDL_SCANCODE_ESCAPE
+    [KA_MINUS]        = { "minus",        "Minus (-)",         16 }, // SDL_SCANCODE_M
+    [KA_DPAD_UP]      = { "dpad_up",      "D-Pad Up",          82 }, // SDL_SCANCODE_UP
+    [KA_DPAD_DOWN]    = { "dpad_down",    "D-Pad Down",        81 }, // SDL_SCANCODE_DOWN
+    [KA_DPAD_LEFT]    = { "dpad_left",    "D-Pad Left",        80 }, // SDL_SCANCODE_LEFT
+    [KA_DPAD_RIGHT]   = { "dpad_right",   "D-Pad Right",       79 }, // SDL_SCANCODE_RIGHT
+    [KA_LSTICK_UP]    = { "lstick_up",    "Left Stick Up",     26 }, // SDL_SCANCODE_W
+    [KA_LSTICK_DOWN]  = { "lstick_down",  "Left Stick Down",   22 }, // SDL_SCANCODE_S
+    [KA_LSTICK_LEFT]  = { "lstick_left",  "Left Stick Left",    4 }, // SDL_SCANCODE_A
+    [KA_LSTICK_RIGHT] = { "lstick_right", "Left Stick Right",   7 }, // SDL_SCANCODE_D
+    [KA_LSTICK_CLICK] = { "lstick_click", "Left Stick Click",   0 },
+    [KA_RSTICK_CLICK] = { "rstick_click", "Right Stick Click",  0 },
+};
+
+void settings_default_keybinds(int out[KA_COUNT]) {
+    if (!out) return;
+    for (int i = 0; i < KA_COUNT; i++) {
+        out[i] = k_key_actions[i].default_scancode;
+    }
+}
+
+const char *settings_key_action_name(int action) {
+    if (action < 0 || action >= KA_COUNT) return NULL;
+    return k_key_actions[action].name;
+}
+
+const char *settings_key_action_label(int action) {
+    if (action < 0 || action >= KA_COUNT) return NULL;
+    return k_key_actions[action].label;
+}
+
 static void settings_set_defaults(void) {
     memset(&g_settings, 0, sizeof(g_settings));
     g_settings.fullscreen = false;
@@ -58,6 +107,7 @@ static void settings_set_defaults(void) {
     g_settings.weapon_wear = 100;
     g_settings.stamina_drain = 100;
     g_settings.item_multiplier = 1;
+    settings_default_keybinds(g_settings.keybinds);
     g_settings.game_speed = 100;
     g_settings.damage_taken = 100;
     g_settings.damage_dealt = 100;
@@ -171,6 +221,39 @@ static void settings_apply_kv(const char *key, const char *val) {
         if (s < 0) s = 0;
         if (s > 10) s = 10;
         g_settings.sharpening = s;
+    } else if (strcmp(key, "button_icons") == 0) {
+        if (strcmp(val, "auto") == 0) g_settings.button_icons = ICONS_AUTO;
+        else if (strcmp(val, "keyboard") == 0) g_settings.button_icons = ICONS_KEYBOARD;
+        else if (strcmp(val, "xbox") == 0) g_settings.button_icons = ICONS_XBOX;
+        else if (strcmp(val, "playstation") == 0) g_settings.button_icons = ICONS_PLAYSTATION;
+        else if (strcmp(val, "joycon") == 0 || strcmp(val, "nintendo") == 0) g_settings.button_icons = ICONS_JOYCON;
+        else if (strcmp(val, "switch_pro") == 0) g_settings.button_icons = ICONS_SWITCH_PRO;
+        else if (strcmp(val, "steamdeck") == 0) g_settings.button_icons = ICONS_STEAMDECK;
+        else {
+            int v = atoi(val);
+            if (v >= 0 && v < ICONS_COUNT) g_settings.button_icons = v;
+        }
+    } else if (strcmp(key, "button_layout") == 0) {
+        if (strcmp(val, "auto") == 0) g_settings.button_layout = BUTTON_LAYOUT_AUTO;
+        else if (strcmp(val, "nintendo") == 0) g_settings.button_layout = BUTTON_LAYOUT_NINTENDO;
+        else if (strcmp(val, "swap_ab") == 0) g_settings.button_layout = BUTTON_LAYOUT_SWAP_AB;
+        else if (strcmp(val, "xbox") == 0) g_settings.button_layout = BUTTON_LAYOUT_XBOX;
+        else if (strcmp(val, "swap_xy") == 0) g_settings.button_layout = BUTTON_LAYOUT_SWAP_XY;
+        else if (strcmp(val, "gamecube") == 0) g_settings.button_layout = BUTTON_LAYOUT_GAMECUBE;
+        else {
+            int v = atoi(val);
+            if (v >= 0 && v < BUTTON_LAYOUT_COUNT) g_settings.button_layout = v;
+        }
+    } else if (strncmp(key, "keybind_", 8) == 0) {
+        const char *name = key + 8;
+        for (int i = 0; i < KA_COUNT; i++) {
+            if (strcmp(name, k_key_actions[i].name) == 0) {
+                int sc = atoi(val);
+                if (sc < 0) sc = 0;
+                g_settings.keybinds[i] = sc;
+                break;
+            }
+        }
     }
 }
 
@@ -304,6 +387,11 @@ bool settings_save_to(const char *path) {
     fprintf(f, "upscale_quality=%s\n", upscale_quality_str(g_settings.upscale_quality));
     fprintf(f, "render_scale=%s\n", render_scale_str(g_settings.render_scale));
     fprintf(f, "sharpening=%d\n", g_settings.sharpening);
+    fprintf(f, "button_icons=%d\n", g_settings.button_icons);
+    fprintf(f, "button_layout=%d\n", g_settings.button_layout);
+    for (int i = 0; i < KA_COUNT; i++) {
+        fprintf(f, "keybind_%s=%d\n", k_key_actions[i].name, g_settings.keybinds[i]);
+    }
 
     fclose(f);
     return true;

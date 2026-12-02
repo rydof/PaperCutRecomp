@@ -574,6 +574,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
     BuildState build_state;
     SaveEditorUiState save_ui;
     int active_tab = 0;
+    int rebinding_action = -1;
     const char *tab_names[5] = {
         "Play", "Display & Audio", "Save Editor", "Co-op & Controls", "Game Files"
     };
@@ -621,14 +622,29 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
                 bool down = (ev.type == SDL_EVENT_KEY_DOWN);
                 ImGuiKey k = sdl_key_to_imgui(ev.key.key);
                 if (k != ImGuiKey_None) io.AddKeyEvent(k, down);
+                if (down && rebinding_action >= 0) {
+                    if (ev.key.scancode == SDL_SCANCODE_ESCAPE) {
+                        rebinding_action = -1;
+                    } else if (ev.key.scancode != SDL_SCANCODE_UNKNOWN) {
+                        for (int j = 0; j < KA_COUNT; j++) {
+                            if (j != rebinding_action && g_settings.keybinds[j] == (int)ev.key.scancode) {
+                                g_settings.keybinds[j] = g_settings.keybinds[rebinding_action];
+                            }
+                        }
+                        g_settings.keybinds[rebinding_action] = (int)ev.key.scancode;
+                        settings_save();
+                        rebinding_action = -1;
+                    }
+                    break;
+                }
                 if (down && !io.WantTextInput) {
                     if (ev.key.key == SDLK_ESCAPE) {
                         result = LAUNCHER_QUIT;
                         running = false;
                     } else if (ev.key.key == SDLK_LEFT && (ev.key.mod & SDL_KMOD_CTRL)) {
-                        active_tab = (active_tab + 3) % 4;
+                        active_tab = (active_tab + 4) % 5;
                     } else if (ev.key.key == SDLK_RIGHT && (ev.key.mod & SDL_KMOD_CTRL)) {
-                        active_tab = (active_tab + 1) % 4;
+                        active_tab = (active_tab + 1) % 5;
                     } else if (ev.key.key == SDLK_RETURN && active_tab == 0 && !ImGui::IsAnyItemActive()) {
                         result = LAUNCHER_PLAY;
                         running = false;
@@ -950,11 +966,11 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
                 }
             }
 
-            const char *vsync_modes[] = { "Default (FIFO)", "Off (Immediate)", "Adaptive / Mailbox" };
+            const char *vsync_modes[] = { "On (FIFO)", "Fast (Mailbox)", "Adaptive", "Off" };
             int vs = g_settings.vsync;
-            if (vs < 0 || vs > 2) vs = 0;
+            if (vs < 0 || vs >= VSYNC_COUNT) vs = VSYNC_DEFAULT;
             ImGui::SetNextItemWidth(320);
-            if (ImGui::Combo("VSync", &vs, vsync_modes, 3)) {
+            if (ImGui::Combo("VSync", &vs, vsync_modes, VSYNC_COUNT)) {
                 g_settings.vsync = vs;
                 settings_save();
             }
@@ -1060,11 +1076,11 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
                 audio_play_test_chime();
             }
 
-            int vol = g_settings.volume;
+            float vol_pct = g_settings.volume * 100.0f;
             ImGui::SetNextItemWidth(320);
-            if (ImGui::SliderInt("Master Volume", &vol, 0, 100, "%d%%")) {
-                g_settings.volume = vol;
-                audio_volume_set(vol);
+            if (ImGui::SliderFloat("Master Volume", &vol_pct, 0.0f, 100.0f, "%.0f%%")) {
+                g_settings.volume = vol_pct / 100.0f;
+                audio_volume_set(g_settings.volume);
                 settings_save();
             }
             ImGui::EndChild();
@@ -1218,31 +1234,90 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
 
             ImGui::Spacing();
             ImGui::Separator();
+
+            const char *detected_type = "Keyboard";
+            if (gp_count > 0) {
+                SDL_GamepadType gpt = SDL_GetGamepadTypeForID(gps[0]);
+                switch (gpt) {
+                    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+                        detected_type = "Switch Pro"; break;
+                    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+                    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+                    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+                        detected_type = "Joy-Con"; break;
+                    case SDL_GAMEPAD_TYPE_PS3:
+                    case SDL_GAMEPAD_TYPE_PS4:
+                    case SDL_GAMEPAD_TYPE_PS5:
+                        detected_type = "PlayStation"; break;
+                    default:
+                        detected_type = "Xbox"; break;
+                }
+            }
+
+            const char *prompt_items[] = { "Auto", "Keyboard", "Xbox", "PlayStation", "Joy-Con", "Switch Pro" };
+            int prompt_idx = g_settings.button_icons;
+            if (prompt_idx < 0 || prompt_idx >= 6) prompt_idx = 0;
+            ImGui::SetNextItemWidth(220);
+            if (ImGui::Combo("Controller Prompts", &prompt_idx, prompt_items, 6)) {
+                g_settings.button_icons = prompt_idx;
+                settings_save();
+            }
+            ImGui::SameLine(0, 12);
+            ImGui::TextColored(PaperColors::PaperTeal, "Detected: %s", detected_type);
+
+            const char *layout_items[] = { "Auto", "Nintendo", "Xbox" };
+            int layout_vals[] = { BUTTON_LAYOUT_AUTO, BUTTON_LAYOUT_NINTENDO, BUTTON_LAYOUT_XBOX };
+            int layout_idx = 0;
+            for (int i = 0; i < 3; i++) {
+                if (g_settings.button_layout == layout_vals[i]) { layout_idx = i; break; }
+            }
+            ImGui::SetNextItemWidth(220);
+            if (ImGui::Combo("Gamepad Button Layout", &layout_idx, layout_items, 3)) {
+                g_settings.button_layout = layout_vals[layout_idx];
+                settings_save();
+            }
+
+            ImGui::Spacing();
+            ImGui::Separator();
             if (fonts.bold) ImGui::PushFont(fonts.bold);
-            ImGui::Text("Control Mapping Reference");
+            ImGui::Text("Keyboard Bindings");
             if (fonts.bold) ImGui::PopFont();
             ImGui::Spacing();
 
-            if (ImGui::BeginTable("##CtrlMap", 2, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg)) {
+            if (ImGui::BeginTable("##KeyRemap", 2, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0, -44.0f))) {
                 ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
-                ImGui::TableSetupColumn("Gamepad / Keyboard", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed, 220.0f);
                 ImGui::TableHeadersRow();
 
-                const char *rows[][2] = {
-                    { "Move", "Left Stick / WASD / Arrow Keys" },
-                    { "Rotate Left / Right", "L / R (Q / E)" },
-                    { "Snip / Cut", "A Button (Space / J)" },
-                    { "Reset Shape", "Y Button (R)" },
-                    { "Crouch / Tiptoe", "B / X (Shift / C)" },
-                };
-                for (auto &r : rows) {
+                for (int a = 0; a < KA_COUNT; a++) {
                     ImGui::TableNextRow();
                     ImGui::TableSetColumnIndex(0);
-                    ImGui::Text("%s", r[0]);
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::Text("%s", settings_key_action_label(a));
                     ImGui::TableSetColumnIndex(1);
-                    ImGui::Text("%s", r[1]);
+                    ImGui::PushID(a);
+                    if (rebinding_action == a) {
+                        ImGui::PushStyleColor(ImGuiCol_Button, PaperColors::PaperTeal);
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
+                        ImGui::Button("Press any key... (Esc to cancel)", ImVec2(-1, 0));
+                        ImGui::PopStyleColor(2);
+                    } else {
+                        const char *kname = (g_settings.keybinds[a] > 0)
+                            ? SDL_GetScancodeName((SDL_Scancode)g_settings.keybinds[a])
+                            : "Unbound";
+                        if (ImGui::Button((kname && kname[0]) ? kname : "Unbound", ImVec2(-1, 0))) {
+                            rebinding_action = a;
+                        }
+                    }
+                    ImGui::PopID();
                 }
                 ImGui::EndTable();
+            }
+            ImGui::Spacing();
+            if (paper_button_auto("Reset Defaults")) {
+                settings_default_keybinds(g_settings.keybinds);
+                settings_save();
+                rebinding_action = -1;
             }
             ImGui::EndChild();
 

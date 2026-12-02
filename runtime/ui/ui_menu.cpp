@@ -18,6 +18,7 @@ extern "C" {
 #include <string.h>
 
 static atomic_bool s_open = false;
+static int s_rebinding_action = -1;
 static atomic_bool s_req_apply = false;
 static atomic_bool s_req_refresh = false;
 static bool s_imgui_inited = false;
@@ -146,6 +147,23 @@ bool menu_handle_event(const SDL_Event *e) {
     if (!e) return false;
 
     if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
+        if (atomic_load(&s_open) && s_rebinding_action >= 0) {
+            if (e->key.scancode == SDL_SCANCODE_ESCAPE) {
+                s_rebinding_action = -1;
+                return true;
+            }
+            if (e->key.scancode != SDL_SCANCODE_UNKNOWN) {
+                for (int j = 0; j < KA_COUNT; j++) {
+                    if (j != s_rebinding_action && g_settings.keybinds[j] == (int)e->key.scancode) {
+                        g_settings.keybinds[j] = g_settings.keybinds[s_rebinding_action];
+                    }
+                }
+                g_settings.keybinds[s_rebinding_action] = (int)e->key.scancode;
+                settings_save();
+                s_rebinding_action = -1;
+                return true;
+            }
+        }
         if (e->key.key == SDLK_F1) {
             bool was_open = atomic_load(&s_open);
             atomic_store(&s_open, !was_open);
@@ -324,7 +342,9 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
             paper_draw_graph_bg(dl, ImVec2(wp.x, wp.y + title_h), ImVec2(wp.x + ws.x, wp.y + ws.y), 24.0f);
             paper_draw_cutout_chars(dl, ImVec2(wp.x + ws.x - 42.0f, wp.y + 42.0f), 14.0f);
 
-            // 1. Display Mode
+            if (ImGui::BeginTabBar("##MenuTabs")) {
+                if (ImGui::BeginTabItem("Display")) {
+                    // 1. Display Mode
             const char *disp_modes[] = { "Windowed", "Windowed Borderless", "Exclusive Fullscreen" };
             int disp_idx = 0;
             if (g_settings.fullscreen) {
@@ -432,9 +452,23 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
                 ImGui::SliderInt("Sharpening", &g_settings.sharpening, 0, 10);
             }
 
-            ImGui::Separator();
+            // 6. Performance
+            ImGui::Checkbox("Async Shaders", &g_settings.async_shaders);
+            const char *perf_items[] = { "Off", "FPS Only", "FPS + Stats" };
+            int perf_idx = g_settings.perf_overlay;
+            if (perf_idx < 0 || perf_idx > PERF_FULL) {
+                perf_idx = PERF_OFF;
+            }
+            if (ImGui::Combo("Performance Overlay", &perf_idx, perf_items, 3)) {
+                g_settings.perf_overlay = perf_idx;
+                settings_save();
+            }
+            ImGui::Text("FPS: %.1f", io.Framerate);
+                    ImGui::EndTabItem();
+                }
 
-            // 5. Audio Device + Test Sound + Master Volume
+                if (ImGui::BeginTabItem("Audio")) {
+                    // 5. Audio Device + Test Sound + Master Volume
             char audio_devs[16][128];
             int audio_count = audio_devices_list(audio_devs, 16);
             const char *cur_audio = audio_device_get();
@@ -458,21 +492,69 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
                 audio_volume_set(vol);
                 g_settings.volume = vol;
             }
+                    ImGui::EndTabItem();
+                }
 
-            ImGui::Separator();
+                if (ImGui::BeginTabItem("Controls")) {
+                    const char *prompt_items[] = { "Auto", "Keyboard", "Xbox", "PlayStation", "Joy-Con", "Switch Pro" };
+                    int prompt_idx = g_settings.button_icons;
+                    if (prompt_idx < 0 || prompt_idx >= 6) prompt_idx = 0;
+                    if (ImGui::Combo("Controller Prompts", &prompt_idx, prompt_items, 6)) {
+                        g_settings.button_icons = prompt_idx;
+                        settings_save();
+                    }
 
-            // 6. Performance
-            ImGui::Checkbox("Async Shaders", &g_settings.async_shaders);
-            const char *perf_items[] = { "Off", "FPS Only", "FPS + Stats" };
-            int perf_idx = g_settings.perf_overlay;
-            if (perf_idx < 0 || perf_idx > PERF_FULL) {
-                perf_idx = PERF_OFF;
+                    const char *layout_items[] = { "Auto", "Nintendo", "Xbox" };
+                    int layout_vals[] = { BUTTON_LAYOUT_AUTO, BUTTON_LAYOUT_NINTENDO, BUTTON_LAYOUT_XBOX };
+                    int layout_idx = 0;
+                    for (int i = 0; i < 3; i++) {
+                        if (g_settings.button_layout == layout_vals[i]) { layout_idx = i; break; }
+                    }
+                    if (ImGui::Combo("Gamepad Layout", &layout_idx, layout_items, 3)) {
+                        g_settings.button_layout = layout_vals[layout_idx];
+                        settings_save();
+                    }
+
+                    ImGui::Separator();
+                    ImGui::Text("Keyboard Bindings");
+
+                    if (ImGui::BeginTable("##MenuKeyRemap", 2, ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0, -70.0f))) {
+                        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
+                        ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed, 200.0f);
+                        ImGui::TableHeadersRow();
+
+                        for (int a = 0; a < KA_COUNT; a++) {
+                            ImGui::TableNextRow();
+                            ImGui::TableSetColumnIndex(0);
+                            ImGui::AlignTextToFramePadding();
+                            ImGui::Text("%s", settings_key_action_label(a));
+                            ImGui::TableSetColumnIndex(1);
+                            ImGui::PushID(a);
+                            if (s_rebinding_action == a) {
+                                ImGui::Button("Press any key... (Esc)", ImVec2(-1, 0));
+                            } else {
+                                const char *kname = (g_settings.keybinds[a] > 0)
+                                    ? SDL_GetScancodeName((SDL_Scancode)g_settings.keybinds[a])
+                                    : "Unbound";
+                                if (ImGui::Button((kname && kname[0]) ? kname : "Unbound", ImVec2(-1, 0))) {
+                                    s_rebinding_action = a;
+                                }
+                            }
+                            ImGui::PopID();
+                        }
+                        ImGui::EndTable();
+                    }
+
+                    if (ImGui::Button("Reset Defaults")) {
+                        settings_default_keybinds(g_settings.keybinds);
+                        settings_save();
+                        s_rebinding_action = -1;
+                    }
+                    ImGui::EndTabItem();
+                }
+
+                ImGui::EndTabBar();
             }
-            if (ImGui::Combo("Performance Overlay", &perf_idx, perf_items, 3)) {
-                g_settings.perf_overlay = perf_idx;
-                settings_save();
-            }
-            ImGui::Text("FPS: %.1f", io.Framerate);
 
             ImGui::Separator();
 

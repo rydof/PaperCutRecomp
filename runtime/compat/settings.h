@@ -102,6 +102,41 @@ enum { DAY_CYCLE_DEFAULT = 1, DAY_CYCLE_MAX = 4 };
 enum { STARS_ORIGINAL, STARS_BRIGHT, STARS_BRIGHTER, STARS_BRIGHTEST, STARS_COUNT };
 enum { GPU_PREF_AUTO = 0, GPU_PREF_DEDICATED = 1, GPU_PREF_INTEGRATED = 2 };
 
+enum KeyAction {
+    KA_A = 0,
+    KA_B,
+    KA_X,
+    KA_Y,
+    KA_L,
+    KA_R,
+    KA_ZL,
+    KA_ZR,
+    KA_SL,
+    KA_SR,
+    KA_PLUS,
+    KA_MINUS,
+    KA_DPAD_UP,
+    KA_DPAD_DOWN,
+    KA_DPAD_LEFT,
+    KA_DPAD_RIGHT,
+    KA_LSTICK_UP,
+    KA_LSTICK_DOWN,
+    KA_LSTICK_LEFT,
+    KA_LSTICK_RIGHT,
+    KA_LSTICK_CLICK,
+    KA_RSTICK_CLICK,
+    KA_COUNT
+};
+
+enum ControllerType {
+    CTRL_KEYBOARD = 0,
+    CTRL_XBOX = 1,
+    CTRL_PLAYSTATION = 2,
+    CTRL_JOYCON = 3,
+    CTRL_SWITCH_PRO = 4,
+    CTRL_COUNT = 5
+};
+
 typedef struct {
     bool fullscreen;
     int fullscreen_mode;     // FSMODE_*
@@ -171,6 +206,7 @@ typedef struct {
     int button_icons;    // ICONS_*: the game's button prompts show this device's buttons (Automatic: the one in use;
                          // a controller's: its icons with a controller, keys while the keyboard is in use)
     int button_layout;   // BUTTON_LAYOUT_*: where A, B, X and Y sit on the HUD's four-button diamond (Automatic: bindings)
+    int keybinds[KA_COUNT]; // SDL_Scancode values for each KeyAction (0 = unbound)
     bool async_shaders;  // draw on while new shaders compile (no stutter; what needs them is skipped meanwhile; on by
                          // default since settings_version 4; off: every draw waits for its shaders, as before)
     bool precompile_shaders;  // setting the game files up also precompiles every shader (runtime/nvn/precompile.h)
@@ -346,7 +382,17 @@ enum { MOTION_INVERT_UD = 1, MOTION_INVERT_LR = 2 };
 // only a DSU server; Off no sensors (the sticks, keys and mouse still tilt a shrine apparatus)
 enum { MOTION_SOURCE_AUTO, MOTION_SOURCE_CONTROLLER, MOTION_SOURCE_DSU, MOTION_SOURCE_OFF, MOTION_SOURCE_COUNT };
 extern const char *const g_motion_source_keys[MOTION_SOURCE_COUNT];  // (the ini's names: auto, controller, dsu, off)
-enum { ICONS_AUTO, ICONS_KEYBOARD, ICONS_XBOX, ICONS_PLAYSTATION, ICONS_NINTENDO, ICONS_STEAMDECK, ICONS_COUNT };
+enum {
+    ICONS_AUTO = 0,
+    ICONS_KEYBOARD,
+    ICONS_XBOX,
+    ICONS_PLAYSTATION,
+    ICONS_JOYCON,
+    ICONS_SWITCH_PRO,
+    ICONS_STEAMDECK,
+    ICONS_COUNT,
+    ICONS_NINTENDO = ICONS_JOYCON
+};
 enum {
     BUTTON_LAYOUT_AUTO,
     BUTTON_LAYOUT_NINTENDO,
@@ -370,3 +416,6 @@ void settings_reload(void);                // reads papercut.ini again (papercut
 // Frame rate > Match display: fps_limit becomes the highest offered rate the display (hz) can show, at least 30 (a
 // 280 Hz display: 240; a 60 Hz one: 60). Nothing with another rate chosen or hz unknown (runtime/window_size.c).
 void settings_fps_for_display(float hz);
+void settings_default_keybinds(int out[KA_COUNT]);
+const char *settings_key_action_name(int action);
+const char *settings_key_action_label(int action);

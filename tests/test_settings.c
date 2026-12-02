@@ -185,11 +185,49 @@ static void test_corrupt_and_unknown_keys(void) {
     unlink(path);
 }
 
+static void test_keybinds_and_controller_round_trip(void) {
+    char path[256];
+    snprintf(path, sizeof(path), "/tmp/papercut_test_kb_%d.ini", (int)getpid());
+    setenv("PAPERCUT_INI", path, 1);
+
+    unlink(path);
+    settings_load();
+    assert(g_settings.button_icons == ICONS_AUTO);
+    assert(g_settings.button_layout == BUTTON_LAYOUT_AUTO);
+    assert(g_settings.keybinds[KA_A] == 29);
+    assert(g_settings.keybinds[KA_LSTICK_UP] == 26);
+    assert(settings_key_action_name(KA_A) != NULL);
+    assert(settings_key_action_label(KA_A) != NULL);
+
+    g_settings.button_icons = ICONS_PLAYSTATION;
+    g_settings.button_layout = BUTTON_LAYOUT_XBOX;
+    g_settings.keybinds[KA_A] = 44; // SDL_SCANCODE_SPACE
+    g_settings.keybinds[KA_B] = 42; // SDL_SCANCODE_BACKSPACE
+    g_settings.keybinds[KA_SL] = 10;
+    assert(settings_save_to(path));
+
+    g_settings.button_icons = ICONS_AUTO;
+    g_settings.button_layout = BUTTON_LAYOUT_AUTO;
+    g_settings.keybinds[KA_A] = 0;
+    g_settings.keybinds[KA_B] = 0;
+    g_settings.keybinds[KA_SL] = 0;
+
+    settings_load();
+    assert(g_settings.button_icons == ICONS_PLAYSTATION);
+    assert(g_settings.button_layout == BUTTON_LAYOUT_XBOX);
+    assert(g_settings.keybinds[KA_A] == 44);
+    assert(g_settings.keybinds[KA_B] == 42);
+    assert(g_settings.keybinds[KA_SL] == 10);
+
+    unlink(path);
+}
+
 int main(void) {
     test_defaults();
     test_gpu_pref_parse();
     test_round_trip();
     test_corrupt_and_unknown_keys();
+    test_keybinds_and_controller_round_trip();
     printf("test_settings: all tests passed\n");
     return 0;
 }
