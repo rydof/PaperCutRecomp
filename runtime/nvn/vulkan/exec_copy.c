@@ -94,7 +94,7 @@ void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
     vk_full_barrier(cb);
     uint64_t out_row = (uint64_t)wb * out_bpb;
     if (level == 0 && rg[0] == 0 && rg[1] == 0 && rg[3] == (int32_t)t->width && rg[4] == (int32_t)t->height &&
-        nz == 1 && controller_icons_has_dim(t->width, t->height, t->format)) {
+        nz == 1 && (!b->icon_checked || b->icon_atlas) && controller_icons_has_dim(t->width, t->height, t->format)) {
         const uint8_t *src_ptr = (const uint8_t *)(uintptr_t)src;
         bool contiguous = (out_bpb == fi->bpb && row == out_row);
         bool match = (b->icon_atlas != NULL);
@@ -120,7 +120,12 @@ void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
                     free(tmp_row);
                 }
             }
-            match = (controller_icons_match(t->width, t->height, t->format, h0) != NULL);
+            const ControllerAtlasEntry *found = controller_icons_match(t->width, t->height, t->format, h0);
+            b->icon_checked = true;
+            if (found) {
+                b->icon_atlas = found;
+                match = true;
+            }
         }
         if (match) {
             if (contiguous) {

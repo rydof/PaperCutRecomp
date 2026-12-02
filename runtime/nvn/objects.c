@@ -1292,7 +1292,8 @@ NVN(nvnQueuePresentTexture) {
     present_pace(w->interval);
     if (frame_split()) g_fs_pace = plat_now_ns();
     perfmon_frame();
-    {   // Video > Advanced > Dynamic resolution: the scene's size or the upscaler's factor follows the frame rate
+    if (dynamic_res_active()) {
+        // Video > Advanced > Dynamic resolution: the scene's size or the upscaler's factor follows the frame rate
         // (nvn/output_scale.c). With frame generation on, the presented rate (generated frames included) is what it
         // holds; frame generation itself is left alone unless it has no net gain.
         static PerfStats ps;

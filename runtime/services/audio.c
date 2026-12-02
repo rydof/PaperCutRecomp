@@ -57,6 +57,7 @@ typedef struct AudioOut {
     uint32_t ev_w, ev_r;
     uint64_t played_samples;
     pthread_mutex_t lock;
+    pthread_cond_t cond;
     pthread_t thread;
     bool has_thread;
     volatile bool quit;
@@ -281,11 +282,15 @@ static void audio_track(AudioOut *a) {
 }
 
 static void audout_free(AudioOut *a) {
+    pthread_mutex_lock(&a->lock);
     a->quit = true;
+    pthread_cond_signal(&a->cond);
+    pthread_mutex_unlock(&a->lock);
     if (a->has_thread) pthread_join(a->thread, NULL);
 #ifndef PAPERCUT_AUDIO_NO_SDL
     if (a->stream) SDL_DestroyAudioStream(a->stream);
 #endif
+    pthread_cond_destroy(&a->cond);
     pthread_mutex_destroy(&a->lock);
     free(a);
 }
@@ -384,7 +389,19 @@ static void *audout_thread(void *arg) {
         }
 
         if (!has_buf) {
-            plat_wait_until_ns(plat_now_ns() + 1000000ull);
+            pthread_mutex_lock(&a->lock);
+            if (!a->quit && !(a->state == AUDOUT_STATE_STARTED && a->queued > 0) &&
+                !(a->released_n > 0 && a->event != NULL)) {
+                struct timespec ts;
+                clock_gettime(CLOCK_REALTIME, &ts);
+                ts.tv_nsec += 50000000L;
+                if (ts.tv_nsec >= 1000000000L) {
+                    ts.tv_sec += 1;
+                    ts.tv_nsec -= 1000000000L;
+                }
+                pthread_cond_timedwait(&a->cond, &a->lock, &ts);
+            }
+            pthread_mutex_unlock(&a->lock);
             continue;
         }
 
@@ -402,7 +419,10 @@ static void *audout_thread(void *arg) {
                 int qbytes = a->stream ? SDL_GetAudioStreamQueued(a->stream) : 0;
                 pthread_mutex_unlock(&a->lock);
                 if (qbytes <= target) break;
-                plat_wait_until_ns(plat_now_ns() + 1000000ull);
+                uint64_t wait_ns = (uint64_t)(qbytes - target) * 1000000000ull / ((uint64_t)(a->rate ? a->rate : 48000) * 2 * ch);
+                if (wait_ns < 1000000ull) wait_ns = 1000000ull;
+                if (wait_ns > 5000000ull) wait_ns = 5000000ull;
+                plat_wait_until_ns(plat_now_ns() + wait_ns);
             }
         } else {
             uint64_t ns = frames * 1000000000ull / (a->rate ? a->rate : 48000);
@@ -453,6 +473,7 @@ static void audio_out_impl(Service *s, IpcReq *req, IpcResp *resp) {
     case 1:  // StartAudioOut
         pthread_mutex_lock(&a->lock);
         a->state = AUDOUT_STATE_STARTED;
+        pthread_cond_signal(&a->cond);
         pthread_mutex_unlock(&a->lock);
         resp_size(resp, 0);
         break;
@@ -490,6 +511,7 @@ static void audio_out_impl(Service *s, IpcReq *req, IpcResp *resp) {
                 .deadline = now + AUDOUT_RELEASE_DELAY_NS,
             };
         }
+        pthread_cond_signal(&a->cond);
         pthread_mutex_unlock(&a->lock);
         resp_size(resp, 0);
         break;
@@ -610,6 +632,7 @@ void audout_impl(Service *s, IpcReq *req, IpcResp *resp) {
         a->state = AUDOUT_STATE_STOPPED;
         a->volume = 1.0f;
         pthread_mutex_init(&a->lock, NULL);
+        pthread_cond_init(&a->cond, NULL);
 
 #ifndef PAPERCUT_AUDIO_NO_SDL
         pthread_mutex_lock(&g_audio_lock);

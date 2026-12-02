@@ -1526,12 +1526,19 @@ static void upload_texture(NvnTexture *t, TexBackend *b, bool written) {
     b->full_frame = frame;
     if (!armed) b->sample_hash = fnv_sample(mem, total);
     if (b->uploaded && h == b->data_hash) {
+        if (b->dynamic && !(t->flags & 0x10)) {
+            if (++b->static_frames >= 120) {
+                b->dynamic = false;
+                b->static_frames = 0;
+            }
+        }
         if (!ww) {
             if (b->stable_checks < 3) b->stable_checks++;
             b->next_check_frame = (uint32_t)frame + (120u << b->stable_checks);
         }
         return;
     }
+    b->static_frames = 0;
     if (b->uploaded && h != b->data_hash && !written) b->dynamic = true;
     b->stable_checks = 0;
     b->next_check_frame = (uint32_t)frame + 120u;
@@ -1762,12 +1769,12 @@ bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer
         atlas = controller_icons_match(t->width, t->height, t->format, h0);
         if (!atlas) return false;
         b->icon_atlas = atlas;
-        if (!b->icon_orig_l0) {
-            b->icon_orig_l0 = (uint8_t *)malloc(sz0);
-            if (b->icon_orig_l0) {
-                memcpy(b->icon_orig_l0, lin0, sz0);
-                b->icon_orig_size = sz0;
-            }
+    }
+    if (!b->icon_orig_l0) {
+        b->icon_orig_l0 = (uint8_t *)malloc(sz0);
+        if (b->icon_orig_l0) {
+            memcpy(b->icon_orig_l0, lin0, sz0);
+            b->icon_orig_size = sz0;
         }
     }
     b->glyph_gen = glyphs_generation();
@@ -1839,7 +1846,25 @@ bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer
     if (b->levels > 1) {
         int32_t mw = (int32_t)t->width, mh = (int32_t)t->height;
         for (uint32_t ml = 1; ml < b->levels; ml++) {
-            vk_full_barrier(cb);
+            VkImageMemoryBarrier2 mb = {
+                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+                .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                .dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT,
+                .oldLayout = VK_IMAGE_LAYOUT_GENERAL,
+                .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .image = b->image,
+                .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, ml - 1, 1, 0, 1 },
+            };
+            VkDependencyInfo di = {
+                .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+                .imageMemoryBarrierCount = 1,
+                .pImageMemoryBarriers = &mb,
+            };
+            rec_CmdPipelineBarrier2(cb, &di);
             int32_t nw = mw > 1 ? mw / 2 : 1;
             int32_t nh = mh > 1 ? mh / 2 : 1;
             VkImageBlit blit = {
@@ -1853,7 +1878,27 @@ bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer
             mh = nh;
         }
     }
-    vk_full_barrier(cb);
+    {
+        VkImageMemoryBarrier2 mb = {
+            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+            .srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+            .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            .dstStageMask = VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+            .dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+            .oldLayout = VK_IMAGE_LAYOUT_GENERAL,
+            .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = b->image,
+            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, b->levels, 0, 1 },
+        };
+        VkDependencyInfo di = {
+            .sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+            .imageMemoryBarrierCount = 1,
+            .pImageMemoryBarriers = &mb,
+        };
+        rec_CmdPipelineBarrier2(cb, &di);
+    }
     LOG("[icons] patched atlas #%u (%ux%u) for %s\n", atlas->atlas_index, t->width, t->height, input_controller_type_name(ctrl_type));
     return true;
 }

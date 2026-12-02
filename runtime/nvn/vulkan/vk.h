@@ -166,6 +166,7 @@ typedef struct TexBackend {
     bool icon_checked;           // level-0 already checked against controller_icons
     uint8_t *icon_orig_l0;       // cached original level-0 bytes
     size_t icon_orig_size;
+    uint16_t static_frames;      // consecutive frames a dynamic texture's hash stayed unchanged
     uint8_t glyph_scale;         // Sharper text: that sheet drawn this much larger on upload (glyphs_draw_sheet); 0: not
     // textures.c: one image per memory and shape, shared by every texture made there
     uint64_t key_addr;           // 0: not shared
