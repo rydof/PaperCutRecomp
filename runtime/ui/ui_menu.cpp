@@ -9,6 +9,8 @@ extern "C" {
 #include "ui/paper_theme.h"
 
 #include "imgui.h"
+#include "fsr3.h"
+#include "dlss.h"
 #include <SDL3/SDL.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -395,6 +397,39 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
             }
             if (ImGui::Combo("VSync", &vsync_idx, vsync_items, VSYNC_COUNT)) {
                 g_settings.vsync = vsync_idx;
+            }
+
+            {
+                const char *up_labels[4];
+                int up_vals[4];
+                int up_count = 0;
+                up_labels[up_count] = "Off";   up_vals[up_count++] = UPSCALE_OFF;
+                up_labels[up_count] = "FSR 1"; up_vals[up_count++] = UPSCALE_FSR1;
+                if (fsr3_available())    { up_labels[up_count] = "FSR 3"; up_vals[up_count++] = UPSCALE_FSR3; }
+                if (vk_dlss_available()) { up_labels[up_count] = "DLSS";  up_vals[up_count++] = UPSCALE_DLSS; }
+                int cur_up = 0;
+                for (int i = 0; i < up_count; i++) {
+                    if (g_settings.upscaler == up_vals[i]) { cur_up = i; break; }
+                }
+                if (ImGui::Combo("Upscaler", &cur_up, up_labels, up_count)) {
+                    g_settings.upscaler = up_vals[cur_up];
+                }
+
+                const char *upq_modes[] = { "Ultra Quality", "Quality", "Balanced", "Performance", "Ultra Performance", "Native", "Dynamic" };
+                int upq = g_settings.upscale_quality;
+                if (upq < 0 || upq >= UPQ_COUNT) upq = UPQ_QUALITY;
+                if (ImGui::Combo("Upscale Quality", &upq, upq_modes, UPQ_COUNT)) {
+                    g_settings.upscale_quality = upq;
+                }
+
+                const char *rscale_modes[] = { "50%", "75%", "100%", "125%", "150%", "200%" };
+                int rs = g_settings.render_scale;
+                if (rs < 0 || rs >= RSCALE_COUNT) rs = RSCALE_100;
+                if (ImGui::Combo("Render Scale", &rs, rscale_modes, RSCALE_COUNT)) {
+                    g_settings.render_scale = rs;
+                }
+
+                ImGui::SliderInt("Sharpening", &g_settings.sharpening, 0, 10);
             }
 
             ImGui::Separator();

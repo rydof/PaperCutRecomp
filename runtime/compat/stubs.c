@@ -9,7 +9,6 @@
 #include "compat/framegen.h"
 #include "compat/game_sites.h"
 #include "compat/imageload.h"
-#include "compat/output_scale.h"
 #include "compat/perfcount.h"
 #include "compat/settings.h"
 #include "compat/window_size.h"
@@ -49,49 +48,6 @@ bool rt_save_png(const char *path, const unsigned char *rgba, int w, int h) {
 // create_instance() parses this into the Vulkan application version and puts it in the engine name.
 const char *rt_version(void) { return "0.4.1-alpha.4"; }
 
-// Fit 16:9 inside (dw, dh) with centered letterboxing/pillarboxing.
-void output_scale(double dw, double dh, bool reshape_allowed, OutScale *o) {
-    (void)reshape_allowed;
-    if (!o) return;
-    memset(o, 0, sizeof *o);
-    o->sx = 1.0;
-    o->sy = 1.0;
-    o->scene_sx = 1.0;
-    o->scene_sy = 1.0;
-    o->shape = dw > 0.0 && dh > 0.0 ? (dw / dh) * (9.0 / 16.0) : 1.0;
-    if (dw > 0.0 && dh > 0.0) {
-        double target_aspect = 16.0 / 9.0;
-        double aspect = dw / dh;
-        if (aspect > target_aspect) {
-            o->vh = dh;
-            o->vw = dh * target_aspect;
-            o->vx = (dw - o->vw) * 0.5;
-            o->vy = 0.0;
-        } else if (aspect < target_aspect) {
-            o->vw = dw;
-            o->vh = dw / target_aspect;
-            o->vx = 0.0;
-            o->vy = (dh - o->vh) * 0.5;
-        } else {
-            o->vw = dw;
-            o->vh = dh;
-            o->vx = 0.0;
-            o->vy = 0.0;
-        }
-    }
-    o->crop[2] = 1.0;
-    o->crop[3] = 1.0;
-}
-
-void output_scale_screen(double sw, double sh, int iw, int ih, OutScale *o) {
-    if (!o || iw <= 0 || ih <= 0) return;
-    double kx = sw / (double)iw, ky = sh / (double)ih;
-    o->vx *= kx;
-    o->vy *= ky;
-    o->vw *= kx;
-    o->vh *= ky;
-}
-
 STUB(bench_hide_hud);
 STUB(blood_moon_frame);
 STUB(boot_splash_active);
@@ -110,13 +66,9 @@ STUB(control_field_int);
 STUB(control_frame);
 STUB(control_prof_thread);
 STUB(control_register);
-bool dynamic_fg_disabled(void) { return false; }
-void dynamic_res_tick(float fps, float fps_generated, bool fg_on) { (void)fps; (void)fps_generated; (void)fg_on; }
 void fg_destroy(void) {}
 bool fg_dispatch(VkCommandBuffer cb, const FgConfig *c, const FgFrame *f) { (void)cb; (void)c; (void)f; return false; }
 STUB(fnprof_frame);
-bool frame_gen_available(int fg) { (void)fg; return false; }
-int frame_gen_mult(int fg) { (void)fg; return 1; }
 STUB(framepace_dialogue_ui);
 STUB(framepace_in_event);
 STUB(framepace_loading_ui);
@@ -134,10 +86,6 @@ STUB(framepace_title_ui);
 STUB(freecam_active);
 STUB(fs_inventory_clip_layout);
 STUB(fsr3_api_wanted);
-STUB(fsr3_available);
-STUB(fsr3_dispatch);
-STUB(fsr3_jitter_phases);
-bool fsr3_upscaler_enabled(void) { return false; }
 STUB(fsr4_available);
 STUB(fsr_api_dispatch);
 STUB(fsr_api_present);
@@ -197,20 +145,14 @@ STUB(prof_site_dyn);
 STUB(prof_ticks_per_ns);
 STUB(quick_replace_active);
 STUB(reboot_test_frame);
-int rt_antialias(void) { return 0; }
 STUB(rt_camera_rune_active);
 void (*rt_crash_note)(void);  // a variable, not a function: the Vulkan recorder installs its crash note here
-bool rt_fsr3(void) { return false; }
-bool rt_fsr4(void) { return false; }
-bool rt_jitter_on(void) { return false; }
 void rt_jitter_set_phases(uint32_t n) { (void)n; }
 void rt_jitter_set_size(uint32_t w, uint32_t h) { (void)w; (void)h; }
 STUB(rt_link_damage_ns);
 STUB(rt_link_mounted);
 int rt_reboot_requested(void) { return 0; }
-bool rt_temporal_upscaler(void) { return false; }
 STUB(rt_window_icon);
-bool rt_xess(void) { return false; }
 __attribute__((weak)) void settings_load(void) {
     g_settings.gpu = -1;
     g_settings.vsync = VSYNC_DEFAULT;
@@ -226,17 +168,6 @@ STUB(text_redraw_sheet);
 STUB(text_sheet_info);
 STUB(text_sheet_known);
 STUB(text_upscale);
-int upscale_quality_now(void) { return 0; }
-STUB(vk_dlss_apply);
-STUB(vk_dlss_available);
-STUB(vk_dlssg_dispatch);
-STUB(vk_dlssg_live);
-int vk_dlssg_max_mult(void) { return 1; }
-STUB(vk_dlssg_release);
-STUB(vk_dlss_init);
-STUB(vk_dlss_required_device_extensions);
-STUB(vk_dlss_required_instance_extensions);
-STUB(vk_dlss_shutdown);
 STUB(vk_hdr_image_gone);
 STUB(vk_hdr_nits);
 STUB(vk_hdr_params);

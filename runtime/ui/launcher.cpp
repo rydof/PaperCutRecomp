@@ -8,6 +8,8 @@ extern "C" {
 }
 
 #include "imgui.h"
+#include "fsr3.h"
+#include "dlss.h"
 #include "imgui_impl_vulkan.h"
 
 #include <SDL3/SDL.h>
@@ -955,6 +957,48 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
             if (ImGui::Combo("VSync", &vs, vsync_modes, 3)) {
                 g_settings.vsync = vs;
                 settings_save();
+            }
+
+            {
+                const char *up_labels[4];
+                int up_vals[4];
+                int up_count = 0;
+                up_labels[up_count] = "Off";   up_vals[up_count++] = UPSCALE_OFF;
+                up_labels[up_count] = "FSR 1"; up_vals[up_count++] = UPSCALE_FSR1;
+                if (fsr3_available())    { up_labels[up_count] = "FSR 3"; up_vals[up_count++] = UPSCALE_FSR3; }
+                if (vk_dlss_available()) { up_labels[up_count] = "DLSS";  up_vals[up_count++] = UPSCALE_DLSS; }
+                int cur_up = 0;
+                for (int i = 0; i < up_count; i++) {
+                    if (g_settings.upscaler == up_vals[i]) { cur_up = i; break; }
+                }
+                ImGui::SetNextItemWidth(320);
+                if (ImGui::Combo("Upscaler", &cur_up, up_labels, up_count)) {
+                    g_settings.upscaler = up_vals[cur_up];
+                    settings_save();
+                }
+
+                const char *upq_modes[] = { "Ultra Quality", "Quality", "Balanced", "Performance", "Ultra Performance", "Native", "Dynamic" };
+                int upq = g_settings.upscale_quality;
+                if (upq < 0 || upq >= UPQ_COUNT) upq = UPQ_QUALITY;
+                ImGui::SetNextItemWidth(320);
+                if (ImGui::Combo("Upscale Quality", &upq, upq_modes, UPQ_COUNT)) {
+                    g_settings.upscale_quality = upq;
+                    settings_save();
+                }
+
+                const char *rscale_modes[] = { "50%", "75%", "100%", "125%", "150%", "200%" };
+                int rs = g_settings.render_scale;
+                if (rs < 0 || rs >= RSCALE_COUNT) rs = RSCALE_100;
+                ImGui::SetNextItemWidth(320);
+                if (ImGui::Combo("Render Scale", &rs, rscale_modes, RSCALE_COUNT)) {
+                    g_settings.render_scale = rs;
+                    settings_save();
+                }
+
+                ImGui::SetNextItemWidth(320);
+                if (ImGui::SliderInt("Sharpening", &g_settings.sharpening, 0, 10)) {
+                    settings_save();
+                }
             }
 
             if (ImGui::Checkbox("Async Shaders", &g_settings.async_shaders)) {

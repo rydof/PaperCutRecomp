@@ -59,8 +59,8 @@ RUNTIME_SOURCES = runtime/main.c runtime/loader.c runtime/dispatch.c runtime/gam
 	runtime/save_editor.c runtime/perfmon.c
 # NVN HLE + Vulkan backend, ported from PaperCutsRecomp. BOTW-only features are stubbed in runtime/compat.
 NVN_SOURCES = runtime/nvn/nvn_boot.c runtime/nvn/astc.c runtime/nvn/cmdbuf.c runtime/nvn/formats.c \
-	runtime/nvn/objects.c runtime/nvn/program_bind.c runtime/nvn/tegra.c runtime/nvn/maxwell/translate.c \
-	runtime/nvn/vulkan/device.c runtime/nvn/vulkan/exec.c runtime/nvn/vulkan/exec_copy.c \
+	runtime/nvn/objects.c runtime/nvn/output_scale.c runtime/nvn/program_bind.c runtime/nvn/tegra.c runtime/nvn/maxwell/translate.c \
+	runtime/nvn/vulkan/device.c runtime/nvn/vulkan/dlss.c runtime/nvn/vulkan/exec.c runtime/nvn/vulkan/exec_copy.c \
 	runtime/nvn/vulkan/exec_feedback.c runtime/nvn/vulkan/record.c runtime/nvn/vulkan/shaders.c \
 	runtime/nvn/vulkan/spirv.c runtime/nvn/vulkan/textures.c runtime/nvn/vulkan/tex_geometry.c runtime/nvn/vulkan/vram.c \
 	runtime/nvn/vulkan/vma.cpp
@@ -148,7 +148,7 @@ test-rt-save-png:
 
 test-output-scale:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections $(GC_LDFLAGS) -I. -Iruntime -o build/test/test_output_scale tests/test_output_scale.c runtime/compat/stubs.c runtime/real_frame.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections $(GC_LDFLAGS) -I. -Iruntime -o build/test/test_output_scale tests/test_output_scale.c runtime/nvn/output_scale.c runtime/compat/stubs.c runtime/real_frame.c -lm
 	build/test/test_output_scale
 
 test-trace:
@@ -195,7 +195,28 @@ build/nvn/vulkan/vma.o: runtime/nvn/vulkan/vma.cpp
 	@mkdir -p $(dir $@)
 	clang++ -std=c++17 -Wno-nullability-completeness $(NVN_INCLUDES) -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c $< -o $@
 
-NVN_OBJECTS := $(patsubst runtime/nvn/%.c,build/nvn/%.o,$(filter %.c,$(NVN_SOURCES))) build/nvn/vulkan/vma.o
+FFX := third_party/FidelityFX
+FFX_SRC := $(FFX)/sdk/src/components/fsr3upscaler/ffx_fsr3upscaler.cpp $(FFX)/sdk/src/backends/vk/ffx_vk.cpp \
+	$(wildcard $(FFX)/sdk/src/shared/*.cpp)
+FFX_OBJ := $(patsubst $(FFX)/sdk/src/%.cpp,build/ffx/%.o,$(FFX_SRC))
+FFX_INC := -I$(FFX)/sdk/include -I$(FFX)/sdk/src/components -I$(FFX)/sdk/src/shared -I$(FFX)/sdk/src/backends/shared
+
+build/ffx/%.o: $(FFX)/sdk/src/%.cpp $(FFX)/ffx_compat.h
+	@mkdir -p $(dir $@)
+	clang++ -O2 -g -std=c++17 -w -include $(FFX)/ffx_compat.h $(FFX_INC) -I$(FFX)/sdk/include/FidelityFX/gpu -c $< -o $@
+
+ifneq ($(PLATFORM),macos)
+PAPERCUT_FSR3 := 1
+build/nvn/vulkan/fsr3.o: runtime/nvn/vulkan/fsr3.cpp $(FFX)/ffx_compat.h
+	@mkdir -p $(dir $@)
+	clang++ -std=c++17 -DPAPERCUT_FSR3=1 -include $(FFX)/ffx_compat.h $(FFX_INC) -I$(FFX)/spirv $(NVN_INCLUDES) -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c $< -o $@
+NVN_OBJECTS := $(patsubst runtime/nvn/%.c,build/nvn/%.o,$(filter %.c,$(NVN_SOURCES))) build/nvn/vulkan/vma.o build/nvn/vulkan/fsr3.o $(FFX_OBJ)
+else
+build/nvn/vulkan/fsr3.o: runtime/nvn/vulkan/fsr3.cpp
+	@mkdir -p $(dir $@)
+	clang++ -std=c++17 $(NVN_INCLUDES) -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -c $< -o $@
+NVN_OBJECTS := $(patsubst runtime/nvn/%.c,build/nvn/%.o,$(filter %.c,$(NVN_SOURCES))) build/nvn/vulkan/vma.o build/nvn/vulkan/fsr3.o
+endif
 
 UI_CXX_SOURCES = third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp \
 	third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp \

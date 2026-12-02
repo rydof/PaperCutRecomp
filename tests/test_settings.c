@@ -92,10 +92,14 @@ static void test_round_trip(void) {
     assert(strcmp(g_settings.save_dir, "/tmp/papercut_save") == 0);
     assert(g_settings.show_launcher == false);
 
-    /* Second round-trip with integrated + fps overlay + gpu -1 */
+    /* Second round-trip with integrated + fps overlay + gpu -1 + upscaler/render_scale/sharpening */
     g_settings.gpu_preference = GPU_PREF_INTEGRATED;
     g_settings.gpu = -1;
     g_settings.perf_overlay = PERF_FPS;
+    g_settings.upscaler = UPSCALE_FSR1;
+    g_settings.upscale_quality = UPQ_BALANCED;
+    g_settings.render_scale = RSCALE_150;
+    g_settings.sharpening = 7;
     settings_save();
 
     memset(&g_settings, 0, sizeof(g_settings));
@@ -104,6 +108,10 @@ static void test_round_trip(void) {
     assert(g_settings.gpu_preference == GPU_PREF_INTEGRATED);
     assert(g_settings.gpu == -1);
     assert(g_settings.perf_overlay == PERF_FPS);
+    assert(g_settings.upscaler == UPSCALE_FSR1);
+    assert(g_settings.upscale_quality == UPQ_BALANCED);
+    assert(g_settings.render_scale == RSCALE_150);
+    assert(g_settings.sharpening == 7);
 
     unlink(path);
 }

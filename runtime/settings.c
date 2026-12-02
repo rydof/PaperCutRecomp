@@ -143,6 +143,34 @@ static void settings_apply_kv(const char *key, const char *val) {
         snprintf(g_settings.save_dir, sizeof(g_settings.save_dir), "%s", val);
     } else if (strcmp(key, "show_launcher") == 0) {
         g_settings.show_launcher = parse_bool(val);
+    } else if (strcmp(key, "upscaler") == 0) {
+        if (strcmp(val, "off") == 0 || strcmp(val, "0") == 0) g_settings.upscaler = UPSCALE_OFF;
+        else if (strcmp(val, "metalfx") == 0 || strcmp(val, "1") == 0) g_settings.upscaler = UPSCALE_METALFX;
+        else if (strcmp(val, "fsr1") == 0 || strcmp(val, "2") == 0) g_settings.upscaler = UPSCALE_FSR1;
+        else if (strcmp(val, "fsr3") == 0 || strcmp(val, "3") == 0) g_settings.upscaler = UPSCALE_FSR3;
+        else if (strcmp(val, "dlss") == 0 || strcmp(val, "4") == 0) g_settings.upscaler = UPSCALE_DLSS;
+        else if (strcmp(val, "fsr4") == 0 || strcmp(val, "5") == 0) g_settings.upscaler = UPSCALE_FSR4;
+        else if (strcmp(val, "xess") == 0 || strcmp(val, "6") == 0) g_settings.upscaler = UPSCALE_XESS;
+    } else if (strcmp(key, "upscale_quality") == 0) {
+        if (strcmp(val, "ultra_quality") == 0 || strcmp(val, "0") == 0) g_settings.upscale_quality = UPQ_ULTRA;
+        else if (strcmp(val, "quality") == 0 || strcmp(val, "1") == 0) g_settings.upscale_quality = UPQ_QUALITY;
+        else if (strcmp(val, "balanced") == 0 || strcmp(val, "2") == 0) g_settings.upscale_quality = UPQ_BALANCED;
+        else if (strcmp(val, "performance") == 0 || strcmp(val, "3") == 0) g_settings.upscale_quality = UPQ_PERFORMANCE;
+        else if (strcmp(val, "ultra_performance") == 0 || strcmp(val, "4") == 0) g_settings.upscale_quality = UPQ_ULTRA_PERFORMANCE;
+        else if (strcmp(val, "native") == 0 || strcmp(val, "5") == 0) g_settings.upscale_quality = UPQ_NATIVE;
+        else if (strcmp(val, "dynamic") == 0 || strcmp(val, "6") == 0) g_settings.upscale_quality = UPQ_DYNAMIC;
+    } else if (strcmp(key, "render_scale") == 0) {
+        if (strcmp(val, "50") == 0 || strcmp(val, "50%") == 0) g_settings.render_scale = RSCALE_50;
+        else if (strcmp(val, "75") == 0 || strcmp(val, "75%") == 0) g_settings.render_scale = RSCALE_75;
+        else if (strcmp(val, "100") == 0 || strcmp(val, "100%") == 0) g_settings.render_scale = RSCALE_100;
+        else if (strcmp(val, "125") == 0 || strcmp(val, "125%") == 0) g_settings.render_scale = RSCALE_125;
+        else if (strcmp(val, "150") == 0 || strcmp(val, "150%") == 0) g_settings.render_scale = RSCALE_150;
+        else if (strcmp(val, "200") == 0 || strcmp(val, "200%") == 0) g_settings.render_scale = RSCALE_200;
+    } else if (strcmp(key, "sharpening") == 0) {
+        int s = atoi(val);
+        if (s < 0) s = 0;
+        if (s > 10) s = 10;
+        g_settings.sharpening = s;
     }
 }
 
@@ -212,6 +240,44 @@ static const char *perf_overlay_str(int mode) {
     }
 }
 
+static const char *upscaler_str(int u) {
+    switch (u) {
+    case UPSCALE_METALFX: return "metalfx";
+    case UPSCALE_FSR1: return "fsr1";
+    case UPSCALE_FSR3: return "fsr3";
+    case UPSCALE_DLSS: return "dlss";
+    case UPSCALE_FSR4: return "fsr4";
+    case UPSCALE_XESS: return "xess";
+    case UPSCALE_OFF:
+    default: return "off";
+    }
+}
+
+static const char *upscale_quality_str(int q) {
+    switch (q) {
+    case UPQ_ULTRA: return "ultra_quality";
+    case UPQ_BALANCED: return "balanced";
+    case UPQ_PERFORMANCE: return "performance";
+    case UPQ_ULTRA_PERFORMANCE: return "ultra_performance";
+    case UPQ_NATIVE: return "native";
+    case UPQ_DYNAMIC: return "dynamic";
+    case UPQ_QUALITY:
+    default: return "quality";
+    }
+}
+
+static const char *render_scale_str(int r) {
+    switch (r) {
+    case RSCALE_50: return "50";
+    case RSCALE_75: return "75";
+    case RSCALE_125: return "125";
+    case RSCALE_150: return "150";
+    case RSCALE_200: return "200";
+    case RSCALE_100:
+    default: return "100";
+    }
+}
+
 bool settings_save_to(const char *path) {
     if (!path || !path[0]) return false;
     FILE *f = fopen(path, "w");
@@ -234,6 +300,10 @@ bool settings_save_to(const char *path) {
     fprintf(f, "game_dir=%s\n", g_settings.game_dir);
     fprintf(f, "save_dir=%s\n", g_settings.save_dir);
     fprintf(f, "show_launcher=%d\n", g_settings.show_launcher ? 1 : 0);
+    fprintf(f, "upscaler=%s\n", upscaler_str(g_settings.upscaler));
+    fprintf(f, "upscale_quality=%s\n", upscale_quality_str(g_settings.upscale_quality));
+    fprintf(f, "render_scale=%s\n", render_scale_str(g_settings.render_scale));
+    fprintf(f, "sharpening=%d\n", g_settings.sharpening);
 
     fclose(f);
     return true;

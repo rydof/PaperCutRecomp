@@ -11027,7 +11027,7 @@ static void scene_post(Prog *pr, CmdRec *r) {
         grade_frame = renderer_present_count();
         grade = grade_wanted(&lut, gpc);
     }
-    bool fsr3 = fsr_on && rt_fsr3() && mvec_enabled();  // (FSR 3 / 4: their own sharpening, RCAS, in place of CAS)
+    bool fsr3 = fsr_on && rt_fsr3();  // (FSR 3 / 4: their own sharpening, RCAS, in place of CAS)
     bool xess = fsr_on && rt_xess() && mvec_enabled();  // (XeSS: the same inputs, its own anti-aliasing)
     if (!fsr3 && !xess && !dlss) rt_jitter_set_phases(8);  // (theirs: set by fsr3_scene, dlss_scene)
     if (!dlss && !fsr && !cas && !taa && !fsr3 && !xess && !grade) return;
@@ -12000,25 +12000,47 @@ static void xess_run(void *arg) {
 }
 
 static TexBackend *fsr3_scene(VkCommandBuffer cb, TexBackend *b, uint32_t ow, uint32_t oh) {
+    if (ow < b->width || oh < b->height) return NULL;
     uint64_t frame = renderer_present_count();
-    TexBackend *v = mvec_vectors_img, *db = mvec_depth ? vk_tex(mvec_depth, false) : NULL;
-    float jit[2], nr, fr, fov;
-    const char *why = mvec_filled != frame ? "no vectors this frame" : !v || v->width != b->width || v->height != b->height ? "vectors' size"
-                    : !db || !db->image || db->width != b->width || db->height != b->height ? "depth's size"
-                    : ow < b->width || oh < b->height ? "output smaller" : !mvec_camera_now(jit, &nr, &fr, &fov) ? "no camera" : NULL;
-    static const char *lwhy;
-    if (why != lwhy && why) LOG("[fsr3] skipped: %s (scene %ux%u, vectors %ux%u, depth %ux%u)\n", why, b->width, b->height,
-                                v ? v->width : 0, v ? v->height : 0, db ? db->width : 0, db ? db->height : 0);
-    lwhy = why;
-    if (why) return NULL;
     uint32_t w = b->width, h = b->height;
+    TexBackend *v = mvec_vectors_img, *db = mvec_depth ? vk_tex(mvec_depth, false) : NULL;
+    float jit[2] = {0, 0}, nr = 0.1f, fr = 1000.0f, fov = 1.0f;
+    bool has_mvec = (mvec_filled == frame && v && v->width == w && v->height == h);
+    bool has_depth = (db && db->image && db->width == w && db->height == h);
+    if (!mvec_camera_now(jit, &nr, &fr, &fov)) {
+        jit[0] = jit[1] = 0;
+        nr = 0.1f; fr = 1000.0f; fov = 1.0f;
+    }
     static const VkComponentMapping id = {0};
-    TexBackend *dep = post_image(14, w, h, VK_FORMAT_R32_SFLOAT), *rea = post_image(15, w, h, VK_FORMAT_R8_UNORM);
+    TexBackend *dep = post_image_ex(14, w, h, VK_FORMAT_R32_SFLOAT, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+    TexBackend *rea = post_image(15, w, h, VK_FORMAT_R8_UNORM);
     TexBackend *out = post_image_ex(13, ow, oh, VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_USAGE_STORAGE_BIT);
-    float pc[8] = {0};
-    VkImageView di[3] = {vk_image_view(db, VK_IMAGE_VIEW_TYPE_2D, db->format, 0, 1, 0, 1, id, VK_IMAGE_ASPECT_DEPTH_BIT)};
-    gp_mark(cb, "FSR 3 depth copy");
-    post_pass(cb, "fsr3_depth.frag", di, 1, dep, pc, false);
+    if (!has_mvec) {
+        v = post_image_ex(12, w, h, VK_FORMAT_R16G16_SFLOAT, VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        VkImageMemoryBarrier b_mv = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, NULL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+                                     VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                     VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, v->image,
+                                     {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b_mv);
+        VkClearColorValue zero = {{0, 0, 0, 0}};
+        VkImageSubresourceRange rng = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdClearColorImage(cb, v->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &rng);
+    }
+    if (has_depth) {
+        float pc[8] = {0};
+        VkImageView di[3] = {vk_image_view(db, VK_IMAGE_VIEW_TYPE_2D, db->format, 0, 1, 0, 1, id, VK_IMAGE_ASPECT_DEPTH_BIT)};
+        gp_mark(cb, "FSR 3 depth copy");
+        post_pass(cb, "fsr3_depth.frag", di, 1, dep, pc, false);
+    } else {
+        VkImageMemoryBarrier b_dep = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, NULL, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
+                                      VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                                      VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED, dep->image,
+                                      {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b_dep);
+        VkClearColorValue zero = {{0, 0, 0, 0}};
+        VkImageSubresourceRange rng = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdClearColorImage(cb, dep->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &rng);
+    }
     VkImageView ri[3] = {post_view(v)};
     static int reactive = -1;  // PAPERCUT_FSR3_REACTIVE=0: (testing) no reactive mask (all zero)
     if (reactive < 0) reactive = !getenv("PAPERCUT_FSR3_REACTIVE") || atoi(getenv("PAPERCUT_FSR3_REACTIVE")) != 0;
@@ -12040,7 +12062,7 @@ static TexBackend *fsr3_scene(VkCommandBuffer cb, TexBackend *b, uint32_t ow, ui
         .near_ = nr, .far_ = fr, .fov_y = fov,
         .sharpness = g_settings.sharpening / 10.0f,
         .quality = upscale_quality_now(),  // (XeSS's own setting: vulkan/xess.cpp xess_quality)
-        .reset = last == ~0ull || last + 1 != frame,
+        .reset = !has_mvec || last == ~0ull || last + 1 != frame,
     };
     last_ns = ns;
     // Upscaler FSR 4, or PAPERCUT_FSR3_API=1: AMD's DLLs (fsr_api.h); else the built-in FSR 3.1 (fsr3.h).
