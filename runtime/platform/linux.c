@@ -1,5 +1,7 @@
 // Linux host layer (runtime/platform.h). x86-64 and aarch64.
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include <SDL3/SDL.h>
 #include <dlfcn.h>
 #include <errno.h>

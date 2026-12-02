@@ -405,11 +405,23 @@ struct BuildState {
             exit_code = 0;
             running = true;
         }
-        std::string cmd = "python3 tools/gen.py all \"" + game_root +
-                          "/exefs\" generated --no-sites --simd c 2>&1 && make -j$(nproc) pcgame 2>&1";
+        unsigned jobs = std::thread::hardware_concurrency();
+        if (jobs == 0) jobs = 1;
+#ifdef _WIN32
+        const char *py = "python";
+#else
+        const char *py = "python3";
+#endif
+        std::string cmd = std::string(py) + " tools/gen.py all \"" + game_root +
+                          "/exefs\" generated --no-sites --simd c 2>&1 && make -j" +
+                          std::to_string(jobs) + " pcgame 2>&1";
         append_line("$ " + cmd);
         worker = std::thread([this, cmd]() {
+#ifdef _WIN32
+            FILE *fp = _popen(cmd.c_str(), "r");
+#else
             FILE *fp = popen(cmd.c_str(), "r");
+#endif
             if (!fp) {
                 append_line("ERROR: failed to start build process");
                 std::lock_guard<std::mutex> lk(mtx);
@@ -431,7 +443,11 @@ struct BuildState {
                     break;
                 }
             }
+#ifdef _WIN32
+            int rc = _pclose(fp);
+#else
             int rc = pclose(fp);
+#endif
             std::lock_guard<std::mutex> lk(mtx);
             exit_code = rc;
             running = false;

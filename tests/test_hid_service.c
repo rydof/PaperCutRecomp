@@ -18,6 +18,13 @@ extern void hid_shmem_on_map(KSharedMem *s);
 static KSharedMem shared_memory;
 static uint32_t next_handle = 0x1234;
 
+int plat_protect(uint64_t addr, uint64_t size, int prot) {
+    (void)addr;
+    (void)size;
+    (void)prot;
+    return 0;
+}
+
 Service *service_new(const char *name, ServiceHandler handler, void *state) {
     Service *s = calloc(1, sizeof *s);
     assert(s);

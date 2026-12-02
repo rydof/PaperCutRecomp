@@ -10,6 +10,7 @@
 
 #include "dispatch.h"
 #include "hle.h"
+#include "../platform.h"
 #include "rt.h"
 #include "trace.h"
 

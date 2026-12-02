@@ -8,6 +8,9 @@
 #if defined(_WIN32)
 #define PCGAME_NAME "pcgame.dll"
 #define PCGAME_EXPORT __declspec(dllexport)
+#elif defined(__APPLE__)
+#define PCGAME_NAME "pcgame.dylib"
+#define PCGAME_EXPORT __attribute__((visibility("default")))
 #else
 #define PCGAME_NAME "pcgame.so"
 #define PCGAME_EXPORT __attribute__((visibility("default")))

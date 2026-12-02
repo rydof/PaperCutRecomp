@@ -1,4 +1,5 @@
 #include "save_editor.h"
+#include "platform.h"
 
 #include <errno.h>
 #include <stdio.h>

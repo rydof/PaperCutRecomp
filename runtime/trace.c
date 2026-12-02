@@ -1,5 +1,6 @@
 // Boot probe tracing layer. Enabled by PAPERCUT_TRACE=1; compiled out with -DPAPERCUT_TRACE=0.
 #include "trace.h"
+#include "platform.h"
 
 #if PAPERCUT_TRACE
 #include <fcntl.h>
@@ -144,7 +145,11 @@ void trace_init(void) {
     if (!g_enabled) {
         if (g_wait_prof) {
             if (!getenv("PAPERCUT_TRACE_NO_ATEXIT")) atexit(trace_dump_to_path);
-            signal(SIGTERM, trace_term_handler);
+#ifdef SIGTERM
+        #ifdef SIGTERM
+    signal(SIGTERM, trace_term_handler);
+#endif
+#endif
         }
         return;
     }
@@ -161,7 +166,9 @@ void trace_init(void) {
     const char *out = getenv("PAPERCUT_TRACE_OUT");
     if (out && *out) copy(g_out_path, sizeof g_out_path, out);
     if (!getenv("PAPERCUT_TRACE_NO_ATEXIT")) atexit(trace_dump_to_path);
+#ifdef SIGTERM
     signal(SIGTERM, trace_term_handler);
+#endif
 }
 
 bool trace_enabled(void) { return g_enabled; }

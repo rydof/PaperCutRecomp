@@ -83,7 +83,11 @@ bool rec_on_recorder(void) { return is_recorder; }
 
 static void timed_wait(pthread_cond_t *cv, uint64_t ns) {  // (mu held)
     struct timespec ts;
+#ifdef _WIN32
+    timespec_get(&ts, TIME_UTC);
+#else
     clock_gettime(CLOCK_REALTIME, &ts);
+#endif
     ts.tv_nsec += (long)(ns % 1000000000ull);
     ts.tv_sec += (time_t)(ns / 1000000000ull);
     if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }

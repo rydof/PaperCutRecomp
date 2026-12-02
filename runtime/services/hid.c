@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <pthread.h>
-#include <sys/mman.h>
+#include "../platform.h"
 
 #include "hid.h"
 #include "../hle.h"
@@ -338,7 +338,7 @@ static void hid_shmem_write_npad(uint8_t *npad, uint32_t style, uint64_t sample,
 static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
     if (!g_hid_shmem) return;
     int rw = getenv("PAPERCUT_HID_READ_WATCH") != NULL;
-    if (rw) mprotect(g_hid_shmem, HID_SHMEM_SIZE, PROT_READ | PROT_WRITE);
+    if (rw) plat_protect((uint64_t)(uintptr_t)g_hid_shmem, HID_SHMEM_SIZE, PLAT_PROT_RW);
     uint64_t sample = ++g_hid_shmem_sample;
     uint64_t buttons = 0;
     int32_t lx = 0, ly = 0, rx = 0, ry = 0;
@@ -387,7 +387,7 @@ static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
     (void)frame;
     (void)buttons;
     if (rw) {
-        int rc = mprotect(g_hid_shmem, HID_SHMEM_SIZE, PROT_NONE);
+        int rc = plat_protect((uint64_t)(uintptr_t)g_hid_shmem, HID_SHMEM_SIZE, PLAT_PROT_NONE);
         static int logged;
         if (!logged++) fprintf(stderr, "[hid-watch] mprotect(%p, 0x%x, PROT_NONE) -> %d\n", (void *)g_hid_shmem, HID_SHMEM_SIZE, rc);
     }
@@ -399,7 +399,7 @@ bool rt_fault_watch(uint64_t fault_addr, uint64_t host_pc) {
     uintptr_t base = (uintptr_t)g_hid_shmem;
     if (fault_addr < base || fault_addr >= base + HID_SHMEM_SIZE) return false;
     uintptr_t page = (uintptr_t)fault_addr & ~(uintptr_t)0xfff;
-    mprotect((void *)page, 0x1000, PROT_READ | PROT_WRITE);
+    plat_protect((uint64_t)page, 0x1000, PLAT_PROT_RW);
     uint64_t off = fault_addr - base;
     if (off >= HID_NPAD_BASE) {
         static unsigned npad_hits;

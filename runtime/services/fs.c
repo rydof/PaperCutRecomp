@@ -11,6 +11,7 @@
 #include "../compat/settings.h"
 #include "../hle.h"
 #include "../ipc.h"
+#include "../platform.h"
 #include "../romfs_image.h"
 #include "fs.h"
 

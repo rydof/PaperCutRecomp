@@ -7,6 +7,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <windows.h>
+#include <psapi.h>
+#elif defined(__APPLE__)
+#include <mach/mach.h>
+#endif
+
 enum {
     PERF_MAX_FRAME_MS = 2000,
     PERF_SYS_POLL_NS = 500000000ull,
@@ -114,6 +121,52 @@ static int cmp_float_desc(const void *a, const void *b) {
     return 0;
 }
 
+#ifdef _WIN32
+static uint64_t filetime_to_u64(FILETIME ft) {
+    return ((uint64_t)ft.dwHighDateTime << 32) | (uint64_t)ft.dwLowDateTime;
+}
+
+static bool read_proc_stat(uint64_t *out_total, uint64_t *out_idle) {
+    FILETIME idle_ft, kernel_ft, user_ft;
+    if (!GetSystemTimes(&idle_ft, &kernel_ft, &user_ft)) return false;
+    uint64_t idle = filetime_to_u64(idle_ft);
+    uint64_t kernel = filetime_to_u64(kernel_ft);
+    uint64_t user = filetime_to_u64(user_ft);
+    *out_idle = idle;
+    *out_total = kernel + user;
+    return true;
+}
+
+static float read_proc_rss_mb(void) {
+    PROCESS_MEMORY_COUNTERS pmc;
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) return -1.0f;
+    return (float)((double)pmc.WorkingSetSize / (1024.0 * 1024.0));
+}
+#elif defined(__APPLE__)
+static bool read_proc_stat(uint64_t *out_total, uint64_t *out_idle) {
+    host_cpu_load_info_data_t cpuinfo;
+    mach_msg_type_number_t count = HOST_CPU_LOAD_INFO_COUNT;
+    if (host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, (host_info_t)&cpuinfo, &count) != KERN_SUCCESS) {
+        return false;
+    }
+    uint64_t user = cpuinfo.cpu_ticks[CPU_STATE_USER];
+    uint64_t sys = cpuinfo.cpu_ticks[CPU_STATE_SYSTEM];
+    uint64_t idle = cpuinfo.cpu_ticks[CPU_STATE_IDLE];
+    uint64_t nice = cpuinfo.cpu_ticks[CPU_STATE_NICE];
+    *out_idle = idle;
+    *out_total = user + sys + idle + nice;
+    return true;
+}
+
+static float read_proc_rss_mb(void) {
+    mach_task_basic_info_data_t info;
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &count) != KERN_SUCCESS) {
+        return -1.0f;
+    }
+    return (float)((double)info.resident_size / (1024.0 * 1024.0));
+}
+#elif defined(__linux__)
 static bool read_proc_stat(uint64_t *out_total, uint64_t *out_idle) {
     FILE *f = fopen("/proc/stat", "r");
     if (!f) return false;
@@ -151,6 +204,17 @@ static float read_proc_rss_mb(void) {
     fclose(f);
     return rss_mb;
 }
+#else
+static bool read_proc_stat(uint64_t *out_total, uint64_t *out_idle) {
+    (void)out_total;
+    (void)out_idle;
+    return false;
+}
+
+static float read_proc_rss_mb(void) {
+    return -1.0f;
+}
+#endif
 
 static void sample_system_stats(float *out_cpu_pct, float *out_rss_mb) {
     uint64_t now = plat_now_ns();

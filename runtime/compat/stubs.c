@@ -36,11 +36,9 @@ uint64_t shader_code_hash(const uint8_t *code, size_t max_size, int stage, uint3
     return h ? h : 1;
 }
 
-// Every other optional entry point is a no-op returning zero. The aliases avoid inventing
-// prototypes that may drift from the backend; callers only observe a "feature unavailable" answer.
-long papercut_nvn_noop(void) { return 0; }
-#define STUB(name) __asm__(".globl " #name "\n.set " #name ", papercut_nvn_noop\n")
-#define WEAK_STUB(name) __asm__(".weak " #name "\n.set " #name ", papercut_nvn_noop\n")
+// Every other optional entry point is a no-op returning zero.
+#define STUB(name) long name(void) { return 0; }
+#define WEAK_STUB(name) __attribute__((weak)) long name(void) { return 0; }
 
 // The present shader's readback reaches this bridge as RGBA8; write it with the same PNG encoder as real frames.
 bool rt_save_png(const char *path, const unsigned char *rgba, int w, int h) {
@@ -112,13 +110,13 @@ STUB(control_field_int);
 STUB(control_frame);
 STUB(control_prof_thread);
 STUB(control_register);
-STUB(dynamic_fg_disabled);
-STUB(dynamic_res_tick);
-STUB(fg_destroy);
-STUB(fg_dispatch);
+bool dynamic_fg_disabled(void) { return false; }
+void dynamic_res_tick(float fps, float fps_generated, bool fg_on) { (void)fps; (void)fps_generated; (void)fg_on; }
+void fg_destroy(void) {}
+bool fg_dispatch(VkCommandBuffer cb, const FgConfig *c, const FgFrame *f) { (void)cb; (void)c; (void)f; return false; }
 STUB(fnprof_frame);
-STUB(frame_gen_available);
-STUB(frame_gen_mult);
+bool frame_gen_available(int fg) { (void)fg; return false; }
+int frame_gen_mult(int fg) { (void)fg; return 1; }
 STUB(framepace_dialogue_ui);
 STUB(framepace_in_event);
 STUB(framepace_loading_ui);
@@ -139,7 +137,7 @@ STUB(fsr3_api_wanted);
 STUB(fsr3_available);
 STUB(fsr3_dispatch);
 STUB(fsr3_jitter_phases);
-STUB(fsr3_upscaler_enabled);
+bool fsr3_upscaler_enabled(void) { return false; }
 STUB(fsr4_available);
 STUB(fsr_api_dispatch);
 STUB(fsr_api_present);
@@ -186,10 +184,10 @@ STUB(mvec_sync);
 STUB(mvec_view_enabled);
 STUB(online_camera_set);
 STUB(online_wants_camera);
-STUB(output_pause_extra_y);
-STUB(output_tall_map);
-STUB(output_view_shape);
-STUB(output_window_shape);
+float output_pause_extra_y(void) { return 0.0f; }
+bool output_tall_map(float shape) { (void)shape; return false; }
+float output_view_shape(void) { return 1.0f; }
+float output_window_shape(void) { return 1.0f; }
 STUB(photo_saved);
 STUB(prof_acc_add_gen);
 STUB(prof_frame);
@@ -199,26 +197,26 @@ STUB(prof_site_dyn);
 STUB(prof_ticks_per_ns);
 STUB(quick_replace_active);
 STUB(reboot_test_frame);
-STUB(rt_antialias);
+int rt_antialias(void) { return 0; }
 STUB(rt_camera_rune_active);
 void (*rt_crash_note)(void);  // a variable, not a function: the Vulkan recorder installs its crash note here
-STUB(rt_fsr3);
-STUB(rt_fsr4);
-STUB(rt_jitter_on);
-STUB(rt_jitter_set_phases);
-STUB(rt_jitter_set_size);
+bool rt_fsr3(void) { return false; }
+bool rt_fsr4(void) { return false; }
+bool rt_jitter_on(void) { return false; }
+void rt_jitter_set_phases(uint32_t n) { (void)n; }
+void rt_jitter_set_size(uint32_t w, uint32_t h) { (void)w; (void)h; }
 STUB(rt_link_damage_ns);
 STUB(rt_link_mounted);
-STUB(rt_reboot_requested);
-STUB(rt_temporal_upscaler);
+int rt_reboot_requested(void) { return 0; }
+bool rt_temporal_upscaler(void) { return false; }
 STUB(rt_window_icon);
-STUB(rt_xess);
+bool rt_xess(void) { return false; }
 __attribute__((weak)) void settings_load(void) {
     g_settings.gpu = -1;
     g_settings.vsync = VSYNC_DEFAULT;
     g_settings.hdr = HDR_OFF;
 }
-STUB(shadow_map_size);
+unsigned shadow_map_size(unsigned long long frame) { (void)frame; return 0; }
 STUB(smaa_area_tex);
 STUB(smaa_hlsl_src);
 STUB(smaa_search_tex);
@@ -228,7 +226,7 @@ STUB(text_redraw_sheet);
 STUB(text_sheet_info);
 STUB(text_sheet_known);
 STUB(text_upscale);
-STUB(upscale_quality_now);
+int upscale_quality_now(void) { return 0; }
 STUB(vk_dlss_apply);
 STUB(vk_dlss_available);
 STUB(vk_dlssg_dispatch);
@@ -246,19 +244,29 @@ STUB(vk_hdr_record);
 STUB(vk_hdr_source);
 STUB(vk_hdr_tonemap_source);
 STUB(weather_frame);
-WEAK_STUB(winsize_apply);
-WEAK_STUB(winsize_config_active);
-WEAK_STUB(winsize_config_size);
+__attribute__((weak)) void winsize_apply(void *sdl_window) { (void)sdl_window; }
+__attribute__((weak)) bool winsize_config_active(void) { return false; }
+__attribute__((weak)) void winsize_config_size(unsigned display, int *w, int *h, int *min_w, int *min_h) {
+    (void)display;
+    if (w) *w = 0;
+    if (h) *h = 0;
+    if (min_w) *min_w = 0;
+    if (min_h) *min_h = 0;
+}
 __attribute__((weak)) WinSize winsize_effective(bool fullscreen) {
     (void)fullscreen;
     int w = g_settings.window_w > 0 ? g_settings.window_w : 1280;
     int h = g_settings.window_h > 0 ? g_settings.window_h : 720;
     return (WinSize){w, h};
 }
-WEAK_STUB(winsize_refresh);
-WEAK_STUB(winsize_refresh_rate);
-WEAK_STUB(winsize_start_display);
-WEAK_STUB(winsize_virtual);
+__attribute__((weak)) void winsize_refresh(void *sdl_window) { (void)sdl_window; }
+__attribute__((weak)) float winsize_refresh_rate(void) { return 0.0f; }
+__attribute__((weak)) unsigned winsize_start_display(void) { return 0; }
+__attribute__((weak)) bool winsize_virtual(int *w, int *h) {
+    if (w) *w = 0;
+    if (h) *h = 0;
+    return false;
+}
 STUB(xess_available);
 STUB(xess_dispatch);
 STUB(xess_jitter_phases);

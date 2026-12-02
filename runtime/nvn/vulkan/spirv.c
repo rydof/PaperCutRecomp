@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "../../platform.h"
 #include "shaders.h"
 
 #ifndef SPIRV_ID

@@ -38,7 +38,9 @@ static void wake(uint32_t *a, bool all) {
 #elif defined(__linux__)
 #include <linux/futex.h>
 #include <sys/syscall.h>
+#ifndef _WIN32
 #include <unistd.h>
+#endif
 static bool park_init(void) { return true; }
 static void park(uint32_t *a, uint32_t expect, int64_t rel_ns) {
     struct timespec ts, *tp = NULL;
@@ -89,9 +91,7 @@ static inline void relax(void) {
 #endif
 }
 static uint64_t now_ns(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+    return plat_now_ns();
 }
 
 // ------------------------------------------------------------------ mutex
@@ -185,7 +185,11 @@ static bool cond_wait(KCond *c, KMutex *m, const struct timespec *abs) {
             int64_t rel = -1;
             if (abs) {
                 struct timespec now;
+#ifdef _WIN32
+                timespec_get(&now, TIME_UTC);
+#else
                 clock_gettime(CLOCK_REALTIME, &now);
+#endif
                 rel = ((int64_t)abs->tv_sec - (int64_t)now.tv_sec) * 1000000000ll + ((int64_t)abs->tv_nsec - (int64_t)now.tv_nsec);
                 if (rel <= 0) {
                     ok = false;

@@ -26,6 +26,7 @@
  * SOFTWARE.
  */
 #include "romfs_image.h"
+#include "platform.h"
 
 #include <dirent.h>
 #include <stdbool.h>
@@ -137,7 +138,11 @@ static Dir *scan_dir(const char *path, const char *name, Dir *parent, unsigned d
         if (!child_path) { ok = false; break; }
         snprintf(child_path, plen + nlen + 2, "%s/%s", path, entry->d_name);
         struct stat st;
+#ifdef _WIN32
+        if (stat(child_path, &st) != 0) { free(child_path); ok = false; break; }
+#else
         if (lstat(child_path, &st) != 0) { free(child_path); ok = false; break; }
+#endif
         if (S_ISDIR(st.st_mode)) {
             Dir *child = scan_dir(child_path, entry->d_name, dir, depth + 1);
             free(child_path);
@@ -367,7 +372,11 @@ ssize_t romfs_image_pread(RomfsImage *image, void *dst_, uint64_t size, uint64_t
         uint64_t a = offset > f->start ? offset : f->start;
         uint64_t b = end < file_end ? end : file_end;
         if (a >= b) continue;
+#ifdef O_CLOEXEC
         int fd = open(f->path, O_RDONLY | O_CLOEXEC);
+#else
+        int fd = open(f->path, O_RDONLY);
+#endif
         if (fd < 0) return -1;
         ssize_t got = pread(fd, dst + (size_t)(a - offset), (size_t)(b - a), (off_t)(a - f->start));
         int saved_errno = errno;

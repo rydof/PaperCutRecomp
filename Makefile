@@ -1,3 +1,36 @@
+UNAME := $(shell uname -s)
+ifneq ($(filter MINGW% MSYS% CYGWIN% Windows_NT,$(UNAME) $(OS)),)
+PLATFORM := windows
+EXE := .exe
+SHLIB_EXT := .dll
+GC_LDFLAGS := -Wl,--gc-sections
+VULKAN_LIB := -lvulkan-1
+DL_LIB :=
+RDYNAMIC_FLAG :=
+SHA256 := sha256sum
+else ifeq ($(UNAME),Linux)
+PLATFORM := linux
+EXE :=
+SHLIB_EXT := .so
+GC_LDFLAGS := -Wl,--gc-sections
+VULKAN_LIB := -lvulkan
+DL_LIB := -ldl
+RDYNAMIC_FLAG := -rdynamic
+SHA256 := sha256sum
+else
+PLATFORM := macos
+EXE :=
+SHLIB_EXT := .dylib
+GC_LDFLAGS := -Wl,-dead_strip
+VULKAN_LIB := -lvulkan
+DL_LIB := -ldl
+RDYNAMIC_FLAG :=
+SHA256 := shasum -a 256
+endif
+
+PAPERCUT_BIN = build/papercut$(EXE)
+PCGAME_LIB = build/pcgame$(SHLIB_EXT)
+
 PYTHON ?= $(if $(wildcard tools/venv/bin/python),tools/venv/bin/python,python3)
 GEN ?= generated
 CC = clang
@@ -12,7 +45,7 @@ RUNTIME_SOURCES = runtime/main.c runtime/loader.c runtime/dispatch.c runtime/gam
 	runtime/kernel.c runtime/ksync.c runtime/ipc.c runtime/prof_stub.c runtime/boot_stubs.c \
 	runtime/hle/setjmp.c runtime/services/vi.c runtime/services/am.c runtime/services/fs.c \
 	runtime/services/hid.c runtime/hid_sdl.c runtime/services/nvdrv.c runtime/services/audio.c runtime/services/set.c \
-	runtime/frame.c runtime/real_frame.c runtime/ui_synthetic.c runtime/ui_backend.c runtime/romfs_image.c runtime/platform/linux.c \
+	runtime/frame.c runtime/real_frame.c runtime/ui_synthetic.c runtime/ui_backend.c runtime/romfs_image.c runtime/platform/$(PLATFORM).c \
 	runtime/hle/binder.c runtime/trace.c runtime/compat/stubs.c runtime/settings.c runtime/window_size.c \
 	runtime/save_editor.c runtime/perfmon.c
 # NVN HLE + Vulkan backend, ported from PaperCutsRecomp. BOTW-only features are stubbed in runtime/compat.
@@ -23,10 +56,10 @@ NVN_SOURCES = runtime/nvn/nvn_boot.c runtime/nvn/astc.c runtime/nvn/cmdbuf.c run
 	runtime/nvn/vulkan/spirv.c runtime/nvn/vulkan/textures.c runtime/nvn/vulkan/tex_geometry.c runtime/nvn/vulkan/vram.c \
 	runtime/nvn/vulkan/vma.cpp
 NVN_INCLUDES = -Iruntime/compat -Iruntime/nvn/vulkan
-TRANSLATOR_ID := $(shell sha256sum runtime/nvn/maxwell/translate.c | cut -c1-16)
-SPIRV_ID := $(shell sha256sum runtime/nvn/vulkan/spirv.c | cut -c1-16)
+TRANSLATOR_ID := $(shell $(SHA256) runtime/nvn/maxwell/translate.c | cut -c1-16)
+SPIRV_ID := $(shell $(SHA256) runtime/nvn/vulkan/spirv.c | cut -c1-16)
 NVN_CFLAGS = -std=gnu11 -DSW_PROF_DISABLE -Dui_run=nvn_vk_ui_run -DTRANSLATOR_ID=\"$(TRANSLATOR_ID)\" -DSPIRV_ID=\"$(SPIRV_ID)\" $(NVN_INCLUDES)
-RUNTIME_LIBS = -ldl -lpthread -lm $(SDL3_LIBS) -lvulkan -lshaderc_shared -lz -lstdc++
+RUNTIME_LIBS = $(DL_LIB) -lpthread -lm $(SDL3_LIBS) $(VULKAN_LIB) -lshaderc_shared -lz -lstdc++
 GAME_C_SOURCES := $(shell find $(GEN) -type f -name '*.c' 2>/dev/null | sort)
 GAME_OBJECTS := $(patsubst $(GEN)/%.c,build/pcgame/%.o,$(GAME_C_SOURCES)) build/pcgame/gamelib_entry.o
 
@@ -101,12 +134,12 @@ test-frame:
 
 test-rt-save-png:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_rt_save_png tests/test_rt_save_png.c runtime/compat/stubs.c runtime/real_frame.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections $(GC_LDFLAGS) -I. -Iruntime -o build/test/test_rt_save_png tests/test_rt_save_png.c runtime/compat/stubs.c runtime/real_frame.c
 	build/test/test_rt_save_png
 
 test-output-scale:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_output_scale tests/test_output_scale.c runtime/compat/stubs.c runtime/real_frame.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections $(GC_LDFLAGS) -I. -Iruntime -o build/test/test_output_scale tests/test_output_scale.c runtime/compat/stubs.c runtime/real_frame.c
 	build/test/test_output_scale
 
 test-trace:
@@ -124,9 +157,9 @@ test-probe:
 
 test-runtime:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_dispatch tests/test_dispatch.c runtime/dispatch.c runtime/ui_backend.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -ffunction-sections -fdata-sections $(GC_LDFLAGS) -I. -Iruntime -o build/test/test_dispatch tests/test_dispatch.c runtime/dispatch.c runtime/ui_backend.c
 	build/test/test_dispatch
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_loader tests/test_loader.c runtime/loader.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -ffunction-sections -fdata-sections $(GC_LDFLAGS) -I. -Iruntime -o build/test/test_loader tests/test_loader.c runtime/loader.c
 	build/test/test_loader
 	$(MAKE) test-fs-service
 
@@ -166,19 +199,21 @@ build/ui/%.o: %.cpp
 	@mkdir -p $(dir $@)
 	clang++ -std=c++17 $(CFLAGS) $(SDL3_CFLAGS) $(NVN_INCLUDES) -I. -Iruntime -Ithird_party/imgui -Ithird_party/imgui/backends -c $< -o $@
 
-papercut: $(RUNTIME_SOURCES) $(NVN_OBJECTS) $(UI_CXX_OBJECTS)
+papercut: $(PAPERCUT_BIN)
+
+$(PAPERCUT_BIN): $(RUNTIME_SOURCES) $(NVN_OBJECTS) $(UI_CXX_OBJECTS)
 	@mkdir -p build
-	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -rdynamic $(SDL3_CFLAGS) -I. -Iruntime -o build/papercut $(RUNTIME_SOURCES) $(NVN_OBJECTS) $(UI_CXX_OBJECTS) $(RUNTIME_LIBS)
+	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) $(RDYNAMIC_FLAG) $(SDL3_CFLAGS) -I. -Iruntime -o $(PAPERCUT_BIN) $(RUNTIME_SOURCES) $(NVN_OBJECTS) $(UI_CXX_OBJECTS) $(RUNTIME_LIBS)
 
 run: papercut pcgame
-	PAPERCUT_NVN_UI=1 build/papercut
+	PAPERCUT_NVN_UI=1 $(PAPERCUT_BIN)
 
 launcher: papercut
-	PAPERCUT_NVN_UI=1 build/papercut --launcher
+	PAPERCUT_NVN_UI=1 $(PAPERCUT_BIN) --launcher
 
-pcgame: build/pcgame.so
+pcgame: $(PCGAME_LIB)
 
-build/pcgame.so: $(GAME_OBJECTS)
+$(PCGAME_LIB): $(GAME_OBJECTS)
 	$(CC) -shared -o $@ $(GAME_OBJECTS) -lm
 
 build/pcgame/%.o: $(GEN)/%.c runtime/gamelib.h runtime/cpu.h runtime/simd.h runtime/simd_fp.h runtime/simd_softfma.h
@@ -200,12 +235,12 @@ gen-objs: gen
 
 test-binder-hle:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_binder_hle tests/test_binder_hle.c runtime/hle/binder.c runtime/dispatch.c runtime/ui_backend.c runtime/real_frame.c runtime/trace.c
+	$(CC) -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -ffunction-sections -fdata-sections $(GC_LDFLAGS) -I. -Iruntime -o build/test/test_binder_hle tests/test_binder_hle.c runtime/hle/binder.c runtime/dispatch.c runtime/ui_backend.c runtime/real_frame.c runtime/trace.c
 	build/test/test_binder_hle
 
 test-hle-binding:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_hle_binding tests/test_hle_binding.c runtime/dispatch.c runtime/ui_backend.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections $(GC_LDFLAGS) -I. -Iruntime -o build/test/test_hle_binding tests/test_hle_binding.c runtime/dispatch.c runtime/ui_backend.c
 	build/test/test_hle_binding
 
 test-nvn-program-bind:
@@ -220,9 +255,9 @@ test-tex-geometry:
 
 test-kernel:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -DSW_PROF_DISABLE -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_kernel tests/test_kernel.c runtime/kernel.c runtime/ksync.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -DSW_PROF_DISABLE -ffunction-sections -fdata-sections $(GC_LDFLAGS) -I. -Iruntime -o build/test/test_kernel tests/test_kernel.c runtime/kernel.c runtime/ksync.c
 	build/test/test_kernel
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -ffunction-sections -fdata-sections -Wl,--gc-sections -I. -Iruntime -o build/test/test_ipc tests/test_ipc.c runtime/ipc.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -ffunction-sections -fdata-sections $(GC_LDFLAGS) -I. -Iruntime -o build/test/test_ipc tests/test_ipc.c runtime/ipc.c
 	build/test/test_ipc
 
 test-settings:

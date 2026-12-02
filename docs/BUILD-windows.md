@@ -2,37 +2,44 @@
 
 [Back to the README](../README.md)
 
-Windows is kept compiling, but Linux is the maintained development target. This guide
-covers the current synthetic scaffold, not a playable Windows build. Windows was not
-verified in the current Linux session.
+Windows is supported via MSYS2 **UCRT64** with Clang and the Vulkan renderer, though Linux remains the primary development target.
 
 ## Toolchain
 
-Use the MSYS2 **UCRT64** shell with a C compiler, `make`, Python 3, and Git. The tooling
-needs `lz4`, `capstone`, and `unicorn`:
+Use the MSYS2 **UCRT64** shell and install the required packages:
+
+```sh
+pacman -S --needed \
+  mingw-w64-ucrt-x86_64-clang \
+  mingw-w64-ucrt-x86_64-make \
+  mingw-w64-ucrt-x86_64-pkgconf \
+  mingw-w64-ucrt-x86_64-sdl3 \
+  mingw-w64-ucrt-x86_64-vulkan-loader \
+  mingw-w64-ucrt-x86_64-vulkan-headers \
+  mingw-w64-ucrt-x86_64-shaderc \
+  mingw-w64-ucrt-x86_64-zlib \
+  mingw-w64-ucrt-x86_64-python \
+  mingw-w64-ucrt-x86_64-python-pip
+```
+
+For the Python lifting/generation tooling (`lz4`, `capstone`, `unicorn`):
 
 ```sh
 python -m venv tools/venv
 tools/venv/Scripts/python.exe -m pip install lz4 capstone unicorn
 ```
 
-Run `make` from the UCRT64 shell so the matching compiler is on `PATH`.
+Run `mingw32-make` (or `make`) from the UCRT64 shell so the matching compiler and `pkg-config` are on `PATH`.
 
-## Checks
+## Building & Checks
 
 From the repository root:
 
 ```sh
-make test
-make runtime-objs
-make probe
-python tools/status_bars.py --check
+mingw32-make papercut
+mingw32-make test
 ```
 
-These checks cover synthetic fixtures and a layout-only diagnostic. `make gen` expects
-`extracted/exefs` and currently writes layout metadata; it does not produce a complete
-`pcgame.dll` or launch Snipperclips.
+`mingw32-make papercut` produces `build/papercut.exe`, and `mingw32-make pcgame` (after `make gen` with extracted game files) produces `build/pcgame.dll`.
 
-Keep extracted files and generated game code outside version control. The repository
-must not contain Nintendo files, assets, keys, firmware, generated game code, or saves.
-See [Contributing](../CONTRIBUTING.md) for the complete data-safety rules.
+Keep extracted files and generated game code outside version control. The repository must not contain Nintendo files, assets, keys, firmware, generated game code, or saves. See [Contributing](../CONTRIBUTING.md) for the complete data-safety rules.

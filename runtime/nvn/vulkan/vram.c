@@ -113,7 +113,11 @@ static void *hr_main(void *arg) {
         pthread_mutex_lock(&hr_lock);
         if (!hr_wake) {
             struct timespec ts;
+#ifdef _WIN32
+            timespec_get(&ts, TIME_UTC);
+#else
             clock_gettime(CLOCK_REALTIME, &ts);
+#endif
             ts.tv_nsec += HR_PERIOD_MS * 1000000L;
             if (ts.tv_nsec >= 1000000000L) ts.tv_sec++, ts.tv_nsec -= 1000000000L;
             pthread_cond_timedwait(&hr_cond, &hr_lock, &ts);

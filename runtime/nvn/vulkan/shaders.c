@@ -11,6 +11,7 @@
 
 #include "compat/hash.h"
 #include "compat/shader_archive.h"
+#include "../../platform.h"
 #include "shaders.h"
 
 // What the translated shaders depend on besides their binaries: the translator's sources (maxwell_translator_id)

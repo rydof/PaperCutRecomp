@@ -3,7 +3,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <sched.h>
 #include <unistd.h>
+#endif
 
 #include "hle.h"
 #include "kernel.h"
@@ -157,7 +163,11 @@ static uint64_t probe_random(void) {
 }
 
 static void deadline(struct timespec *ts, int64_t timeout_ns) {
+#ifdef _WIN32
+    timespec_get(ts, TIME_UTC);
+#else
     clock_gettime(CLOCK_REALTIME, ts);
+#endif
     ts->tv_sec += timeout_ns / 1000000000;
     ts->tv_nsec += timeout_ns % 1000000000;
     if (ts->tv_nsec >= 1000000000) { ts->tv_sec++; ts->tv_nsec -= 1000000000; }
@@ -347,7 +357,14 @@ static __attribute__((noinline)) void guest_sleep(uint64_t ns) {
 
 // svcSleepThread(0) and friends: let the threads of the same priority waiting for this core go first.
 static void core_yield(KThread *t) {
-    if (!t || t->core_held < 0) { sched_yield(); return; }
+    if (!t || t->core_held < 0) {
+#ifdef _WIN32
+        SwitchToThread();
+#else
+        sched_yield();
+#endif
+        return;
+    }
     core_release(t);
     core_acquire(t);
 }
@@ -1527,7 +1544,7 @@ void kernel_stop_threads(void (*idle)(void)) {
                         t->wait_kind, t->in_sync_wait);
         }
         if (idle) idle();
-        usleep(2000);
+        plat_wait_until_ns(plat_now_ns() + 2000000ull);
     }
     int n = 0;
     for (KThread *t = g_threads; t; t = t->anext)
@@ -1649,8 +1666,7 @@ static void *thread_dump_timer(void *arg) {
         double at = strtod(p, (char **)&p);
         while (*p == ',') p++;
         for (double now; (now = plat_now_ns() / 1e9 - start) < at;) {
-            struct timespec ts = {0, 100000000};
-            nanosleep(&ts, NULL);
+            plat_wait_until_ns(plat_now_ns() + 100000000ull);
         }
         LOG("[threads] --- %.0f s\n", at);
         dump_threads();
@@ -1714,8 +1730,7 @@ static void *watch_poll(void *arg) {
             }
             if (d && !trap) watch_sample("node", d, deref_len, dprev, &dhave, t);
         }
-        struct timespec ts = {0, 1000000};
-        nanosleep(&ts, NULL);
+        plat_wait_until_ns(plat_now_ns() + 1000000ull);
     }
     return NULL;
 }

@@ -16,6 +16,7 @@
 
 #include "../hle.h"
 #include "../ipc.h"
+#include "../platform.h"
 
 #define AUDOUT_NAME_SIZE 0x100u
 #define AUDOUT_DEFAULT_NAME "DeviceOut"
@@ -238,8 +239,7 @@ static void *test_chime_thread(void *arg) {
     }
     SDL_PutAudioStreamData(stream, pcm, (int)sizeof(pcm));
     SDL_FlushAudioStream(stream);
-    struct timespec ts = {0, 200 * 1000 * 1000};
-    nanosleep(&ts, NULL);
+    plat_wait_until_ns(plat_now_ns() + 200000000ull);
     SDL_DestroyAudioStream(stream);
     return NULL;
 }
@@ -384,8 +384,7 @@ static void *audout_thread(void *arg) {
         }
 
         if (!has_buf) {
-            struct timespec ts = {0, 1000000};
-            nanosleep(&ts, NULL);
+            plat_wait_until_ns(plat_now_ns() + 1000000ull);
             continue;
         }
 
@@ -403,14 +402,12 @@ static void *audout_thread(void *arg) {
                 int qbytes = a->stream ? SDL_GetAudioStreamQueued(a->stream) : 0;
                 pthread_mutex_unlock(&a->lock);
                 if (qbytes <= target) break;
-                struct timespec ts = {0, 1000000};
-                nanosleep(&ts, NULL);
+                plat_wait_until_ns(plat_now_ns() + 1000000ull);
             }
         } else {
             uint64_t ns = frames * 1000000000ull / (a->rate ? a->rate : 48000);
             if (!ns) ns = AUDOUT_RELEASE_DELAY_NS;
-            struct timespec ts = {(time_t)(ns / 1000000000ull), (long)(ns % 1000000000ull)};
-            nanosleep(&ts, NULL);
+            plat_wait_until_ns(plat_now_ns() + ns);
         }
 
         pthread_mutex_lock(&a->lock);
