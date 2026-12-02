@@ -1,41 +1,34 @@
-# Handoff: PaperCutRecomp — Polish, Save Editor, GPU Selection, PerfMon & Modern Launcher
+# Handoff: PaperCutRecomp — Cross-Platform, Optimization, Upscaling, Key Remapping & Dynamic Controller Icons
 
 ## 1. Repository State
 - Branch: `test`
 - `make papercut`: PASSES
-- `make test`: PASSES (rc=0, including `test-audio-service`, `test-settings`, `test-launcher-cli`, `test-fs-cmd51`, `test-save-editor`, `test-perfmon`)
-- Naming audit: `grep -rniE "savage.?wind" runtime/ tests/ tools/ Makefile` returns **0 matches** (all `SAVAGEWIND_*` env vars/macros/strings renamed to `PAPERCUT_*` / `PaperCut`).
+- `make test`: PASSES (rc=0, including `test-output-scale`, `test-settings`, `test-hid-remap`, `test-controller-icons`, `test-audio-service`, `test-launcher-cli`, `test-fs-cmd51`, `test-save-editor`, `test-perfmon`)
+- Naming audit: `grep -rniE "savage.?wind" runtime/ tests/ tools/ Makefile` returns **0 matches**.
 
 ## 2. Completed Features
-1. **PaperCut Naming Cleanup**:
-   - Renamed all `SAVAGEWIND_*` env vars, macros, log/config paths, `VkApplicationInfo`, and comments to `PAPERCUT_*` / `PaperCut` across `runtime/`, `tests/`, `tools/`, `Makefile`, and docs.
-2. **Persistent Saves & Snipperclips Save Editor (`runtime/services/fs.c`, `runtime/save_editor.h`, `runtime/save_editor.c`, `tests/test_save_editor.c`)**:
-   - Fixed `O_APPEND` + `pwrite` bug in `runtime/services/fs.c` and added persistent `save/` directory resolution (`PAPERCUT_SAVE_DIR` > `g_settings.save_dir` > `"save"`, with `PAPERCUT_EPHEMERAL_SAVE=1` / `PAPERCUT_VIRTUAL_TIME=1` / `PAPERCUT_PROBE=1` preserving ephemeral temp dirs).
-   - Implemented MS-NRBF `ProgressStruct` reader/writer (`version.bin` + `save.bin`) with all 100 US English level names across Worlds 1–5, Party Mode, and Harder Challenges.
-3. **Integrated / Dedicated GPU Selection (`runtime/compat/settings.h`, `runtime/compat/gpu_select.h`, `runtime/settings.c`, `runtime/nvn/vulkan/device.c`)**:
-   - Added `gpu_preference` (`auto` / `dedicated` / `integrated`), `PAPERCUT_GPU` keyword/index parsing, and `papercut.ini` persistence for `gpu_preference`, `gpu`, `perf_overlay`, `game_dir`, and `save_dir`.
-4. **Performance Monitor & HUD Overlay (`runtime/perfmon.c`, `runtime/compat/perfmon.h`, `runtime/ui/ui_menu.cpp`, `tests/test_perfmon.c`)**:
-   - Implemented `perfmon_frame()` and `perfmon_snapshot()` with 240-frame ring buffer, FPS, 1% low, 0.1% low, frame-time sparkline, CPU %, RSS RAM MB, and GPU name.
-   - Added `Performance Overlay` (`Off`, `FPS Only`, `FPS + Stats`) to both the F1 in-game menu and the launcher, plus fixed `ui_menu.cpp` `io.DeltaTime` and VSync enum mapping.
-5. **Modernized PaperCut Launcher (`runtime/ui/paper_theme.h`, `runtime/ui/paper_theme.cpp`, `runtime/ui/launcher.h`, `runtime/ui/launcher.cpp`, `runtime/main.c`)**:
-   - Modernized `paper_theme` with multi-weight/size `PaperFonts`, softer 1px borders, card drop shadows, auto-sized `paper_pill_tab` & `paper_button_auto` (eliminating all button/tab text truncation), and `1080x720` resizable window.
-   - Added **Save Editor** tab, **GPU Preference** & **Performance Overlay** controls, and **Game Files** tab with folder pickers + live background codegen & build (`tools/gen.py` + `make pcgame`).
+1. **Cross-Platform Portability (Linux, Windows, macOS)**:
+   - Added `runtime/platform/windows.c`, `runtime/platform/win_compat.h`, and `runtime/platform/macos.c`; removed legacy `runtime/linux.c` & `runtime/linux_compat.h`.
+   - Made `runtime/compat/stubs.c`, `runtime/gamelib.c`, `runtime/services/hid.c`, `runtime/kernel.c`, `runtime/perfmon.c`, `runtime/ui/launcher.cpp`, and `Makefile` portable across Linux, Windows (MSYS2 UCRT64), and macOS (Homebrew + MoltenVK).
+   - Added `.github/workflows/ci.yml`, updated `docs/BUILD-windows.md`, and created `docs/macos.md`.
+2. **Universal Hardware Optimization**:
+   - Replaced `-march=native` with portable `-march=x86-64-v2` (`NATIVE=1` opt-in).
+   - Enabled `g_vk.pcache` across all graphics/compute pipeline creation sites.
+   - Added exponential backoff (120→960 frames) for static texture dirty-checking on Linux/macOS, relaxed `g_dispatch_gen` fast-path, and reduced default guest thread stack to 16 MiB (`PAPERCUT_THREAD_STACK_MB`).
+3. **Upscaling & Downscaling (`runtime/nvn/output_scale.c`, `fsr3.cpp`, `dlss.c`, `exec.c`)**:
+   - Added **Render Scale** (`50%`, `75%`, `100%`, `125%`, `150%`, `200%` supersampling/downscaling), **FSR 1** (EASU + RCAS), **FSR 3.1** (via `third_party/FidelityFX`), and **NVIDIA DLSS** (NGX runtime).
+   - Added Upscaler, Quality, Render Scale, and Sharpening controls to both the Launcher (`Display & Audio`) and F1 in-game menu (`Display`), persisted in `papercut.ini`.
+4. **Interactive Key Remapping & Live Controller Detection (`runtime/hid_sdl.c`, `settings.c`, `launcher.cpp`, `ui_menu.cpp`)**:
+   - Added `KeyAction` (`KA_A`..`KA_RSTICK_CLICK`) remapping with live key capture, conflict swapping, Reset Defaults, and `papercut.ini` persistence.
+   - Added live SDL3 controller detection (`CTRL_KEYBOARD`, `CTRL_XBOX`, `CTRL_PLAYSTATION`, `CTRL_JOYCON`, `CTRL_SWITCH_PRO`) + manual override (`button_icons`) and `button_layout` (Auto/Nintendo/Xbox).
+5. **Dynamic Controller Icons & Key Popups (`tools/inspect_unity_atlases.py`, `runtime/nvn/controller_atlas_map.h`, `runtime/nvn/controller_icons.c`, `runtime/nvn/vulkan/textures.c`)**:
+   - Cataloged 15 Unity `resources.assets` UI atlases/icons and 169 sprite rects into `controller_atlas_map.h`.
+   - Implemented BC3→RGBA8 decoder and procedural paper-craft icon renderer for Keyboard (live remapped keycaps), Xbox, PlayStation, Switch Pro, and Joy-Con (pass-through), wired into `textures.c` via `glyphs_generation()` for instant hot-swapping.
 
 ## 3. Exact Launch & Verification Commands
 ```bash
-# Launch with PaperCut Launcher:
-make launcher
-# or:
-PAPERCUT_NVN_UI=1 build/papercut --launcher
-
-# Launch straight into the game (skipping launcher):
-PAPERCUT_NVN_UI=1 build/papercut --play
-
-# Force Integrated or Dedicated GPU via env:
-PAPERCUT_GPU=integrated PAPERCUT_NVN_UI=1 build/papercut --play
-PAPERCUT_GPU=dedicated  PAPERCUT_NVN_UI=1 build/papercut --play
-
-# Full test suite and deterministic probe:
+make -j$(nproc) papercut
 make test
-./probe.py
+PAPERCUT_NVN_UI=1 build/papercut --launcher
+PAPERCUT_NVN_UI=1 build/papercut --play
 ```
