@@ -58,7 +58,7 @@ RUNTIME_SOURCES = runtime/main.c runtime/loader.c runtime/dispatch.c runtime/gam
 	runtime/hle/binder.c runtime/trace.c runtime/compat/stubs.c runtime/settings.c runtime/window_size.c \
 	runtime/save_editor.c runtime/perfmon.c
 # NVN HLE + Vulkan backend, ported from PaperCutsRecomp. BOTW-only features are stubbed in runtime/compat.
-NVN_SOURCES = runtime/nvn/nvn_boot.c runtime/nvn/astc.c runtime/nvn/cmdbuf.c runtime/nvn/formats.c \
+NVN_SOURCES = runtime/nvn/nvn_boot.c runtime/nvn/astc.c runtime/nvn/cmdbuf.c runtime/nvn/controller_icons.c runtime/nvn/formats.c \
 	runtime/nvn/objects.c runtime/nvn/output_scale.c runtime/nvn/program_bind.c runtime/nvn/tegra.c runtime/nvn/maxwell/translate.c \
 	runtime/nvn/vulkan/device.c runtime/nvn/vulkan/dlss.c runtime/nvn/vulkan/exec.c runtime/nvn/vulkan/exec_copy.c \
 	runtime/nvn/vulkan/exec_feedback.c runtime/nvn/vulkan/record.c runtime/nvn/vulkan/shaders.c \
@@ -300,6 +300,11 @@ test-hid-remap:
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) $(SDL3_CFLAGS) -I. -Iruntime -Iruntime/compat -o build/test/test_hid_remap tests/test_hid_remap.c runtime/hid_sdl.c runtime/settings.c $(SDL3_LIBS) -lm
 	build/test/test_hid_remap
 
+test-controller-icons:
+	@mkdir -p build/test
+	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -Iruntime/compat -o build/test/test_controller_icons tests/test_controller_icons.c runtime/nvn/controller_icons.c runtime/settings.c -lm
+	build/test/test_controller_icons
+
 test-launcher-cli: papercut
 	$(PYTHON) -m unittest tests.test_launcher_cli -v
 
@@ -313,4 +318,4 @@ test-perfmon:
 	$(CC) -std=c11 -D_GNU_SOURCE $(CFLAGS) -I. -Iruntime -Iruntime/compat -o build/test/test_perfmon tests/test_perfmon.c runtime/perfmon.c -lpthread -lm
 	build/test/test_perfmon
 
-test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-output-scale test-settings test-hid-remap test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe test-launcher-cli test-save-editor test-perfmon
+test: test-layout test-imports test-lift test-gen test-runtime test-boot-stubs test-ui-backend test-frame test-rt-save-png test-output-scale test-settings test-hid-remap test-controller-icons test-fs-service test-fs-cmd22 test-fs-cmd51 test-hid-service test-vi-service test-nvdrv-service test-audio-service test-set-service test-binder-hle test-hle-binding test-nvn-program-bind test-tex-geometry test-kernel test-trace test-probe test-launcher-cli test-save-editor test-perfmon

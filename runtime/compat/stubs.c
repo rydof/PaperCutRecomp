@@ -96,7 +96,8 @@ STUB(glyphs_apply_layout);
 STUB(glyphs_console);
 STUB(glyphs_draw_layout);
 STUB(glyphs_draw_sheet);
-STUB(glyphs_generation);
+uint32_t input_glyph_gen(void);
+uint32_t glyphs_generation(void) { return input_glyph_gen(); }
 STUB(glyphs_is_layout_icon);
 STUB(glyphs_sheet_known);
 STUB(hw_illust_draw);

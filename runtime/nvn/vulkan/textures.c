@@ -16,6 +16,8 @@
 #include "shaders.h"
 #include "compat/settings.h"
 #include "../astc.h"
+#include "../controller_icons.h"
+#include "../../rt.h"
 #include "compat/perfcount.h"
 #include "compat/glyphs.h"
 #include "compat/hw_illust.h"
@@ -1759,6 +1761,93 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
     bool linear = nvn_texture_flags_pitch(t->flags);
     uint64_t layer_size = linear ? t->stride * (t->layout.height ? t->layout.height : 1) : tegra_layer_size(&t->layout);
     uint32_t levels = t->layout.levels < b->levels ? t->layout.levels : b->levels;
+    if ((level_mask & 1u) && controller_icons_has_dim(t->width, t->height, t->format)) {
+        LevelLayout l0 = tegra_level(&t->layout, 0);
+        uint32_t row0 = l0.wb * fi->bpb;
+        uint64_t sz0 = (uint64_t)row0 * l0.hb * l0.d;
+        uint8_t *lin0 = malloc(sz0);
+        if (lin0) {
+            const uint8_t *src0 = (const uint8_t *)(uintptr_t)t->addr + l0.offset;
+            if (linear) {
+                for (uint32_t y = 0; y < l0.hb; y++)
+                    memcpy(lin0 + (uint64_t)y * row0, src0 + (uint64_t)y * (t->stride ? t->stride : row0), row0);
+            } else {
+                tegra_deswizzle(src0, lin0, l0.wb, l0.hb, l0.d, fi->bpb, l0.block_height_log2, l0.block_depth_log2);
+            }
+            uint64_t h0 = controller_icons_fnv1a_64(lin0, sz0);
+            const ControllerAtlasEntry *atlas = controller_icons_match(t->width, t->height, t->format, h0);
+            if (atlas) {
+                b->glyph_gen = glyphs_generation();
+                int ctrl_type = input_effective_controller_type();
+                if (ctrl_type != CTRL_JOYCON) {
+                    VkFormat target_fmt = (b->format == VK_FORMAT_BC3_SRGB_BLOCK || b->format == VK_FORMAT_R8G8B8A8_SRGB)
+                                              ? VK_FORMAT_R8G8B8A8_SRGB
+                                              : VK_FORMAT_R8G8B8A8_UNORM;
+                    if (b->format != target_fmt) {
+                        if (b->image) vmaDestroyImage(g_vk.vma, b->image, b->mem);
+                        b->image = VK_NULL_HANDLE;
+                        b->mem = VK_NULL_HANDLE;
+                        b->format = target_fmt;
+                        VkImageCreateInfo ci = {
+                            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+                            .imageType = VK_IMAGE_TYPE_2D,
+                            .format = target_fmt,
+                            .extent = { t->width, t->height, 1 },
+                            .mipLevels = b->levels,
+                            .arrayLayers = b->layers,
+                            .samples = VK_SAMPLE_COUNT_1_BIT,
+                            .tiling = VK_IMAGE_TILING_OPTIMAL,
+                            .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                            .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+                        };
+                        VmaAllocationCreateInfo ai = { .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE };
+                        VK_CHECK(vmaCreateImage(g_vk.vma, &ci, &ai, &b->image, &b->mem, NULL));
+                        VkImageMemoryBarrier bar = {
+                            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                            .srcAccessMask = 0,
+                            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+                            .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+                            .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                            .image = b->image,
+                            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, b->levels, 0, b->layers },
+                        };
+                        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &bar);
+                    }
+                    uint64_t out_bytes = (uint64_t)t->width * t->height * 4;
+                    VkSpan s = vk_transient(out_bytes, 16);
+                    if (controller_icons_patch_atlas(atlas, lin0, sz0, (uint8_t *)s.ptr, ctrl_type)) {
+                        VkBufferImageCopy rg = {
+                            .bufferOffset = s.off,
+                            .bufferRowLength = t->width,
+                            .bufferImageHeight = t->height,
+                            .imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 },
+                            .imageExtent = { t->width, t->height, 1 },
+                        };
+                        rec_CmdCopyBufferToImage(cb, s.buf, b->image, VK_IMAGE_LAYOUT_GENERAL, 1, &rg);
+                        if (b->levels > 1) {
+                            int32_t mw = (int32_t)t->width, mh = (int32_t)t->height;
+                            for (uint32_t ml = 1; ml < b->levels; ml++) {
+                                int32_t nw = mw > 1 ? mw / 2 : 1;
+                                int32_t nh = mh > 1 ? mh / 2 : 1;
+                                VkImageBlit blit = {
+                                    .srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, ml - 1, 0, 1 },
+                                    .srcOffsets = { {0, 0, 0}, {mw, mh, 1} },
+                                    .dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, ml, 0, 1 },
+                                    .dstOffsets = { {0, 0, 0}, {nw, nh, 1} },
+                                };
+                                rec_CmdBlitImage(cb, b->image, VK_IMAGE_LAYOUT_GENERAL, b->image, VK_IMAGE_LAYOUT_GENERAL, 1, &blit, VK_FILTER_LINEAR);
+                                mw = nw;
+                                mh = nh;
+                            }
+                        }
+                        free(lin0);
+                        return;
+                    }
+                }
+            }
+            free(lin0);
+        }
+    }
     for (uint32_t layer = 0; layer < layers; layer++) {
         for (uint32_t lv = 0; lv < levels; lv++) {
             if (!((level_mask >> lv) & 1)) continue;
