@@ -137,6 +137,8 @@ typedef struct TexBackend {
     VkFormat view_fmt[2];    // (g_vk.lean_usage) the only formats its views may have; nview_fmt 0: any compatible one
     uint8_t nview_fmt;
     uint64_t data_hash, sample_hash, checked_frame, full_frame;
+    uint16_t stable_checks;
+    uint32_t next_check_frame;
     TexWW ww;
     bool scalable, presented;
     bool cleared_new;            // made zeroed (create_image): float, scaled and depth targets

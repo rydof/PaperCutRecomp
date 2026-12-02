@@ -673,7 +673,13 @@ static void thread_start(KThread *t) {
     pthread_attr_t attr;
     pthread_attr_init(&attr);
 #ifndef _WIN32
-    pthread_attr_setstacksize(&attr, 256ull << 20);  // guest recursion runs on the host stack
+    static size_t stack_bytes = 0;
+    if (!stack_bytes) {
+        const char *env = getenv("PAPERCUT_THREAD_STACK_MB");
+        unsigned long mb = env && *env ? strtoul(env, NULL, 10) : 0;
+        stack_bytes = (mb > 0 ? mb : 16ul) << 20;
+    }
+    pthread_attr_setstacksize(&attr, stack_bytes);  // guest recursion runs on the host stack
 #else
     // (the same 256 MB, as the program's default stack reservation: Makefile, --stack. winpthreads hands a stack size to
     // Windows as memory to commit up front, and 43 threads committed 11 GB that no thread ever touched - half of the

@@ -4350,7 +4350,7 @@ static VkResult make_graphics(const PipeState *s, StageBuild *v, StageBuild *f, 
                                                  .pLibraries = libs};
             VkGraphicsPipelineCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, .pNext = &li, .layout = layout};
             *out = VK_NULL_HANDLE;
-            VkResult r = vkCreateGraphicsPipelines(g_vk.dev, VK_NULL_HANDLE, 1, &pi, NULL, out);
+            VkResult r = vkCreateGraphicsPipelines(g_vk.dev, g_vk.pcache, 1, &pi, NULL, out);
             if (r == VK_SUCCESS) return r;
             static int n;
             if (n++ < 10) LOG("[vk] pipeline link failed: %d (made whole)\n", r);

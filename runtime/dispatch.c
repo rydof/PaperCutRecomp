@@ -226,8 +226,9 @@ void rt_dispatch(Cpu *c) {
     }
     static __thread struct { uint64_t addr; GuestFn fn; } tls_cache[8192];
     static __thread uint32_t tls_gen;
-    uint32_t gen = __atomic_load_n(&g_dispatch_gen, __ATOMIC_ACQUIRE);
+    uint32_t gen = __atomic_load_n(&g_dispatch_gen, __ATOMIC_RELAXED);
     if (__builtin_expect(tls_gen != gen, 0)) {
+        gen = __atomic_load_n(&g_dispatch_gen, __ATOMIC_ACQUIRE);
         memset(tls_cache, 0, sizeof tls_cache);
         tls_gen = gen;
     }

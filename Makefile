@@ -35,7 +35,16 @@ PYTHON ?= $(if $(wildcard tools/venv/bin/python),tools/venv/bin/python,python3)
 GEN ?= generated
 CC = clang
 CFLAGS ?= -O2 -g
-GAME_CFLAGS ?= -O2 -march=native -fPIC -fno-strict-aliasing -fwrapv
+NATIVE ?= 0
+UNAME_M := $(shell uname -m)
+ifeq ($(NATIVE),1)
+ARCH_FLAGS := -march=native
+else ifeq ($(UNAME_M),x86_64)
+ARCH_FLAGS := -march=x86-64-v2
+else
+ARCH_FLAGS :=
+endif
+GAME_CFLAGS ?= -O2 $(ARCH_FLAGS) -fPIC -fno-strict-aliasing -fwrapv
 # Unit tests link individual runtime files: compile probe hooks out so they need no runtime-wide stubs.
 TRACE_OFF = -DPAPERCUT_TRACE=0
 SDL3_CFLAGS := $(shell pkg-config --cflags sdl3 2>/dev/null)

@@ -1503,7 +1503,9 @@ static void upload_texture(NvnTexture *t, TexBackend *b, bool written) {
             full = true;
         }
     }
-    if (!full && frame - b->full_frame >= 120 && full_hash_budget >= total) { full = true; full_hash_budget -= total; }
+    uint32_t interval = 120u << (b->stable_checks < 3 ? b->stable_checks : 3);
+    bool due = ww ? (frame - b->full_frame >= 120) : (frame >= b->next_check_frame && frame - b->full_frame >= interval);
+    if (!full && due && full_hash_budget >= total) { full = true; full_hash_budget -= total; }
     if (!full) {
         prof_tex_samples++;
         SW_TALLY("tex/sampled");
@@ -1518,8 +1520,16 @@ static void upload_texture(NvnTexture *t, TexBackend *b, bool written) {
     uint64_t h = hash_full(mem, total);
     b->full_frame = frame;
     if (!armed) b->sample_hash = fnv_sample(mem, total);
-    if (b->uploaded && h == b->data_hash) return;
+    if (b->uploaded && h == b->data_hash) {
+        if (!ww) {
+            if (b->stable_checks < 3) b->stable_checks++;
+            b->next_check_frame = (uint32_t)frame + (120u << b->stable_checks);
+        }
+        return;
+    }
     if (b->uploaded && h != b->data_hash && !written) b->dynamic = true;
+    b->stable_checks = 0;
+    b->next_check_frame = (uint32_t)frame + 120u;
     b->data_hash = h;
     b->uploaded = true;
     perfcount_add(PC_TEX_BYTES, total);
@@ -2034,7 +2044,11 @@ TexBackend *vk_tex(NvnTexture *t, bool for_render) {
     if (!for_render && !b->gpu_owned && vk_trace_tex(t))  // (CPU-owned: guest memory is uploaded when it changed)
         vk_trace_event(t, 1, NULL, 0, "use: CPU-owned, uploaded %d dynamic %d", b->uploaded, b->dynamic);
     if (b->pending_rgba) upload_pending(b);
-    if (b->glyph_gen && b->glyph_gen != glyphs_generation()) upload_levels(t, b, 1);  // (button icons: other device)
+    if (b->glyph_gen && b->glyph_gen != glyphs_generation()) {
+        b->stable_checks = 0;
+        b->next_check_frame = 0;
+        upload_levels(t, b, 1);  // (button icons: other device)
+    }
     if (b->text_wait && b->text_wait != text_redraw_generation()) {  // (a font sheet: outlines made since, text_redraw.c)
         b->text_wait = 0;
         upload_levels(t, b, ~0u);
@@ -2393,7 +2407,7 @@ static bool bc4d_init(void) {
                                       .stage = {.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
                                                 .stage = VK_SHADER_STAGE_COMPUTE_BIT, .module = m, .pName = "main"},
                                       .layout = g_bc4d.pl};
-    VkResult r = vkCreateComputePipelines(g_vk.dev, VK_NULL_HANDLE, 1, &ci, NULL, &g_bc4d.pipe);
+    VkResult r = vkCreateComputePipelines(g_vk.dev, g_vk.pcache, 1, &ci, NULL, &g_bc4d.pipe);
     vkDestroyShaderModule(g_vk.dev, m, NULL);
     if (r != VK_SUCCESS) goto fail;
     g_bc4d.ok = true;

@@ -1922,7 +1922,7 @@ static bool hdr_pipeline(VkFormat fmt) {
                                            .pStages = st, .pVertexInputState = &vi, .pInputAssemblyState = &ia,
                                            .pViewportState = &vp, .pRasterizationState = &rs, .pMultisampleState = &ms,
                                            .pColorBlendState = &cb, .pDynamicState = &ds, .layout = hdr_layout};
-        if (vkCreateGraphicsPipelines(g_vk.dev, VK_NULL_HANDLE, 1, &gi, NULL, &hdr_pipe) != VK_SUCCESS) hdr_pipe = VK_NULL_HANDLE;
+        if (vkCreateGraphicsPipelines(g_vk.dev, g_vk.pcache, 1, &gi, NULL, &hdr_pipe) != VK_SUCCESS) hdr_pipe = VK_NULL_HANDLE;
     }
     if (vs) vkDestroyShaderModule(g_vk.dev, vs, NULL);
     if (fs) vkDestroyShaderModule(g_vk.dev, fs, NULL);
@@ -2659,7 +2659,7 @@ static VkPipeline hdr_fullscreen_pipe(const char *fs, bool blend) {
                                        .pRasterizationState = &rs, .pMultisampleState = &ms, .pDepthStencilState = &dss,
                                        .pColorBlendState = &cb, .pDynamicState = &ds, .layout = layout};
     VkPipeline p = VK_NULL_HANDLE;
-    if (vkCreateGraphicsPipelines(g_vk.dev, VK_NULL_HANDLE, 1, &gi, NULL, &p) != VK_SUCCESS) p = VK_NULL_HANDLE;
+    if (vkCreateGraphicsPipelines(g_vk.dev, g_vk.pcache, 1, &gi, NULL, &p) != VK_SUCCESS) p = VK_NULL_HANDLE;
     vkDestroyShaderModule(g_vk.dev, vs, NULL);
     vkDestroyShaderModule(g_vk.dev, fm, NULL);
     return p;
