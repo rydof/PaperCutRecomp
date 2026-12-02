@@ -1778,7 +1778,10 @@ bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer
     if (b->format != target_fmt) {
         views_forget(b);
         texmem_forget(b);
-        if (b->image) vk_defer_image(b->image, b->mem);
+        if (b->image) {
+            vk_hdr_image_gone(b->image);
+            vk_defer_image(b->image, b->mem);
+        }
         b->image = VK_NULL_HANDLE;
         b->mem = VK_NULL_HANDLE;
         b->format = target_fmt;
@@ -1796,16 +1799,7 @@ bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer
         };
         VmaAllocationCreateInfo ai = { .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE };
         VK_CHECK(vmaCreateImage(g_vk.vma, &ci, &ai, &b->image, &b->mem, NULL));
-        VkImageMemoryBarrier bar = {
-            .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-            .srcAccessMask = 0,
-            .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
-            .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-            .newLayout = VK_IMAGE_LAYOUT_GENERAL,
-            .image = b->image,
-            .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, b->levels, 0, b->layers },
-        };
-        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &bar);
+        vk_image_init_layout(cb, b->image, VK_IMAGE_ASPECT_COLOR_BIT);
     }
     uint64_t out_bytes = (uint64_t)t->width * t->height * 4;
     VkSpan s = vk_transient(out_bytes, 16);
