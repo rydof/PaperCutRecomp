@@ -22,6 +22,8 @@ TARGET_TEXTURE_PATTERNS = [
     r"^SpriteAtlasTexture-Atlas_ui_ButtonsOverlayScreenPrefab-",
     r"^SpriteAtlasTexture-Atlas_ui_1-2Buttons-",
     r"^SpriteAtlasTexture-Atlas_ui_1-4Buttons-",
+    r"^SpriteAtlasTexture-Atlas_shared \(Group 0\)-",
+    r"^SpriteAtlasTexture-Atlas_ui_shared-",
     r"^button icon0030$",
     r"^button icon0031$",
     r"^button icon0032$",
@@ -320,9 +322,17 @@ def classify_sprite_role(name: str) -> str:
             26: "ROLE_BTN_ZL",
             27: "ROLE_BTN_ZR",
             30: "ROLE_STICK_L",
+            31: "ROLE_STICK_L",
             32: "ROLE_STICK_R",
             33: "ROLE_STICK_L",
+            34: "ROLE_STICK_L",
             35: "ROLE_STICK_R",
+            36: "ROLE_STICK_L",
+            37: "ROLE_STICK_L",
+            38: "ROLE_STICK_L",
+            39: "ROLE_STICK_L",
+            40: "ROLE_STICK_L_CLICK",
+            41: "ROLE_STICK_L_CLICK",
             42: "ROLE_STICK_L_CLICK",
             43: "ROLE_STICK_L_CLICK",
             44: "ROLE_STICK_R_CLICK",
@@ -350,6 +360,18 @@ def classify_sprite_role(name: str) -> str:
         return "ROLE_BTN_Y"
     if n == "button icon0037":
         return "ROLE_BTN_X"
+    if n == "button icon0035":
+        return "ROLE_BTN_L"
+    if n == "button icon0038":
+        return "ROLE_BTN_B"
+    if n == "button icon0039":
+        return "ROLE_BTN_A"
+    if n == "button iconsl":
+        return "ROLE_BTN_SL"
+    if n == "button icon0008":
+        return "ROLE_BTN_A"
+    if n == "button icon0008 - copy (2)":
+        return "ROLE_BTN_B"
 
     if "pp_line_" in n:
         return "ROLE_UNKNOWN"
@@ -394,7 +416,7 @@ def write_header(
     used_pids = {s["tex_path_id"] for s, _ in emitted_sprites}
     sorted_tex = sorted(
         (t for t in textures.values() if t["path_id"] in used_pids),
-        key=lambda t: t["name"],
+        key=lambda t: (t["name"], t["path_id"]),
     )
     tex_index = {t["path_id"]: i for i, t in enumerate(sorted_tex)}
 
