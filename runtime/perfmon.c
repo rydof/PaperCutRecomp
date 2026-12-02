@@ -279,6 +279,21 @@ void perfmon_snapshot(PerfStats *out) {
             samples[i] = v;
         }
     }
+    if (s_last_frame_ns != 0) {
+        uint64_t now = plat_now_ns();
+        if (now > s_last_frame_ns) {
+            float stall_ms = (float)((double)(now - s_last_frame_ns) / 1000000.0);
+            if (stall_ms > 500.0f && stall_ms <= (float)PERF_MAX_FRAME_MS) {
+                if (count < PERF_HISTORY) {
+                    out->frame_ms[count] = stall_ms;
+                    samples[count] = stall_ms;
+                    count++;
+                } else {
+                    samples[count - 1] = stall_ms;
+                }
+            }
+        }
+    }
     snprintf(out->gpu_name, sizeof(out->gpu_name), "%s", s_gpu_name);
     pthread_mutex_unlock(&s_mu);
 

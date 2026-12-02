@@ -10728,8 +10728,11 @@ static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, 
     if (oh > 16384) oh = 16384;
     // The HDR picture is linear float: FSR 1's EASU/RCAS expect a gamma-encoded signal, so it stays off there.
     bool hdr_src = b->format == VK_FORMAT_R16G16B16A16_SFLOAT;
-    bool fsr = !hdr_src && g_settings.upscaler == UPSCALE_FSR1 && (ow > b->width + 1 || oh > b->height + 1);  // (an upscale only)
-    if (!smaa && !fsr) return v;
+    bool fsr1_mode = g_settings.upscaler == UPSCALE_FSR1 ||
+                     ((g_settings.upscaler == UPSCALE_FSR3 || g_settings.upscaler == UPSCALE_DLSS) && !mvec_enabled());
+    bool fsr = !hdr_src && fsr1_mode && (ow > b->width + 1 || oh > b->height + 1);  // (an upscale only)
+    bool sharp = !hdr_src && !fsr && g_settings.sharpening > 0;
+    if (!smaa && !fsr && !sharp) return v;
     extern void vk_frame_suspend(void);
     extern void vk_frame_resume(void);
     vk_frame_suspend();
@@ -10753,8 +10756,16 @@ static VkImageView post_process(VkCommandBuffer cb, TexBackend *b, double ow_d, 
         float pe[8] = {iw / ow, ih / oh, 0.5f * iw / ow - 0.5f, 0.5f * ih / oh - 0.5f, iw, ih};
         VkImageView ei[3] = {v};
         post_pass(cb, "easu.frag", ei, 1, e, pe, false);
-        float pr[8] = {exp2f(-0.2f), 0, 0, 0, (float)ow, (float)oh};  // (sharpness 0.2 stops: AMD's default)
+        float sh = g_settings.sharpening > 0 ? (float)g_settings.sharpening / 10.0f : 0.9f;
+        float pr[8] = {exp2f(-(2.0f - 2.0f * sh)), 0, 0, 0, (float)ow, (float)oh};
         VkImageView ri_[3] = {post_view(e)};
+        post_pass(cb, "rcas.frag", ri_, 1, r, pr, false);
+        v = post_view(r);
+    } else if (sharp) {
+        TexBackend *r = post_image(4, b->width, b->height, VK_FORMAT_R8G8B8A8_UNORM);
+        float sh = (float)g_settings.sharpening / 10.0f;
+        float pr[8] = {exp2f(-(2.0f - 2.0f * sh)), 0, 0, 0, (float)b->width, (float)b->height};
+        VkImageView ri_[3] = {v};
         post_pass(cb, "rcas.frag", ri_, 1, r, pr, false);
         v = post_view(r);
     }

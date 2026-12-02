@@ -16,6 +16,8 @@ typedef struct {
     uint64_t level0_fnv1a_64;
 } ControllerAtlasEntry;
 
+uint64_t controller_icons_fnv1a_64_update(uint64_t h, const void *data, size_t len);
+
 uint64_t controller_icons_fnv1a_64(const void *data, size_t len);
 
 bool controller_icons_has_dim(uint32_t w, uint32_t h, uint32_t nvn_fmt);

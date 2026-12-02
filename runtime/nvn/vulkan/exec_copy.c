@@ -90,6 +90,54 @@ void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
     VkCommandBuffer cb = vk_cmd();
     vk_full_barrier(cb);
     uint64_t out_row = (uint64_t)wb * out_bpb;
+    if (level == 0 && rg[0] == 0 && rg[1] == 0 && rg[3] == (int32_t)t->width && rg[4] == (int32_t)t->height &&
+        nz == 1 && controller_icons_has_dim(t->width, t->height, t->format)) {
+        const uint8_t *src_ptr = (const uint8_t *)(uintptr_t)src;
+        bool contiguous = (out_bpb == fi->bpb && row == out_row);
+        bool match = (b->icon_atlas != NULL);
+        if (!match) {
+            uint64_t h0 = 0xcbf29ce484222325ULL;
+            if (contiguous) {
+                h0 = controller_icons_fnv1a_64_update(h0, src_ptr, out_row * hb);
+            } else {
+                uint8_t *tmp_row = (uint8_t *)malloc(out_row);
+                if (tmp_row) {
+                    for (uint32_t y = 0; y < hb; y++) {
+                        const uint8_t *sr = src_ptr + (uint64_t)y * row;
+                        if (out_bpb == fi->bpb) {
+                            h0 = controller_icons_fnv1a_64_update(h0, sr, out_row);
+                        } else {
+                            for (uint32_t x = 0; x < wb; x++) {
+                                memcpy(tmp_row + x * 4, sr + x * 3, 3);
+                                tmp_row[x * 4 + 3] = 255;
+                            }
+                            h0 = controller_icons_fnv1a_64_update(h0, tmp_row, out_row);
+                        }
+                    }
+                    free(tmp_row);
+                }
+            }
+            match = (controller_icons_match(t->width, t->height, t->format, h0) != NULL);
+        }
+        if (match) {
+            if (contiguous) {
+                if (vk_try_patch_controller_atlas(t, b, cb, src_ptr, out_row * hb)) return;
+            } else {
+                uint8_t *lin0 = (uint8_t *)malloc(out_row * hb);
+                if (lin0) {
+                    for (uint32_t y = 0; y < hb; y++) {
+                        const uint8_t *sr = src_ptr + (uint64_t)y * row;
+                        uint8_t *dr = lin0 + (uint64_t)y * out_row;
+                        if (out_bpb == fi->bpb) memcpy(dr, sr, out_row);
+                        else for (uint32_t x = 0; x < wb; x++) { memcpy(dr + x * 4, sr + x * 3, 3); dr[x * 4 + 3] = 255; }
+                    }
+                    bool patched = vk_try_patch_controller_atlas(t, b, cb, lin0, out_row * hb);
+                    free(lin0);
+                    if (patched) return;
+                }
+            }
+        }
+    }
     VkSpan s = vk_transient(out_row * hb * nz, 16);
     for (uint32_t z = 0; z < nz; z++)
         for (uint32_t y = 0; y < hb; y++) {
@@ -98,10 +146,6 @@ void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
             if (out_bpb == fi->bpb) memcpy(dr, sr, out_row);
             else for (uint32_t x = 0; x < wb; x++) { memcpy(dr + x * 4, sr + x * 3, 3); dr[x * 4 + 3] = 255; }
         }
-    if (level == 0 && rg[0] == 0 && rg[1] == 0 && rg[3] == (int32_t)t->width && rg[4] == (int32_t)t->height &&
-        nz == 1 && controller_icons_has_dim(t->width, t->height, t->format)) {
-        if (vk_try_patch_controller_atlas(t, b, cb, (const uint8_t *)s.ptr, out_row * hb)) return;
-    }
     float tsx = 1.0f, tsy = 1.0f;
     renderer_texture_scale(t, &tsx, &tsy);
     if (b->scalable && (b->width != t->width || b->height != t->height) && level == 0 &&

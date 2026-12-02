@@ -1802,20 +1802,27 @@ bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer
         vk_image_init_layout(cb, b->image, VK_IMAGE_ASPECT_COLOR_BIT);
     }
     uint64_t out_bytes = (uint64_t)t->width * t->height * 4;
-    VkSpan s = vk_transient(out_bytes, 16);
+    uint8_t *rgba = (uint8_t *)malloc(out_bytes);
+    if (!rgba) return false;
     bool ok = false;
     if (ctrl_type == CTRL_JOYCON) {
         if (atlas->nvn_format == 0x44u) {
-            controller_icons_decode_bc3(lin0, t->width, t->height, (uint8_t *)s.ptr);
+            controller_icons_decode_bc3(lin0, t->width, t->height, rgba);
             ok = true;
         } else if (sz0 >= out_bytes) {
-            memcpy(s.ptr, lin0, out_bytes);
+            memcpy(rgba, lin0, out_bytes);
             ok = true;
         }
     } else {
-        ok = controller_icons_patch_atlas(atlas, lin0, sz0, (uint8_t *)s.ptr, ctrl_type);
+        ok = controller_icons_patch_atlas(atlas, lin0, sz0, rgba, ctrl_type);
     }
-    if (!ok) return false;
+    if (!ok) {
+        free(rgba);
+        return false;
+    }
+    VkSpan s = vk_transient(out_bytes, 16);
+    memcpy(s.ptr, rgba, out_bytes);
+    free(rgba);
 
     vk_full_barrier(cb);
     VkBufferImageCopy rg = {
@@ -1859,7 +1866,11 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
     bool linear = nvn_texture_flags_pitch(t->flags);
     uint64_t layer_size = linear ? t->stride * (t->layout.height ? t->layout.height : 1) : tegra_layer_size(&t->layout);
     uint32_t levels = t->layout.levels < b->levels ? t->layout.levels : b->levels;
-    if ((level_mask & 1u) && controller_icons_has_dim(t->width, t->height, t->format)) {
+    uint8_t *cached_lin0 = NULL;
+    uint64_t cached_sz0 = 0;
+    if ((level_mask & 1u) && (!b->icon_checked || b->icon_atlas) &&
+        controller_icons_has_dim(t->width, t->height, t->format)) {
+        b->icon_checked = true;
         LevelLayout l0 = tegra_level(&t->layout, 0);
         uint32_t row0 = l0.wb * fi->bpb;
         uint64_t sz0 = (uint64_t)row0 * l0.hb * l0.d;
@@ -1876,9 +1887,12 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
                 free(lin0);
                 return;
             }
-            free(lin0);
+            cached_lin0 = lin0;
+            cached_sz0 = sz0;
         }
     }
+    static __thread uint8_t *deswiz_scratch = NULL;
+    static __thread uint64_t deswiz_scratch_cap = 0;
     for (uint32_t layer = 0; layer < layers; layer++) {
         for (uint32_t lv = 0; lv < levels; lv++) {
             if (!((level_mask >> lv) & 1)) continue;
@@ -1901,7 +1915,13 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
                 if (linear) for (uint32_t y = 0; y < l.hb; y++) memcpy(blocks + (uint64_t)y * l.wb * 8, src + (uint64_t)y * t->stride, l.wb * 8);
                 else tegra_deswizzle(src, blocks, l.wb, l.hb, 1, 8, l.block_height_log2, l.block_depth_log2);
                 uint32_t pw = l.wb * 4, ph = l.hb * 4;
-                VkSpan s = vk_transient((uint64_t)pw * ph, 16);
+                uint64_t bc4_bytes = (uint64_t)pw * ph;
+                VkSpan s = vk_transient(bc4_bytes, 16);
+                if (deswiz_scratch_cap < bc4_bytes) {
+                    uint8_t *p = realloc(deswiz_scratch, bc4_bytes);
+                    if (p) { deswiz_scratch = p; deswiz_scratch_cap = bc4_bytes; }
+                }
+                uint8_t *bc4_dst = (deswiz_scratch && deswiz_scratch_cap >= bc4_bytes) ? deswiz_scratch : (uint8_t *)s.ptr;
                 bool sn = t->format == 0x4A;
                 for (uint32_t by = 0; by < l.hb; by++)
                     for (uint32_t bx = 0; bx < l.wb; bx++) {
@@ -1921,9 +1941,10 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
                         for (int i = 0; i < 6; i++) bits |= (uint64_t)k[2 + i] << (8 * i);
                         for (int i = 0; i < 16; i++) {
                             int v = pal[(bits >> (3 * i)) & 7];
-                            ((uint8_t *)s.ptr)[(uint64_t)(by * 4 + i / 4) * pw + bx * 4 + i % 4] = (uint8_t)v;
+                            bc4_dst[(uint64_t)(by * 4 + i / 4) * pw + bx * 4 + i % 4] = (uint8_t)v;
                         }
                     }
+                if (bc4_dst != (uint8_t *)s.ptr) memcpy(s.ptr, bc4_dst, bc4_bytes);
                 free(blocks);
                 static int nup;
                 if (nup++ < 20) LOG("[vk] BC4 upload %ux%u level %u layer %u: first texels %02x %02x %02x %02x\n", l.w, l.h, lv, layer,
@@ -1970,16 +1991,30 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
             // The checks below read every texel, and s.ptr is memory for the GPU, very slow to read: the first menu opened
             // spent 284 ms in hw_illust_which and 55 ms in glyphs_apply on it. Those textures go through normal memory.
             uint8_t *mapped = NULL;
-            if (lv == 0 && layer == 0 && !expand &&
-                (t->format == 0x01 || t->format == 0x0D || (t->format == 0x49 && t->width == 256 && t->height == 1024))) {
-                uint8_t *m = malloc(sz);
-                if (m) mapped = lin, lin = m;
-            }
-            const uint8_t *src = (const uint8_t *)(uintptr_t)t->addr + layer * layer_size + l.offset;
-            if (linear) {
-                for (uint32_t y = 0; y < l.hb; y++) memcpy(lin + (uint64_t)y * row, src + (uint64_t)y * (t->stride ? t->stride : row), row);
+            if (layer == 0 && lv == 0 && cached_lin0 && !expand && sz <= cached_sz0) {
+                lin = cached_lin0;
+                mapped = s.ptr;
             } else {
-                tegra_deswizzle(src, lin, l.wb, l.hb, l.d, fi->bpb, l.block_height_log2, l.block_depth_log2);
+                if (lv == 0 && layer == 0 && !expand &&
+                    (t->format == 0x01 || t->format == 0x0D || (t->format == 0x49 && t->width == 256 && t->height == 1024))) {
+                    uint8_t *m = malloc(sz);
+                    if (m) mapped = lin, lin = m;
+                } else if (!expand && !mapped && !linear && sz >= 16384) {
+                    if (deswiz_scratch_cap < sz) {
+                        uint8_t *p = realloc(deswiz_scratch, sz);
+                        if (p) { deswiz_scratch = p; deswiz_scratch_cap = sz; }
+                    }
+                    if (deswiz_scratch && deswiz_scratch_cap >= sz) {
+                        mapped = lin;
+                        lin = deswiz_scratch;
+                    }
+                }
+                const uint8_t *src = (const uint8_t *)(uintptr_t)t->addr + layer * layer_size + l.offset;
+                if (linear) {
+                    for (uint32_t y = 0; y < l.hb; y++) memcpy(lin + (uint64_t)y * row, src + (uint64_t)y * (t->stride ? t->stride : row), row);
+                } else {
+                    tegra_deswizzle(src, lin, l.wb, l.hb, l.d, fi->bpb, l.block_height_log2, l.block_depth_log2);
+                }
             }
             if (lv == 0 && layer == 0 && t->format == 0x49 && t->pool &&  // (the game's button glyphs: device icons)
                 glyphs_apply(t->addr, t->pool->storage, t->pool->storage + t->pool->size, t->format, t->width,
@@ -1998,7 +2033,12 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
             }
             if (mapped) {
                 memcpy(mapped, lin, sz);
-                free(lin);
+                if (lin == cached_lin0) {
+                    free(cached_lin0);
+                    cached_lin0 = NULL;
+                } else if (lin != deswiz_scratch) {
+                    free(lin);
+                }
                 lin = mapped;
             }
             if (t->target == 2 && lv == 0 && getenv("PAPERCUT_DUMP_TEX3D")) {  // (debugging) 3D texels as uploaded
@@ -2043,6 +2083,7 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
                 rec_CmdCopyBufferToImage(cb, s.buf, b->image, VK_IMAGE_LAYOUT_GENERAL, 1, &rg);
         }
     }
+    free(cached_lin0);
 }
 
 // (debugging) PAPERCUT_TRACE_TEX=<w>x<h>[,<w>x<h>...] or all: textures keep a history of their last writes (draws

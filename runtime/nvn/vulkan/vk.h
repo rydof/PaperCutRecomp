@@ -163,6 +163,7 @@ typedef struct TexBackend {
     bool heart_half;             // the HUD's half heart, HEART_SCALE times wider on upload (textures.c)
     uint32_t glyph_gen;          // a button glyph sheet (runtime/nvn/glyphs.c): the icons it was uploaded with
     const void *icon_atlas;      // matched ControllerAtlasEntry* for live re-patching
+    bool icon_checked;           // level-0 already checked against controller_icons
     uint8_t *icon_orig_l0;       // cached original level-0 bytes
     size_t icon_orig_size;
     uint8_t glyph_scale;         // Sharper text: that sheet drawn this much larger on upload (glyphs_draw_sheet); 0: not

@@ -24,14 +24,17 @@ static void ensure_entries_init(void) {
     s_entries_init = true;
 }
 
-uint64_t controller_icons_fnv1a_64(const void *data, size_t len) {
+uint64_t controller_icons_fnv1a_64_update(uint64_t h, const void *data, size_t len) {
     const uint8_t *p = (const uint8_t *)data;
-    uint64_t h = 0xcbf29ce484222325ULL;
     for (size_t i = 0; i < len; i++) {
         h ^= p[i];
         h *= 0x100000001b3ULL;
     }
     return h;
+}
+
+uint64_t controller_icons_fnv1a_64(const void *data, size_t len) {
+    return controller_icons_fnv1a_64_update(0xcbf29ce484222325ULL, data, len);
 }
 
 bool controller_icons_has_dim(uint32_t w, uint32_t h, uint32_t nvn_fmt) {
@@ -178,62 +181,97 @@ static void blend_pixel(Canvas *c, int lx, int ly, Color4 src, float cov) {
     dst[3] = (uint8_t)clampf(out_a * 255.0f + 0.5f, 0.0f, 255.0f);
 }
 
-static float sd_circle(float px, float py, float cx, float cy, float r) {
-    float dx = px - cx, dy = py - cy;
-    return sqrtf(dx * dx + dy * dy) - r;
+static inline void blend_pixel_fast(uint8_t *dst, Color4 src, float cov) {
+    float sa = (src.a * (1.0f / 255.0f)) * cov;
+    if (sa <= 0.001f) return;
+    if (sa >= 0.999f) {
+        dst[0] = src.r;
+        dst[1] = src.g;
+        dst[2] = src.b;
+        dst[3] = 255;
+        return;
+    }
+    float inv_sa = 1.0f - sa;
+    float da = dst[3] * (1.0f / 255.0f);
+    float out_a = sa + da * inv_sa;
+    if (out_a <= 0.0001f) return;
+    float inv_out_a = 1.0f / out_a;
+    float w_dst = da * inv_sa;
+    dst[0] = (uint8_t)clampf(((float)src.r * sa + (float)dst[0] * w_dst) * inv_out_a + 0.5f, 0.0f, 255.0f);
+    dst[1] = (uint8_t)clampf(((float)src.g * sa + (float)dst[1] * w_dst) * inv_out_a + 0.5f, 0.0f, 255.0f);
+    dst[2] = (uint8_t)clampf(((float)src.b * sa + (float)dst[2] * w_dst) * inv_out_a + 0.5f, 0.0f, 255.0f);
+    dst[3] = (uint8_t)clampf(out_a * 255.0f + 0.5f, 0.0f, 255.0f);
 }
 
-static float sd_round_rect(float px, float py, float cx, float cy, float hw, float hh, float r) {
-    float qx = fabsf(px - cx) - (hw - r);
-    float qy = fabsf(py - cy) - (hh - r);
-    float mx = qx > 0.0f ? qx : 0.0f;
-    float my = qy > 0.0f ? qy : 0.0f;
-    float inside = qx > qy ? qx : qy;
-    return sqrtf(mx * mx + my * my) + (inside < 0.0f ? inside : 0.0f) - r;
-}
-
-static void draw_sdf_paper(Canvas *c, float (*sdf_fn)(float, float, void *), void *ud,
-                           Color4 fill, float outline_px, bool drop_shadow) {
-    for (uint32_t y = 0; y < c->rh; y++) {
-        for (uint32_t x = 0; x < c->rw; x++) {
+static void fill_circle(Canvas *c, float cx, float cy, float r, Color4 fill, float outline, bool shadow) {
+    float pad = outline + 3.0f;
+    int x0 = (int)floorf(cx - r - pad); if (x0 < 0) x0 = 0;
+    int y0 = (int)floorf(cy - r - pad); if (y0 < 0) y0 = 0;
+    int x1 = (int)ceilf(cx + r + pad + 2.0f); if (x1 > (int)c->rw) x1 = (int)c->rw;
+    int y1 = (int)ceilf(cy + r + pad + 2.5f); if (y1 > (int)c->rh) y1 = (int)c->rh;
+    for (int y = y0; y < y1; y++) {
+        uint8_t *row = c->buf + ((size_t)(c->ry + (uint32_t)y) * c->stride + c->rx) * 4;
+        float py = (float)y + 0.5f;
+        float dy = py - cy;
+        float sdy = dy - 2.0f;
+        for (int x = x0; x < x1; x++) {
             float px = (float)x + 0.5f;
-            float py = (float)y + 0.5f;
-            if (drop_shadow) {
-                float ds = sdf_fn(px - 1.5f, py - 2.0f, ud);
-                float scov = 1.0f - smoothstep(-0.7f, 0.7f, ds - outline_px * 0.5f);
-                if (scov > 0.001f) blend_pixel(c, (int)x, (int)y, COL_SHADOW, scov);
+            float dx = px - cx;
+            uint8_t *dst = row + (size_t)x * 4;
+            if (shadow) {
+                float sdx = dx - 1.5f;
+                float ds = sqrtf(sdx * sdx + sdy * sdy) - r;
+                float scov = 1.0f - smoothstep(-0.7f, 0.7f, ds - outline * 0.5f);
+                if (scov > 0.001f) blend_pixel_fast(dst, COL_SHADOW, scov);
             }
-            float d = sdf_fn(px, py, ud);
-            if (outline_px > 0.0f) {
-                float ocov = 1.0f - smoothstep(-0.7f, 0.7f, d - outline_px);
-                if (ocov > 0.001f) blend_pixel(c, (int)x, (int)y, COL_INK, ocov);
+            float d = sqrtf(dx * dx + dy * dy) - r;
+            if (outline > 0.0f) {
+                float ocov = 1.0f - smoothstep(-0.7f, 0.7f, d - outline);
+                if (ocov > 0.001f) blend_pixel_fast(dst, COL_INK, ocov);
             }
             float fcov = 1.0f - smoothstep(-0.7f, 0.7f, d);
-            if (fcov > 0.001f) blend_pixel(c, (int)x, (int)y, fill, fcov);
+            if (fcov > 0.001f) blend_pixel_fast(dst, fill, fcov);
         }
     }
 }
 
-typedef struct { float cx, cy, r; } CircleArgs;
-static float sdf_circle_cb(float x, float y, void *ud) {
-    CircleArgs *a = (CircleArgs *)ud;
-    return sd_circle(x, y, a->cx, a->cy, a->r);
-}
-
-typedef struct { float cx, cy, hw, hh, r; } RRectArgs;
-static float sdf_rrect_cb(float x, float y, void *ud) {
-    RRectArgs *a = (RRectArgs *)ud;
-    return sd_round_rect(x, y, a->cx, a->cy, a->hw, a->hh, a->r);
-}
-
-static void fill_circle(Canvas *c, float cx, float cy, float r, Color4 fill, float outline, bool shadow) {
-    CircleArgs a = { cx, cy, r };
-    draw_sdf_paper(c, sdf_circle_cb, &a, fill, outline, shadow);
-}
-
 static void fill_rrect(Canvas *c, float cx, float cy, float hw, float hh, float r, Color4 fill, float outline, bool shadow) {
-    RRectArgs a = { cx, cy, hw, hh, r };
-    draw_sdf_paper(c, sdf_rrect_cb, &a, fill, outline, shadow);
+    float pad = outline + 3.0f;
+    int x0 = (int)floorf(cx - hw - pad); if (x0 < 0) x0 = 0;
+    int y0 = (int)floorf(cy - hh - pad); if (y0 < 0) y0 = 0;
+    int x1 = (int)ceilf(cx + hw + pad + 2.0f); if (x1 > (int)c->rw) x1 = (int)c->rw;
+    int y1 = (int)ceilf(cy + hh + pad + 2.5f); if (y1 > (int)c->rh) y1 = (int)c->rh;
+    float ihw = hw - r, ihh = hh - r;
+    for (int y = y0; y < y1; y++) {
+        uint8_t *row = c->buf + ((size_t)(c->ry + (uint32_t)y) * c->stride + c->rx) * 4;
+        float py = (float)y + 0.5f;
+        for (int x = x0; x < x1; x++) {
+            float px = (float)x + 0.5f;
+            uint8_t *dst = row + (size_t)x * 4;
+            if (shadow) {
+                float qx = fabsf((px - 1.5f) - cx) - ihw;
+                float qy = fabsf((py - 2.0f) - cy) - ihh;
+                float mx = qx > 0.0f ? qx : 0.0f;
+                float my = qy > 0.0f ? qy : 0.0f;
+                float inside = qx > qy ? qx : qy;
+                float ds = sqrtf(mx * mx + my * my) + (inside < 0.0f ? inside : 0.0f) - r;
+                float scov = 1.0f - smoothstep(-0.7f, 0.7f, ds - outline * 0.5f);
+                if (scov > 0.001f) blend_pixel_fast(dst, COL_SHADOW, scov);
+            }
+            float qx = fabsf(px - cx) - ihw;
+            float qy = fabsf(py - cy) - ihh;
+            float mx = qx > 0.0f ? qx : 0.0f;
+            float my = qy > 0.0f ? qy : 0.0f;
+            float inside = qx > qy ? qx : qy;
+            float d = sqrtf(mx * mx + my * my) + (inside < 0.0f ? inside : 0.0f) - r;
+            if (outline > 0.0f) {
+                float ocov = 1.0f - smoothstep(-0.7f, 0.7f, d - outline);
+                if (ocov > 0.001f) blend_pixel_fast(dst, COL_INK, ocov);
+            }
+            float fcov = 1.0f - smoothstep(-0.7f, 0.7f, d);
+            if (fcov > 0.001f) blend_pixel_fast(dst, fill, fcov);
+        }
+    }
 }
 
 // 5x7 compact bitmap font for ASCII 32..95

@@ -1328,9 +1328,11 @@ static void create_device(void) {
     // NGX on the device just made. Optional: without NVIDIA's DLLs or an RTX driver the renderer runs as before; a
     // settings file asking for DLSS gets FSR 1, and one asking for DLSS Frame Generation AMD FSR 3 (fg_wanted)
     vk_dlss_init();
-    if (g_settings.upscaler == UPSCALE_DLSS && !vk_dlss_available()) {
+    if ((g_settings.upscaler == UPSCALE_FSR3 || g_settings.upscaler == UPSCALE_DLSS) &&
+        !upscaler_available(g_settings.upscaler)) {
+        const char *name = g_settings.upscaler == UPSCALE_DLSS ? "DLSS" : "FSR 3";
         g_settings.upscaler = UPSCALE_FSR1;
-        LOG("[dlss] unavailable: FSR 1 instead\n");
+        LOG("[upscale] %s unavailable (no motion vectors or driver support); falling back to FSR 1\n", name);
     }
     pthread_t saver;
     pthread_create(&saver, NULL, pc_saver, NULL);

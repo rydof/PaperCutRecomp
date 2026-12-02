@@ -68,20 +68,20 @@ int main(void) {
     g_settings.render_scale = RSCALE_50;
     assert(render_scale_now() == RSCALE_50);
     output_scale(1920, 1080, false, &os);
-    assert(os.sx == 1.0 && os.sy == 1.0);
+    assert(os.sx == 0.5 && os.sy == 0.5);
     assert(os.scene_sx == 0.5 && os.scene_sy == 0.5);
 
     g_settings.render_scale = RSCALE_75;
     assert(render_scale_now() == RSCALE_75);
     output_scale(1920, 1080, false, &os);
-    assert(os.sx == 1.0 && os.sy == 1.0);
+    assert(os.sx == 0.75 && os.sy == 0.75);
     assert(os.scene_sx == 0.75 && os.scene_sy == 0.75);
 
     /* Render scale downscaling / supersampling (> 100%): 125%, 150%, 200% */
     g_settings.render_scale = RSCALE_125;
     assert(render_scale_now() == RSCALE_125);
     output_scale(1920, 1080, false, &os);
-    assert(os.sx == 1.0 && os.sy == 1.0);
+    assert(os.sx == 1.25 && os.sy == 1.25);
     assert(os.scene_sx == 1.25 && os.scene_sy == 1.25);
 
     g_settings.render_scale = RSCALE_150;
@@ -107,10 +107,12 @@ int main(void) {
     assert(upscale_quality_now() == UPQ_PERFORMANCE);
     assert(upscale_factor() == 2.0);
     output_scale(1920, 1080, false, &os);
-    assert(os.sx == 1.0 && os.sy == 1.0);
+    assert(os.sx == 0.5 && os.sy == 0.5);
     assert(os.scene_sx == 0.5 && os.scene_sy == 0.5);
 
     /* Temporal upscaler / jitter / AA helpers */
+    assert(!upscaler_available(UPSCALE_FSR3));
+    assert(!upscaler_available(UPSCALE_DLSS));
     assert(!rt_fsr3());
     assert(!rt_dlss());
     assert(!rt_temporal_upscaler());

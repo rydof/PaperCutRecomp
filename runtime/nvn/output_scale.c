@@ -29,6 +29,7 @@ extern int vk_dlssg_max_mult(void);
 extern bool vk_dlss_available(void);
 extern bool vk_hdr_output(void);
 extern bool fsr3_available(void);
+extern bool mvec_enabled(void);
 
 #define MAX_TEX 16384.0
 #define BASE_W 1920.0
@@ -45,8 +46,8 @@ bool fsr3_upscaler_enabled(void) {
 bool upscaler_available(int u) {
     return u == UPSCALE_OFF
         || u == UPSCALE_FSR1
-        || (u == UPSCALE_FSR3 && fsr3_available() && fsr3_upscaler_enabled())
-        || (u == UPSCALE_DLSS && vk_dlss_available());
+        || (u == UPSCALE_FSR3 && mvec_enabled() && fsr3_available() && fsr3_upscaler_enabled())
+        || (u == UPSCALE_DLSS && mvec_enabled() && vk_dlss_available());
 }
 
 bool fsr4_offered(void) { return false; }
@@ -173,9 +174,22 @@ bool dynamic_res_active(void) {
         && upscale_quality_now() == UPQ_DYNAMIC;
 }
 void dynamic_res_tick(float fps, float fps_generated, bool fg_on) {
-    (void)fps;
     (void)fps_generated;
     (void)fg_on;
+    if (!dynamic_res_active() || fps <= 0.0f) return;
+    static int cooldown = 0;
+    if (cooldown > 0) {
+        cooldown--;
+        return;
+    }
+    double target = dynamic_res_target();
+    if (fps < target - 5.0 && g_dyn_factor < 2.0) {
+        g_dyn_factor = fmin(2.0, g_dyn_factor + 0.1);
+        cooldown = 30;
+    } else if (fps > target - 1.0 && g_dyn_factor > 1.0) {
+        g_dyn_factor = fmax(1.0, g_dyn_factor - 0.05);
+        cooldown = 45;
+    }
 }
 double dynamic_res_target(void) { return 60.0; }
 bool dynamic_fg_disabled(void) { return false; }
@@ -211,18 +225,20 @@ void output_scale(double dw, double dh, bool reshape_allowed, OutScale *o) {
         sy *= cap;
     }
 
-    o->sx = sx;
-    o->sy = sy;
+    double k = ss / scene_div;
+    double out_sx = fmax(sx * k, 0.25);
+    double out_sy = fmax(sy * k, 0.25);
+    double ocap = fmin(MAX_TEX / (BASE_W * out_sx), MAX_TEX / (BASE_H * out_sy));
+    if (ocap < 1.0) {
+        out_sx *= ocap;
+        out_sy *= ocap;
+    }
+    o->sx = out_sx;
+    o->sy = out_sy;
     o->shape = 1.0;
 
-    double k = ss / scene_div;
-    o->scene_sx = sx * k;
-    o->scene_sy = sy * k;
-    double scap = fmin(MAX_TEX / (BASE_W * o->scene_sx), MAX_TEX / (BASE_H * o->scene_sy));
-    if (scap < 1.0) {
-        o->scene_sx *= scap;
-        o->scene_sy *= scap;
-    }
+    o->scene_sx = out_sx;
+    o->scene_sy = out_sy;
 
     if (near_fit) {
         o->vw = dw;
