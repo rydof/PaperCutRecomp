@@ -17,8 +17,8 @@ int main(void) {
         rgba[i + 2] = (uint8_t)(i * 3u);
         rgba[i + 3] = 255;
     }
-    const char *path = "/tmp/opencode/test_rt_save_png.png";
-    const char *reference = "/tmp/opencode/test_rt_save_png_ref.png";
+    const char *path = "/tmp/papercut_test_rt_save_png.png";
+    const char *reference = "/tmp/papercut_test_rt_save_png_ref.png";
     assert(real_frame_write_png(reference, rgba, (unsigned)w, (unsigned)h));
     assert(rt_save_png(path, rgba, w, h));
 

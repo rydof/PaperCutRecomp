@@ -28,7 +28,7 @@ int main(void) {
     assert(a[offset(2, 1, w) + 2] == 255);
     assert(a[offset(4, 1, w) + 0] != 255);
 
-    const char *path = "/tmp/opencode/test_frame.ppm";
+    const char *path = "/tmp/papercut_test_frame.ppm";
     assert(frame_write_ppm(path));
     FILE *f = fopen(path, "rb");
     assert(f != NULL);
@@ -63,7 +63,7 @@ int main(void) {
         rgba[i + 2] = (uint8_t)(i * 3u);
         rgba[i + 3] = 255;
     }
-    const char *png_path = "/tmp/opencode/test_frame.png";
+    const char *png_path = "/tmp/papercut_test_frame.png";
     assert(real_frame_write_png(png_path, rgba, (unsigned)w, (unsigned)h));
     f = fopen(png_path, "rb");
     assert(f != NULL);

@@ -185,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = Path(args.out_dir)
     if not out_dir.is_absolute():
         out_dir = ROOT / out_dir
-    workspace = Path(tempfile.mkdtemp(prefix="boot-probe-", dir="/tmp/opencode"))
+    workspace = Path(tempfile.mkdtemp(prefix="boot-probe-"))
     trace_path = workspace / "trace.json"
     heartbeat = workspace / "heartbeat.txt"
     try:
