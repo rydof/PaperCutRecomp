@@ -10,7 +10,8 @@ Install Xcode Command Line Tools and the required Homebrew packages:
 
 ```sh
 xcode-select --install
-brew install llvm sdl3 vulkan-loader vulkan-headers vulkan-memory-allocator shaderc molten-vk
+brew install llvm sdl3 vulkan-loader vulkan-headers shaderc molten-vk
+curl -fsSL -o "$(brew --prefix)/include/vk_mem_alloc.h" https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/v3.2.1/include/vk_mem_alloc.h
 ```
 
 For the Python lifting/generation tooling (`lz4`, `capstone`, `unicorn`):
