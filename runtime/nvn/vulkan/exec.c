@@ -18,7 +18,9 @@
 #include <time.h>
 #include "compat/ui_layout.h"
 #ifdef _WIN32
-#define NOUSER
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
 #include <windows.h>
 #endif
 static inline int exec_gettid(void) {
@@ -6071,7 +6073,7 @@ static bool gmem_sparse_refresh(uint64_t size) {
             .pBufferBinds = &buffer_bind,
             .signalSemaphoreCount = 1,
             .pSignalSemaphores = &gmem_sparse_timeline};
-        tw_mutex_lock(&g_vk_queue_lock,"g_vk_queue_lock");
+        kmutex_lock(&g_vk_queue_lock);
         VkResult r = vkQueueBindSparse(g_vk.queue, 1, &bind_info, VK_NULL_HANDLE);
         kmutex_unlock(&g_vk_queue_lock);
         if (r != VK_SUCCESS) {
