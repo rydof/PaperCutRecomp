@@ -154,6 +154,11 @@ STUB(rt_link_damage_ns);
 STUB(rt_link_mounted);
 int rt_reboot_requested(void) { return 0; }
 STUB(rt_window_icon);
+void hdr_look_init_peak(void) {}
+int g_fault_is_write;
+uint64_t rt_watch_after_write(uint64_t addr, uint64_t value) { (void)addr; (void)value; return 0; }
+uint64_t rt_watch_step_page(uint64_t fa) { (void)fa; return 0; }
+bool rt_watch_in_range(uint64_t fa) { (void)fa; return false; }
 __attribute__((weak)) void settings_load(void) {
     g_settings.gpu = -1;
     g_settings.vsync = VSYNC_DEFAULT;
