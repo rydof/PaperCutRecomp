@@ -12,6 +12,8 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <sys/syscall.h>
+#include <time.h>
 #include "compat/ui_layout.h"
 #ifdef _WIN32
 #define NOUSER
@@ -21,6 +23,26 @@
 #include "../../kernel.h"
 #include "../../rt.h"
 #include "../../trace.h"
+#include "../../platform.h"
+
+#include "platform.h"
+static _Atomic(const char *) wsamp_wait_name;
+static inline void tw_mutex_lock(pthread_mutex_t *m, const char *name) {
+    uint64_t t0 = plat_now_ns();
+    atomic_store(&wsamp_wait_name, name);
+    pthread_mutex_lock(m);
+    atomic_store(&wsamp_wait_name, NULL);
+    uint64_t ns = plat_now_ns() - t0;
+    if (ns > 100000) { trace_wait_ns_add(ns); trace_wait_prof_record(name, (uint64_t)m, ns); }
+}
+static inline void tw_cond_wait(pthread_cond_t *c, pthread_mutex_t *m, const char *name) {
+    uint64_t t0 = plat_now_ns();
+    atomic_store(&wsamp_wait_name, name);
+    pthread_cond_wait(c, m);
+    atomic_store(&wsamp_wait_name, NULL);
+    uint64_t ns = plat_now_ns() - t0;
+    if (ns > 100000) { trace_wait_ns_add(ns); trace_wait_prof_record(name, (uint64_t)c, ns); }
+}
 #include "compat/control.h"
 #include "../../prof.h"
 #include "../../platform.h"
@@ -175,7 +197,7 @@ static void gpu_mutex_init(void) {
     pthread_mutex_init(&gpu_mutex, &a);
     pthread_mutexattr_destroy(&a);
 }
-void gpu_lock(void) { pthread_once(&gpu_mutex_once, gpu_mutex_init); pthread_mutex_lock(&gpu_mutex); }
+void gpu_lock(void) { pthread_once(&gpu_mutex_once, gpu_mutex_init); tw_mutex_lock(&gpu_mutex,"gpu_mutex"); }
 void gpu_unlock(void) { pthread_mutex_unlock(&gpu_mutex); }
 
 static void readbacks_apply(void);
@@ -189,7 +211,7 @@ uint64_t vk_completed_seq(void) {
 void vk_wait_seq(uint64_t seq) {
     if (!seq) return;
     if (seq > rec_submitted()) {  // not handed to the driver yet (record.c): the recorder first
-        pthread_mutex_lock(&seq_lock);
+        tw_mutex_lock(&seq_lock,"seq_lock");
         uint64_t queued = submit_seq;
         pthread_mutex_unlock(&seq_lock);
         rec_wait_submitted(seq < queued ? seq : queued);
@@ -668,7 +690,7 @@ void vk_submit_extra(VkSemaphore wait, VkSemaphore signal, VkCommandBuffer extra
         rec_QueueSubmit2(&si, submit_seq + 1);  // (the recorder: in order with the commands)
         PROF_ADD(prof_submit);
     }
-    pthread_mutex_lock(&seq_lock);
+    tw_mutex_lock(&seq_lock,"seq_lock");
     submit_seq++;
     pthread_mutex_unlock(&seq_lock);
     cur_sub = (cur_sub + 1) % SUBS;
@@ -698,28 +720,28 @@ static void gp_finish_capture(void) {
 void renderer_flush(void) {
     gpu_lock();
     renderer_submit();
-    pthread_mutex_lock(&seq_lock);
+    tw_mutex_lock(&seq_lock,"seq_lock");
     uint64_t s = submit_seq;
     pthread_mutex_unlock(&seq_lock);
     gpu_unlock();
     vk_wait_seq(s);
-    pthread_mutex_lock(&seq_lock);
+    tw_mutex_lock(&seq_lock,"seq_lock");
     if (deferred_seq <= s) deferred_seq = 0;  // (GPU_OVERLAP: everything submitted so far is done)
     pthread_mutex_unlock(&seq_lock);
 }
 
 void renderer_sync(void) {
-    pthread_mutex_lock(&seq_lock);
+    tw_mutex_lock(&seq_lock,"seq_lock");
     uint64_t s = submit_seq;
     pthread_mutex_unlock(&seq_lock);
     vk_wait_seq(s);
-    pthread_mutex_lock(&seq_lock);
+    tw_mutex_lock(&seq_lock,"seq_lock");
     if (deferred_seq <= s) deferred_seq = 0;
     pthread_mutex_unlock(&seq_lock);
 }
 
 uint64_t renderer_fence_seq(void) {
-    pthread_mutex_lock(&seq_lock);
+    tw_mutex_lock(&seq_lock,"seq_lock");
     uint64_t q = submit_seq + (subs[cur_sub].main_begun || subs[cur_sub].upload_begun ? 1 : 0);
     pthread_mutex_unlock(&seq_lock);
     return q;
@@ -836,7 +858,7 @@ static void deferred_handed_over(uint64_t seq) {
 
 void renderer_wait_seq(uint64_t seq) {
     if (!seq) return;
-    pthread_mutex_lock(&seq_lock);
+    tw_mutex_lock(&seq_lock,"seq_lock");
     uint64_t s = submit_seq;
     if (seq > s) seq = s;  // not submitted yet (other thread): everything submitted so far
     if (gpu_overlap() && oneshot_seq && oneshot_seq <= seq && oneshot_seq > vk_completed_seq()) {
@@ -1212,8 +1234,8 @@ static void *worker(void *a) {
     (void)a;
     prof_thread_name("shader-worker");
     for (;;) {
-        pthread_mutex_lock(&jobs_lock);
-        while (!jobs_head) pthread_cond_wait(&jobs_cond, &jobs_lock);
+        tw_mutex_lock(&jobs_lock,"jobs_lock");
+        while (!jobs_head) tw_cond_wait(&jobs_cond,&jobs_lock,"jobs_cond");
         Job *j = jobs_head;
         jobs_head = j->next;
         if (!jobs_head) jobs_tail = NULL;
@@ -1225,7 +1247,7 @@ static void *worker(void *a) {
 }
 
 static bool job_run_one(void) {
-    pthread_mutex_lock(&jobs_lock);
+    tw_mutex_lock(&jobs_lock,"jobs_lock");
     Job *j = jobs_head;
     if (j) {
         jobs_head = j->next;
@@ -1260,8 +1282,8 @@ static void *translator(void *a) {
     (void)a;
     prof_thread_name("translator");
     for (;;) {
-        pthread_mutex_lock(&tjobs_lock);
-        while (!tjobs_head) pthread_cond_wait(&tjobs_cond, &tjobs_lock);
+        tw_mutex_lock(&tjobs_lock,"tjobs_lock");
+        while (!tjobs_head) tw_cond_wait(&tjobs_cond,&tjobs_lock,"tjobs_cond");
         Job *j = tjobs_head;
         tjobs_head = j->next;
         if (!tjobs_head) tjobs_tail = NULL;
@@ -1278,7 +1300,7 @@ static void run_translate(void (*fn)(void *), void *arg) {
     if (!started) { started = true; pthread_t t; pthread_create(&t, NULL, translator, NULL); }
     Job *j = malloc(sizeof *j);
     j->fn = fn; j->arg = arg; j->next = NULL;
-    pthread_mutex_lock(&tjobs_lock);
+    tw_mutex_lock(&tjobs_lock,"tjobs_lock");
     if (tjobs_tail) tjobs_tail->next = j; else tjobs_head = j;
     tjobs_tail = j;
     pthread_cond_signal(&tjobs_cond);
@@ -1299,7 +1321,7 @@ static void run_job(void (*fn)(void *), void *arg) {
     }
     Job *j = malloc(sizeof *j);
     j->fn = fn; j->arg = arg; j->next = NULL;
-    pthread_mutex_lock(&jobs_lock);
+    tw_mutex_lock(&jobs_lock,"jobs_lock");
     if (jobs_tail) jobs_tail->next = j; else jobs_head = j;
     jobs_tail = j;
     pthread_cond_signal(&jobs_cond);
@@ -1313,6 +1335,71 @@ uint32_t nvn_window_origin(void);
 uint32_t nvn_depth_mode(void);
 bool renderer_origin_lower_left(void) { return nvn_window_origin() == 0; }
 
+// ---- in-process render-thread wchan sampler (diagnose wall-stall hitches without ptrace)
+#define WSAMP_N 512
+typedef struct { uint64_t ns; char wchan[24]; char name[16]; } WSamp;
+static WSamp wsamp[WSAMP_N];
+static _Atomic uint32_t wsamp_seq;
+static _Atomic int wsamp_tid;
+static _Atomic int wsamp_run;
+static pthread_t wsamp_thread;
+static void *wsamp_fn(void *_) {
+    (void)_;
+    char path[64], w[24];
+    while (atomic_load(&wsamp_run)) {
+        int tid = atomic_load(&wsamp_tid);
+        if (tid > 0) {
+            snprintf(path, sizeof path, "/proc/self/task/%d/wchan", tid);
+            FILE *f = fopen(path, "r");
+            if (f) {
+                if (!fgets(w, sizeof w, f)) w[0]=0;
+                fclose(f);
+                size_t l = strlen(w); if (l && w[l-1]=='\n') w[l-1]=0;
+            } else w[0]=0;
+            uint32_t i = atomic_fetch_add(&wsamp_seq, 1) % WSAMP_N;
+            wsamp[i].ns = SDL_GetTicksNS();
+            snprintf(wsamp[i].wchan, sizeof wsamp[i].wchan, "%s", w);
+            const char *wn = atomic_load(&wsamp_wait_name);
+            if (wn && strncmp(w,"futex",5)==0) snprintf(wsamp[i].name, sizeof wsamp[i].name, "%s", wn);
+            else wsamp[i].name[0]=0;
+        }
+        struct timespec ts = {0, 2000000}; nanosleep(&ts, NULL);
+    }
+    return NULL;
+}
+static void wsamp_ensure(int tid) {
+    atomic_store(&wsamp_tid, tid);
+    int expected = 0;
+    if (atomic_compare_exchange_strong(&wsamp_run, &expected, 1))
+        pthread_create(&wsamp_thread, NULL, wsamp_fn, NULL);
+}
+static void wsamp_dump_recent(uint64_t now_ms, uint64_t window_ms) {
+    uint32_t seq = atomic_load(&wsamp_seq);
+    uint32_t n = seq < WSAMP_N ? seq : WSAMP_N;
+    uint64_t start_ms = now_ms > window_ms ? now_ms - window_ms : 0;
+    int first = 1;
+    char last[24]="", last_name[16]=""; uint64_t last_ms=0, stretch_start_ms=0; int stretch_count=0;
+    for (uint32_t k = 0; k < n; k++) {
+        uint32_t idx = (seq - n + k) % WSAMP_N;
+        WSamp *s = &wsamp[idx];
+        uint64_t sms = s->ns / 1000000ull;
+        if (sms < start_ms || sms > now_ms) continue;
+        if (first || strcmp(s->wchan, last) != 0 || strcmp(s->name, last_name) != 0) {
+            if (!first && stretch_count > 0) {
+                if (last_name[0]) LOG("[hitch-wchan] %s(%s) for ~%llums (%d samples)\n", last, last_name, (unsigned long long)(last_ms - stretch_start_ms), stretch_count);
+                else LOG("[hitch-wchan] %s for ~%llums (%d samples)\n", last, (unsigned long long)(last_ms - stretch_start_ms), stretch_count);
+            }
+            snprintf(last, sizeof last, "%s", s->wchan);
+            snprintf(last_name, sizeof last_name, "%s", s->name);
+            stretch_start_ms = sms; last_ms = sms; stretch_count = 1; first = 0;
+        } else { last_ms = sms; stretch_count++; }
+    }
+    if (!first && stretch_count > 0) {
+        if (last_name[0]) LOG("[hitch-wchan] %s(%s) for ~%llums (%d samples)\n", last, last_name, (unsigned long long)(last_ms - stretch_start_ms), stretch_count);
+        else LOG("[hitch-wchan] %s for ~%llums (%d samples)\n", last, (unsigned long long)(last_ms - stretch_start_ms), stretch_count);
+    }
+}
+
 // (PAPERCUT_VK_PROF) called once per presented frame: frames over 50 ms are logged with where their time went.
 // present_ns: time in backend_present's acquire/blit/present.
 extern uint64_t g_pace_sleep_ns;  // (objects.c present_pace)
@@ -1320,6 +1407,8 @@ void vk_prof_frame(uint64_t frame, uint64_t present_ns) {
     perfcount_add(PC_PRESENT_NS, present_ns);
     perfcount_add(PC_UPLOAD_BYTES, upload_unflushed);  // (the frame's ring spans: see upload_unflushed)
     upload_unflushed = 0;
+    uint64_t frame_wait_ns = trace_frame_wait_ns_reset();
+    wsamp_ensure((int)syscall(SYS_gettid));
     if (!prof) return;
     static uint64_t last_t, l_exec, l_wait, l_xwait, l_draws, l_subs, l_comp, l_valloc, hitch_ns;
     if (!hitch_ns) hitch_ns = getenv("PAPERCUT_HITCH_MS") ? (uint64_t)atoi(getenv("PAPERCUT_HITCH_MS")) * 1000000ull : 50000000ull;
@@ -1328,16 +1417,20 @@ void vk_prof_frame(uint64_t frame, uint64_t present_ns) {
     if (comp < l_comp) l_comp = 0;  // (the fps line took the counters)
     if (last_t && now - last_t > hitch_ns) {
         uint64_t dt = now - last_t, ex = cum_exec - l_exec, wt = cum_wait - l_wait;
+        char wchan[32] = "?";
+        { FILE *wf = fopen("/proc/thread-self/wchan", "r"); if (wf) { if (!fgets(wchan, sizeof wchan, wf)) wchan[0]='?'; fclose(wf); } }
         extern uint64_t g_present_split[6];
         LOG("[hitch] frame %llu: %.0f ms = backend exec %.1f (of which GPU waits %.1f, compiles %.1f) + present %.1f (acquire %.1f "
-            "end %.1f draw %.1f submit %.1f present %.1f slot %.1f) + other %.1f (pace %.1f); %llu draws, %llu submits, compiles %d pending; "
-            "exec waits %.1f; vkAllocateMemory %.1f\n",
+            "end %.1f draw %.1f submit %.1f present %.1f slot %.1f) + other %.1f (pace %.1f, twait %.1f); %llu draws, %llu submits, compiles %d pending; "
+            "exec waits %.1f; vkAllocateMemory %.1f; wchan %s; tid %d\n",
             (unsigned long long)frame, dt / 1e6, ex / 1e6, wt / 1e6, (comp - l_comp) / 1e6, present_ns / 1e6,
             g_present_split[0] / 1e6, g_present_split[1] / 1e6, g_present_split[2] / 1e6, g_present_split[3] / 1e6,
             g_present_split[4] / 1e6, g_present_split[5] / 1e6,
-            ((double)dt - ex - present_ns) / 1e6, g_pace_sleep_ns / 1e6, (unsigned long long)(cum_draws - l_draws),
+            ((double)dt - ex - present_ns) / 1e6, g_pace_sleep_ns / 1e6, frame_wait_ns / 1e6, (unsigned long long)(cum_draws - l_draws),
             (unsigned long long)(cum_submits - l_subs),
-            atomic_load(&stat_compiles), (cum_xwait - l_xwait) / 1e6, (valloc - l_valloc) / 1e6);
+            atomic_load(&stat_compiles), (cum_xwait - l_xwait) / 1e6, (valloc - l_valloc) / 1e6, wchan, (int)syscall(SYS_gettid));
+        wsamp_dump_recent(now / 1000000ull, dt / 1000000ull + 50);
+        if (frame_wait_ns > 5000000ull) trace_wait_prof_dump(stderr);
     }
     { extern uint64_t g_present_split[6]; memset(g_present_split, 0, sizeof g_present_split); }
     g_pace_sleep_ns = 0;
@@ -1683,7 +1776,7 @@ static void linear_target_sync(NvnTexture *t) {
     uint64_t size = linear_target_size(t);
     if (t->addr < GUEST_LO || t->addr + size > GUEST_HI) return;
     uint64_t serial = vk_tex(t, true)->serial;
-    pthread_mutex_lock(&readback_lock);
+    tw_mutex_lock(&readback_lock,"readback_lock");
     int n = nlinear_mem, i = linear_mem_find(t->addr, size);
     bool reload = false;
     if (i >= 0 && !linear_mem[i].pending) {  // (a copy back still in flight: the memory is the GPU's until it lands)
@@ -1703,7 +1796,7 @@ static bool linear_target_behind(NvnTexture *t) {
     if (t->addr < GUEST_LO || t->addr + size > GUEST_HI) return false;
     uint64_t serial = vk_tex(t, true)->serial;
     bool behind = false;
-    pthread_mutex_lock(&readback_lock);
+    tw_mutex_lock(&readback_lock,"readback_lock");
     for (int i = 0; i < nlinear_mem; i++)
         if (linear_mem[i].addr == t->addr && linear_mem[i].size == size)
             behind = linear_mem[i].pending && linear_mem[i].serial != serial;
@@ -1768,7 +1861,7 @@ static void oq_apply(void) {  // (readback_lock held) reports whose submission c
 }
 
 static void readbacks_apply(void) {
-    pthread_mutex_lock(&readback_lock);
+    tw_mutex_lock(&readback_lock,"readback_lock");
     oq_apply();
     if (nreadbacks) {
         uint64_t done = vk_completed_seq();
@@ -1854,7 +1947,7 @@ static void readback_schedule(VkCommandBuffer cb, NvnTexture *t, const NvnTextur
                 (unsigned long long)stride, (unsigned long long)t->addr);
         }
     }
-    pthread_mutex_lock(&readback_lock);
+    tw_mutex_lock(&readback_lock,"readback_lock");
     if (nreadbacks == 64) { pthread_mutex_unlock(&readback_lock); return; }
     Readback *r = &readbacks[nreadbacks];
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = (uint64_t)row * h, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
@@ -1897,7 +1990,7 @@ static void readback_schedule(VkCommandBuffer cb, NvnTexture *t, const NvnTextur
         static int tiny_wait = -1;
         if (tiny_wait < 0) tiny_wait = getenv("PAPERCUT_VK_WAIT_TINY_READBACKS") ? atoi(getenv("PAPERCUT_VK_WAIT_TINY_READBACKS")) : 30;
         if (!streaming || (w * h <= 16 && (tiny_wait < 0 || last[k].n <= (uint64_t)tiny_wait))) {
-            pthread_mutex_lock(&seq_lock);
+            tw_mutex_lock(&seq_lock,"seq_lock");
             if (r->seq > oneshot_seq) oneshot_seq = r->seq;
             pthread_mutex_unlock(&seq_lock);
         }
@@ -3250,7 +3343,7 @@ static char *fixed_source(const ShaderInfo *si, int stage) {
 
 static StageBuild *stage_build(const ShaderInfo *si, int stage, const char *name) {
     uint32_t slot = (uint32_t)(((uintptr_t)si >> 4) * 0x9E3779B1u) & (STAGE_TAB - 1);
-    pthread_mutex_lock(&stage_lock);
+    tw_mutex_lock(&stage_lock,"stage_lock");
     for (int probe = 0; probe < STAGE_TAB && stage_tab[slot]; probe++, slot = (slot + 1) & (STAGE_TAB - 1))
         if (stage_tab[slot]->si == si) { StageBuild *b = stage_tab[slot]; pthread_mutex_unlock(&stage_lock); return b; }
     pthread_mutex_unlock(&stage_lock);
@@ -3266,7 +3359,7 @@ static StageBuild *stage_build(const ShaderInfo *si, int stage, const char *name
     free(spv);
     if (!b->m) { free(b); return NULL; }
     if (g_vk.gpl) stage_layouts(b, stage);
-    pthread_mutex_lock(&stage_lock);
+    tw_mutex_lock(&stage_lock,"stage_lock");
     for (int probe = 0; probe < STAGE_TAB; probe++, slot = (slot + 1) & (STAGE_TAB - 1)) {
         if (stage_tab[slot] && stage_tab[slot]->si == si) {  // (another thread built it meanwhile)
             StageBuild *o = stage_tab[slot];
@@ -3350,7 +3443,7 @@ static void ubo_dynamic_mark_stage(VkBindingInfo *b, int n, uint32_t set) {
 
 static const ProgBuild *prog_build_peek(const ShaderInfo *vi, const ShaderInfo *fi) {  // (built already, or NULL)
     uint32_t slot = pair_slot(vi, fi) & (PB_TAB - 1);
-    pthread_mutex_lock(&pb_lock);
+    tw_mutex_lock(&pb_lock,"pb_lock");
     ProgBuild *b = pb_tab[slot];
     while (b && !(b->vi == vi && b->fi == fi)) b = b->next;
     pthread_mutex_unlock(&pb_lock);
@@ -3361,7 +3454,7 @@ static const ProgBuild *prog_build_peek(const ShaderInfo *vi, const ShaderInfo *
 static const ProgBuild *prog_build(const ShaderInfo *vi, const ShaderInfo *fi, bool *made) {
     *made = false;
     uint32_t slot = pair_slot(vi, fi) & (PB_TAB - 1);
-    pthread_mutex_lock(&pb_lock);
+    tw_mutex_lock(&pb_lock,"pb_lock");
     ProgBuild *b = pb_tab[slot];
     while (b && !(b->vi == vi && b->fi == fi)) b = b->next;
     pthread_mutex_unlock(&pb_lock);
@@ -3398,7 +3491,7 @@ static const ProgBuild *prog_build(const ShaderInfo *vi, const ShaderInfo *fi, b
         b->layout = make_layout(b->binds, b->nbinds, b->set_layout, 2, VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT,
                                 vi->mvec || fi->mvec, fi->hdr);
     }
-    pthread_mutex_lock(&pb_lock);
+    tw_mutex_lock(&pb_lock,"pb_lock");
     ProgBuild *o = pb_tab[slot];
     while (o && !(o->vi == vi && o->fi == fi)) o = o->next;
     if (!o) { b->next = pb_tab[slot]; pb_tab[slot] = b; }
@@ -3487,7 +3580,7 @@ static void translate_program(void *arg) {
     SW_ZONE("translate shaders");
     maxwell_gmem_base = HEAP_BASE;
     maxwell_gmem_size = HEAP_MAX;
-    pthread_mutex_lock(&translate_lock);
+    tw_mutex_lock(&translate_lock,"translate_lock");
     {   // PAPERCUT_DBG_FS=<fs code addr hex>:<pc hex>:<reg>: that register after that instruction, as every output
         // (pc ffffffff: 1.0, where the shader runs at all), as in renderer.m. The shader can also be named
         // w<pc hex>=<word hex> (see FsSel) in place of its address, which changes from run to run.
@@ -4265,7 +4358,7 @@ static VkPipeline gpl_state_lib(const PipeState *s, bool output) {
         memcpy(k.write_mask, s->write_mask, sizeof k.write_mask);
     }
     uint64_t h = hash_words(output ? 0x5bd1e995u : 0x27d4eb2fu, &k, sizeof k);
-    pthread_mutex_lock(&gpl_lock);
+    tw_mutex_lock(&gpl_lock,"gpl_lock");
     GplLib *e = gpl_tab[output][h & (GPL_TAB - 1)];
     while (e && memcmp(&e->key, &k, sizeof k)) e = e->next;
     if (e) { pthread_mutex_unlock(&gpl_lock); return e->lib; }
@@ -4377,7 +4470,7 @@ static pthread_cond_t warm_cond = PTHREAD_COND_INITIALIZER;
 // true: made here, state 1 (the caller builds it, then warm_done); false: there already, and built.
 static bool warm_get(const ShaderInfo *vi, const ShaderInfo *fi, const PipeState *s, WarmPipe **out) {
     uint64_t h = hash_words((uint64_t)pair_slot(vi, fi) * 0x9E3779B97F4A7C15ull, s, sizeof *s);
-    pthread_mutex_lock(&warm_lock);
+    tw_mutex_lock(&warm_lock,"warm_lock");
     WarmPipe *w = warm_tab[h & (WARM_TAB - 1)];
     while (w && !(w->hash == h && w->vi == vi && w->fi == fi && !memcmp(&w->s, s, sizeof *s))) w = w->next;
     if (!w) {
@@ -4393,7 +4486,7 @@ static bool warm_get(const ShaderInfo *vi, const ShaderInfo *fi, const PipeState
         *out = w;
         return true;
     }
-    while (atomic_load(&w->state) == 1) pthread_cond_wait(&warm_cond, &warm_lock);
+    while (atomic_load(&w->state) == 1) tw_cond_wait(&warm_cond,&warm_lock,"warm_cond");
     pthread_mutex_unlock(&warm_lock);
     *out = w;
     return false;
@@ -4402,7 +4495,7 @@ static bool warm_get(const ShaderInfo *vi, const ShaderInfo *fi, const PipeState
 // The pipeline, if one with these stages and state is built already (asynchronous shaders: no job, no skipped draw).
 static VkPipeline warm_ready(const ShaderInfo *vi, const ShaderInfo *fi, const PipeState *s) {
     uint64_t h = hash_words((uint64_t)pair_slot(vi, fi) * 0x9E3779B97F4A7C15ull, s, sizeof *s);
-    pthread_mutex_lock(&warm_lock);
+    tw_mutex_lock(&warm_lock,"warm_lock");
     WarmPipe *w = warm_tab[h & (WARM_TAB - 1)];
     while (w && !(w->hash == h && w->vi == vi && w->fi == fi && !memcmp(&w->s, s, sizeof *s))) w = w->next;
     VkPipeline p = w && atomic_load(&w->state) == 2 ? w->pipe : VK_NULL_HANDLE;
@@ -4411,7 +4504,7 @@ static VkPipeline warm_ready(const ShaderInfo *vi, const ShaderInfo *fi, const P
 }
 
 static void warm_done(WarmPipe *w, VkPipeline p, VkResult r) {
-    pthread_mutex_lock(&warm_lock);
+    tw_mutex_lock(&warm_lock,"warm_lock");
     w->pipe = p;
     atomic_store(&w->state, r == VK_SUCCESS ? 2 : 3);
     pthread_cond_broadcast(&warm_cond);
@@ -5967,9 +6060,9 @@ static bool gmem_sparse_refresh(uint64_t size) {
             .pBufferBinds = &buffer_bind,
             .signalSemaphoreCount = 1,
             .pSignalSemaphores = &gmem_sparse_timeline};
-        pthread_mutex_lock(&g_vk_queue_lock);
+        tw_mutex_lock(&g_vk_queue_lock,"g_vk_queue_lock");
         VkResult r = vkQueueBindSparse(g_vk.queue, 1, &bind_info, VK_NULL_HANDLE);
-        pthread_mutex_unlock(&g_vk_queue_lock);
+        kmutex_unlock(&g_vk_queue_lock);
         if (r != VK_SUCCESS) {
             LOG("[vk] sparse guest heap batch binding failed (%d)\n", r);
             goto fail;
@@ -6739,9 +6832,9 @@ static bool hc_on(void) {
 // (thread) makes the chunks asked for (HC_MAKING): a buffer of video memory each, outside the lock
 static void *hc_maker(void *arg) {
     (void)arg;
-    pthread_mutex_lock(&hc_make_lock);
+    tw_mutex_lock(&hc_make_lock,"hc_make_lock");
     for (;;) {
-        while (!hc_make_req) pthread_cond_wait(&hc_make_cond, &hc_make_lock);
+        while (!hc_make_req) tw_cond_wait(&hc_make_cond,&hc_make_lock,"hc_make_cond");
         hc_make_req = false;
         for (int c = 0; c < hc_nch; c++) {
             if (atomic_load(&hc_ch[c].state) != HC_MAKING) continue;
@@ -6754,7 +6847,7 @@ static void *hc_maker(void *arg) {
             VmaAllocation m;
             pthread_mutex_unlock(&hc_make_lock);
             bool ok = vmaCreateBuffer(g_vk.vma, &bi, &ai, &b, &m, NULL) == VK_SUCCESS;
-            pthread_mutex_lock(&hc_make_lock);
+            tw_mutex_lock(&hc_make_lock,"hc_make_lock");
             if (gen != hc_gen) {  // (hc_free meanwhile: for a copy gone)
                 if (ok) vmaDestroyBuffer(g_vk.vma, b, m);
                 break;
@@ -6773,7 +6866,7 @@ static void hc_chunk_destroy(int c) {
 }
 
 static void hc_free(void) {
-    pthread_mutex_lock(&hc_make_lock);  // (hc_maker between chunks)
+    tw_mutex_lock(&hc_make_lock,"hc_make_lock");  // (hc_maker between chunks)
     bool any = false;
     for (int c = 0; c < hc_nch; c++) any |= hc_ch[c].buf != VK_NULL_HANDLE;
     if (any) {
@@ -6817,7 +6910,7 @@ static bool hc_ready(void) {  // the copy, made for the heap as imported now
         atomic_store(&hc_ch[0].state, HC_LIVE);
         LOG("[vk] heap copy: %llu MB in video memory\n", (unsigned long long)(gmem_size >> 20));
     } else {
-        pthread_mutex_lock(&hc_make_lock);
+        tw_mutex_lock(&hc_make_lock,"hc_make_lock");
         hc_nch = (int)((hc_size + (1ull << hc_shift) - 1) >> hc_shift);
         pthread_mutex_unlock(&hc_make_lock);
         if (!hc_maker_up) {
@@ -6953,7 +7046,7 @@ static void hc_chunks_step(void) {
         }
     }
     if (req) {
-        pthread_mutex_lock(&hc_make_lock);
+        tw_mutex_lock(&hc_make_lock,"hc_make_lock");
         hc_make_req = true;
         pthread_cond_signal(&hc_make_cond);
         pthread_mutex_unlock(&hc_make_lock);
@@ -7257,7 +7350,7 @@ static void race_probe_submit(uint64_t seq) {
 }
 
 static void vdyn_reset(void) {  // (vk_exec_reset, the GPU idle: another boot, other buffers)
-    pthread_mutex_lock(&vdyn_lock);
+    tw_mutex_lock(&vdyn_lock,"vdyn_lock");
     for (size_t i = 0; i < sizeof vdyn; i++) atomic_store_explicit(&vdyn[i], 0, memory_order_relaxed);
     memset(vdyn_hits, 0, sizeof vdyn_hits);
     memset(vdyn_last, 0, sizeof vdyn_last);
@@ -7733,7 +7826,7 @@ static uint64_t gsnap_verts_max(void) {
 static bool gsnap_linear_hit(Range r) {  // (render targets also written into the heap on the GPU: GPU data)
     if (!__atomic_load_n(&nlinear_mem, __ATOMIC_RELAXED)) return false;
     bool hit = false;
-    pthread_mutex_lock(&readback_lock);
+    tw_mutex_lock(&readback_lock,"readback_lock");
     for (int i = 0; i < nlinear_mem && !hit; i++)
         hit = r.addr < linear_mem[i].addr + linear_mem[i].size && linear_mem[i].addr < r.addr + r.size;
     pthread_mutex_unlock(&readback_lock);
@@ -8176,7 +8269,7 @@ typedef struct CsBuild {
 static CsBuild *cs_builds;
 
 static bool cs_get(const ShaderInfo *si, const uint32_t local[3], CsBuild **out) {
-    pthread_mutex_lock(&warm_lock);
+    tw_mutex_lock(&warm_lock,"warm_lock");
     CsBuild *c = cs_builds;
     while (c && !(c->si == si && !memcmp(c->local, local, sizeof c->local))) c = c->next;
     if (!c) {
@@ -8190,7 +8283,7 @@ static bool cs_get(const ShaderInfo *si, const uint32_t local[3], CsBuild **out)
         *out = c;
         return true;
     }
-    while (atomic_load(&c->state) == 1) pthread_cond_wait(&warm_cond, &warm_lock);
+    while (atomic_load(&c->state) == 1) tw_cond_wait(&warm_cond,&warm_lock,"warm_cond");
     pthread_mutex_unlock(&warm_lock);
     *out = c;
     return false;
@@ -8224,7 +8317,7 @@ static void cs_make(CsBuild *c) {
         if (r == VK_SUCCESS) cache_feedback(&fb);
         else LOG("[compute] pipeline failed: %d\n", r);
     }
-    pthread_mutex_lock(&warm_lock);
+    tw_mutex_lock(&warm_lock,"warm_lock");
     atomic_store(&c->state, r == VK_SUCCESS ? 2 : 3);
     pthread_cond_broadcast(&warm_cond);
     pthread_mutex_unlock(&warm_lock);
@@ -8289,7 +8382,7 @@ static CsProg *compute_program(NvnProgram *np) {
     ShaderKey k = {0};
     k.glsl = 1;
     k.shared_size = ss->control ? *(const uint32_t *)(ss->control + 0x754) : 0;  // (next to the group size at 0x748)
-    pthread_mutex_lock(&translate_lock);
+    tw_mutex_lock(&translate_lock,"translate_lock");
     cp->si = vk_translate_cached((const uint8_t *)(uintptr_t)ss->code_addr, ss->const_offset ? ss->const_offset : 0x10000, STAGE_COMPUTE, &k);
     pthread_mutex_unlock(&translate_lock);
     cp->p.vi = cp->si;
@@ -8398,7 +8491,7 @@ static bool pso_record(int kind, uint64_t id0, uint64_t id1, const void *state, 
     memcpy(&r.u, state, n < sizeof r.u ? n : sizeof r.u);
     uint64_t h = pso_hash(&r);
     r.check = (uint32_t)h;
-    pthread_mutex_lock(&pso_lock);
+    tw_mutex_lock(&pso_lock,"pso_lock");
     bool added = pso_known_add(h);
     if (added) {
         if (pso_npend == pso_pend_cap) {
@@ -8412,7 +8505,7 @@ static bool pso_record(int kind, uint64_t id0, uint64_t id1, const void *state, 
 }
 
 void vk_pso_flush(void) {
-    pthread_mutex_lock(&pso_lock);
+    tw_mutex_lock(&pso_lock,"pso_lock");
     if (pso_npend && pso_seed) {
         char path[512];
         vk_cache_path(path, sizeof path, "vk_pipelines.list");
@@ -8471,7 +8564,7 @@ static void pso_load(void) {
             if ((size - (long)sizeof h) % (long)sizeof(PsoRec)) bad++;  // (cut short)
             pso_recs = malloc((size_t)(n ? n : 1) * sizeof *pso_recs);
             n = pso_recs ? (long)fread(pso_recs, sizeof *pso_recs, (size_t)n, f) : 0;
-            pthread_mutex_lock(&pso_lock);
+            tw_mutex_lock(&pso_lock,"pso_lock");
             for (long i = 0; i < n; i++) {
                 PsoRec *r = &pso_recs[i];
                 uint64_t rh = pso_hash(r);
@@ -8770,7 +8863,7 @@ bool vk_pso_prewarm_running(void) { return atomic_load(&pso_running); }
 // next start takes the seed's records.
 void vk_pso_rewarm(void) {
     if (atomic_load(&pso_running)) return;
-    pthread_mutex_lock(&pso_lock);
+    tw_mutex_lock(&pso_lock,"pso_lock");
     bool again = pso_npend == 0;  // (records vk_pso_flush could not write stay pending and known: the file lacks them)
     if (again) {
         free(pso_recs);
@@ -12692,14 +12785,14 @@ static void exec_list(uint64_t handle, int depth) {
             }
             uint64_t ts = fixed ? frame_ts : SDL_GetTicksNS();
             if (type == 1 && out && oq_on()) {  // SAMPLES_PASSED: written once the queries' submission is done
-                pthread_mutex_lock(&readback_lock);
-                if (oq_nreports == 32) { pthread_mutex_unlock(&readback_lock); renderer_flush(); pthread_mutex_lock(&readback_lock); oq_apply(); }
+                tw_mutex_lock(&readback_lock,"readback_lock");
+                if (oq_nreports == 32) { pthread_mutex_unlock(&readback_lock); renderer_flush(); tw_mutex_lock(&readback_lock,"readback_lock"); oq_apply(); }
                 if (oq_nreports < 32) {
                     OqReport *p = &oq_reports[oq_nreports++];
                     p->addr = r->x[1]; p->seq = vk_pending_seq(); p->ts = ts; p->nq = oq_nrun;
                     memcpy(p->q, oq_run, sizeof p->q[0] * (size_t)oq_nrun);
                     if (oneshot_queries()) {  // (the game reads this frame's count, never an uncounted one: renderer_wait_seq)
-                        pthread_mutex_lock(&seq_lock);
+                        tw_mutex_lock(&seq_lock,"seq_lock");
                         if (p->seq > oneshot_seq) oneshot_seq = p->seq;
                         pthread_mutex_unlock(&seq_lock);
                     }

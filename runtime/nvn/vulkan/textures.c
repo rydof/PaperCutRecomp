@@ -1769,7 +1769,19 @@ bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer
         atlas = controller_icons_match(t->width, t->height, t->format, h0);
         if (!atlas) return false;
         b->icon_atlas = atlas;
+    } else {
+        uint64_t h0 = controller_icons_fnv1a_64(lin0, sz0);
+        if (h0 != atlas->level0_fnv1a_64) {
+            // Texture content changed; stale atlas cache must not clobber new content.
+            free(b->icon_orig_l0);
+            b->icon_orig_l0 = NULL;
+            b->icon_orig_size = 0;
+            b->icon_atlas = NULL;
+            b->icon_checked = false;
+            return false;
+        }
     }
+    if (b->layers != 1 || b->depth != 1) return false;
     if (!b->icon_orig_l0) {
         b->icon_orig_l0 = (uint8_t *)malloc(sz0);
         if (b->icon_orig_l0) {

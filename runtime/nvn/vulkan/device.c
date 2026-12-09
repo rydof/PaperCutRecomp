@@ -29,6 +29,7 @@
 #include "compat/window_size.h"
 #include "compat/mvec.h"
 #include "vk.h"
+#include "../../ksync.h"
 #include "shaders.h"
 #include "vram.h"
 #include "record.h"
@@ -1364,7 +1365,7 @@ void vk_cache_path(char *out, size_t n, const char *name);
 static _Atomic int pc_new;         // pipelines made since the last save that the cache did not have
 static _Atomic uint64_t pc_new_at; // when the last one was made (ms)
 static uint64_t pc_saved_at;
-static pthread_mutex_t pc_save_lock = PTHREAD_MUTEX_INITIALIZER;
+static KMutex pc_save_lock = KMUTEX_INIT;
 static bool pc_off;
 
 static uint64_t data_hash(const void *p, size_t n) { return hash64(0xcbf29ce484222325ull ^ n, p, n); }
@@ -1527,12 +1528,12 @@ static void pipeline_cache_load(void) {
 // kept (no graphics pipeline libraries, or PAPERCUT_VK_NO_PIPELINE_CACHE)
 VkPipelineCache vk_precompiled_cache(void) {
     if (!g_vk.gpl || pc_off) return VK_NULL_HANDLE;
-    pthread_mutex_lock(&pc_save_lock);
+    kmutex_lock(&pc_save_lock);
     if (!g_vk.pcache_pre) {
         VkPipelineCacheCreateInfo pc = {.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
         VK_CHECK(vkCreatePipelineCache(g_vk.dev, &pc, NULL, &g_vk.pcache_pre));
     }
-    pthread_mutex_unlock(&pc_save_lock);
+    kmutex_unlock(&pc_save_lock);
     return g_vk.pcache_pre;
 }
 
@@ -1603,9 +1604,9 @@ static bool pc_write(VkPipelineCache c, const char *name, size_t *size) {
 void vk_pipeline_cache_save(void) {
     vk_pipeline_cache_wait();  // (at exit: not the device torn down under the load)
     if (pc_off || !g_vk.pcache) return;
-    pthread_mutex_lock(&pc_save_lock);
+    kmutex_lock(&pc_save_lock);
     int news = atomic_exchange(&pc_new, 0);
-    if (!news) { pthread_mutex_unlock(&pc_save_lock); return; }
+    if (!news) { kmutex_unlock(&pc_save_lock); return; }
     uint64_t t0 = SDL_GetTicksNS();
     size_t sz;
     bool ok = pc_write(g_vk.pcache, "vk_pipelines.bin", &sz);
@@ -1613,7 +1614,7 @@ void vk_pipeline_cache_save(void) {
     pc_saved_at = SDL_GetTicks();
     LOG("[vk] pipeline cache %s: %.1f MB, %d new pipelines, %.0f ms\n", ok ? "saved" : "NOT saved", sz / 1048576.0, news,
         (SDL_GetTicksNS() - t0) / 1e6);
-    pthread_mutex_unlock(&pc_save_lock);
+    kmutex_unlock(&pc_save_lock);
 }
 
 // exec.c, after each library made in the precompiled shaders' cache: hit = it had it
@@ -1626,12 +1627,12 @@ void vk_precompiled_cache_note(bool hit) {
 bool vk_precompiled_cache_save(void) {
     if (pc_off || !g_vk.pcache_pre) return false;
     if (!atomic_exchange(&pre_new, 0) && vk_precompiled_cache_ok()) return true;
-    pthread_mutex_lock(&pc_save_lock);
+    kmutex_lock(&pc_save_lock);
     uint64_t t0 = SDL_GetTicksNS();
     size_t sz;
     bool ok = pc_write(g_vk.pcache_pre, "vk_precompiled.bin", &sz);
     LOG("[vk] precompiled shaders %s: %.1f MB, %.0f ms\n", ok ? "saved" : "NOT saved", sz / 1048576.0, (SDL_GetTicksNS() - t0) / 1e6);
-    pthread_mutex_unlock(&pc_save_lock);
+    kmutex_unlock(&pc_save_lock);
     return ok;
 }
 
@@ -2104,8 +2105,8 @@ static void hdr_write(VkCommandBuffer cb, uint32_t i);
 // PAPERCUT_PRESENT_CSV=<file> also writes every present there (pt_report).
 #define PT_RING 2048
 static struct { uint64_t call, shown; } pt[PT_RING];
-static pthread_mutex_t pt_m = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t pt_cv = PTHREAD_COND_INITIALIZER;
+static KMutex pt_m = KMUTEX_INIT;
+static KCond pt_cv = KCOND_INIT;
 static uint64_t pt_id;           // the last present's id (1, 2, ...; one sequence across swapchains)
 static uint64_t pt_next;         // the next id the waiter waits for
 static uint64_t pt_from;         // the first id of the current report
@@ -2171,18 +2172,18 @@ static void *pt_waiter(void *arg) {
     (void)arg;
     PFN_vkWaitForPresentKHR wait = (PFN_vkWaitForPresentKHR)vkGetDeviceProcAddr(g_vk.dev, "vkWaitForPresentKHR");
     int timeouts = 0;
-    pthread_mutex_lock(&pt_m);
+    kmutex_lock(&pt_m);
     for (;;) {
-        while (!pt_sc || pt_next > pt_id) pthread_cond_wait(&pt_cv, &pt_m);
+        while (!pt_sc || pt_next > pt_id) kcond_wait(&pt_cv, &pt_m);
         uint64_t id = pt_next;
         VkSwapchainKHR sc = pt_sc;
         pt_waiting = true;
-        pthread_mutex_unlock(&pt_m);
+        kmutex_unlock(&pt_m);
         VkResult r = wait(g_vk.dev, sc, id, 200000000ull);
         uint64_t now = SDL_GetTicksNS();
-        pthread_mutex_lock(&pt_m);
+        kmutex_lock(&pt_m);
         pt_waiting = false;
-        pthread_cond_broadcast(&pt_cv);
+        kcond_broadcast(&pt_cv);
         if (sc != pt_sc || id != pt_next) continue;  // (the swapchain was made again meanwhile)
         if (r == VK_SUCCESS) {
             pt[id % PT_RING].shown = now;
@@ -2192,7 +2193,7 @@ static void *pt_waiter(void *arg) {
         } else {  // (a hidden window is never shown: from here on, the presents alone)
             LOG("[present] waiting for present %llu: %d; reporting the presents alone\n", (unsigned long long)id, r);
             g_vk.present_wait = false;
-            pthread_mutex_unlock(&pt_m);
+            kmutex_unlock(&pt_m);
             return NULL;
         }
     }
@@ -2230,32 +2231,32 @@ static VkResult queue_present(VkQueue q, const VkPresentInfoKHR *info) {
         }
     }
     if (pt_every <= 0) return vkQueuePresentKHR(q, info);
-    pthread_mutex_lock(&pt_m);
+    kmutex_lock(&pt_m);
     uint64_t id = ++pt_id;
     if (!pt_from) pt_from = id;
-    pthread_mutex_unlock(&pt_m);
+    kmutex_unlock(&pt_m);
     VkPresentIdKHR pid = {.sType = VK_STRUCTURE_TYPE_PRESENT_ID_KHR, .swapchainCount = 1, .pPresentIds = &id};
     VkPresentInfoKHR pi = *info;
     if (g_vk.present_wait) pi.pNext = &pid;
     uint64_t t = SDL_GetTicksNS();
     VkResult r = vkQueuePresentKHR(q, &pi);
-    pthread_mutex_lock(&pt_m);
+    kmutex_lock(&pt_m);
     pt[id % PT_RING].call = t, pt[id % PT_RING].shown = 0;
     pt_sc = info->pSwapchains[0];
-    if (g_vk.present_wait) pthread_cond_broadcast(&pt_cv);
+    if (g_vk.present_wait) kcond_broadcast(&pt_cv);
     else if (id - pt_from + 1 >= (uint64_t)pt_every) pt_report(id);
-    pthread_mutex_unlock(&pt_m);
+    kmutex_unlock(&pt_m);
     return r;
 }
 
 // (before the swapchain goes) the waiter lets go of it; what it hadn't seen shown is left out
 static void pt_retire(void) {
     if (pt_every <= 0) return;
-    pthread_mutex_lock(&pt_m);
+    kmutex_lock(&pt_m);
     pt_sc = VK_NULL_HANDLE;
-    while (pt_waiting) pthread_cond_wait(&pt_cv, &pt_m);
+    while (pt_waiting) kcond_wait(&pt_cv, &pt_m);
     pt_next = pt_id + 1;
-    pthread_mutex_unlock(&pt_m);
+    kmutex_unlock(&pt_m);
 }
 
 static void recreate_swapchain(void) {
@@ -2278,10 +2279,10 @@ static void recreate_swapchain(void) {
 // one frame at a time otherwise, as before); a swapchain change and teardown wait for them all.
 // Only with PAPERCUT_VK_PRESENT_THREAD=1 now (create_device: one queue by default, #36, #293); otherwise presents on
 // the calling thread.
-pthread_mutex_t g_vk_queue_lock = PTHREAD_MUTEX_INITIALIZER;  // (vk.h)
-static pthread_mutex_t pres_m = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t pres_cv = PTHREAD_COND_INITIALIZER;
-static pthread_mutex_t sc_lock = PTHREAD_MUTEX_INITIALIZER;
+KMutex g_vk_queue_lock = KMUTEX_INIT;  // (vk.h)
+static KMutex pres_m = KMUTEX_INIT;
+static KCond pres_cv = KCOND_INIT;
+static KMutex sc_lock = KMUTEX_INIT;
 enum { PRES_Q = 8 };
 static struct { VkSwapchainKHR sc; VkSemaphore sem; uint32_t img; int kind, pos, n; uint64_t seq; } presq[PRES_Q];
 static int presq_head, presq_n;  // (pres_m) queued or being presented
@@ -2317,11 +2318,11 @@ static void present_wait_turn(int kind, uint64_t seq, int pos, int n) {
 static void *present_thread(void *arg) {
     (void)arg;
     prof_thread_name("present");
-    pthread_mutex_lock(&pres_m);
+    kmutex_lock(&pres_m);
     for (;;) {
-        while (!presq_n) pthread_cond_wait(&pres_cv, &pres_m);
+        while (!presq_n) kcond_wait(&pres_cv, &pres_m);
         __typeof__(presq[0]) q = presq[presq_head];
-        pthread_mutex_unlock(&pres_m);
+        kmutex_unlock(&pres_m);
         rec_wait_submitted(q.seq);  // (its semaphore's signal must be submitted first: record.c may not have yet)
         present_wait_turn(q.kind, q.seq, q.pos, q.n);
         // Handed over once drawn: capture and overlay layers copy the image inside their vkQueuePresentKHR, on this
@@ -2336,23 +2337,23 @@ static void *present_thread(void *arg) {
         }
         VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &q.sem,
                                .swapchainCount = 1, .pSwapchains = &q.sc, .pImageIndices = &q.img};
-        pthread_mutex_lock(&sc_lock);
+        kmutex_lock(&sc_lock);
         uint64_t tq = SDL_GetTicksNS();
-        pthread_mutex_lock(&g_vk_queue_lock);  // (one queue: the recorder submits on it meanwhile)
+        kmutex_lock(&g_vk_queue_lock);  // (one queue: the recorder submits on it meanwhile)
         VkResult r = queue_present(g_vk.present_queue, &pi);
-        pthread_mutex_unlock(&g_vk_queue_lock);
+        kmutex_unlock(&g_vk_queue_lock);
         tq = SDL_GetTicksNS() - tq;
-        pthread_mutex_unlock(&sc_lock);
+        kmutex_unlock(&sc_lock);
         if (tq > 200000000ull) {  // (#224: a present the driver held on to)
             static int slow;
             if (slow++ < 20) LOG("[vk] present took %llu ms (result %d)\n", (unsigned long long)(tq / 1000000), r);
         }
         if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) atomic_store(&pres_stale, 1);
         else if (r != VK_SUCCESS) { static int n; if (n++ < 5) LOG("[vk] present failed: %d\n", r); }
-        pthread_mutex_lock(&pres_m);
+        kmutex_lock(&pres_m);
         presq_head = (presq_head + 1) % PRES_Q;
         presq_n--;
-        pthread_cond_broadcast(&pres_cv);
+        kcond_broadcast(&pres_cv);
     }
     return NULL;
 }
@@ -2388,15 +2389,15 @@ static bool fg_pacer(void) {
 }
 
 void vk_present_idle(void) {
-    pthread_mutex_lock(&pres_m);
-    while (presq_n) pthread_cond_wait(&pres_cv, &pres_m);
-    pthread_mutex_unlock(&pres_m);
+    kmutex_lock(&pres_m);
+    while (presq_n) kcond_wait(&pres_cv, &pres_m);
+    kmutex_unlock(&pres_m);
 }
 
 // Before the next window image is drawn: no plain present waiting (one frame at a time, as before), at most n + 1 of
 // frame generation's (the previous group's frames still waiting their turn, this group's first generated one)
 static void present_wait_room(void) {
-    pthread_mutex_lock(&pres_m);
+    kmutex_lock(&pres_m);
     for (;;) {
         bool plain = false;
         int n = 1;
@@ -2405,9 +2406,9 @@ static void present_wait_room(void) {
             if (presq[(presq_head + i) % PRES_Q].n > n) n = presq[(presq_head + i) % PRES_Q].n;
         }
         if (!plain && presq_n <= n + 1) break;
-        pthread_cond_wait(&pres_cv, &pres_m);
+        kcond_wait(&pres_cv, &pres_m);
     }
-    pthread_mutex_unlock(&pres_m);
+    kmutex_unlock(&pres_m);
 }
 
 // The next window image, or VK_TIMEOUT when none came within ACQUIRE_GIVE_UP_NS (#224). This used to wait without an
@@ -2441,9 +2442,9 @@ static VkResult acquire_image(VkSemaphore sem, uint32_t *img) {
         if (acquire_test_timeout()) r = VK_TIMEOUT;
         else if (!threaded) r = vkAcquireNextImageKHR(g_vk.dev, g_vk.swapchain, ACQUIRE_GIVE_UP_NS, sem, VK_NULL_HANDLE, img);
         else {
-            pthread_mutex_lock(&sc_lock);
+            kmutex_lock(&sc_lock);
             r = vkAcquireNextImageKHR(g_vk.dev, g_vk.swapchain, 2000000, sem, VK_NULL_HANDLE, img);
-            pthread_mutex_unlock(&sc_lock);
+            kmutex_unlock(&sc_lock);
         }
         if (r != VK_TIMEOUT && r != VK_NOT_READY) return r;
         uint64_t now = SDL_GetTicksNS();
@@ -2466,11 +2467,11 @@ static void rec_present_run(void *arg) {
     const __typeof__(recp[0]) *q = arg;
     VkPresentInfoKHR pi = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, .waitSemaphoreCount = 1, .pWaitSemaphores = &q->sem,
                            .swapchainCount = 1, .pSwapchains = &q->sc, .pImageIndices = &q->img};
-    pthread_mutex_lock(&sc_lock);
-    pthread_mutex_lock(&g_vk_queue_lock);
+    kmutex_lock(&sc_lock);
+    kmutex_lock(&g_vk_queue_lock);
     VkResult r = queue_present(g_vk.queue, &pi);
-    pthread_mutex_unlock(&g_vk_queue_lock);
-    pthread_mutex_unlock(&sc_lock);
+    kmutex_unlock(&g_vk_queue_lock);
+    kmutex_unlock(&sc_lock);
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR) atomic_store(&rec_present_stale, 1);
 }
 static bool present_on_recorder(void) {
@@ -2488,9 +2489,9 @@ static bool present_on_recorder(void) {
 static bool present_image(uint32_t img, VkSemaphore sem, int kind, uint64_t seq, int pos, int n) {
     bool threaded = present_threaded();
     if (!threaded) {
-        pthread_mutex_lock(&pres_m);
+        kmutex_lock(&pres_m);
         bool queued = presq_n != 0;
-        pthread_mutex_unlock(&pres_m);
+        kmutex_unlock(&pres_m);
         threaded = (kind != PRES_PLAIN || queued) && fg_pacer();
     }
     if (!threaded && kind == PRES_PLAIN && present_on_recorder()) {
@@ -2504,17 +2505,17 @@ static bool present_image(uint32_t img, VkSemaphore sem, int kind, uint64_t seq,
                                .swapchainCount = 1, .pSwapchains = &g_vk.swapchain, .pImageIndices = &img};
         rec_wait_submitted(seq);  // (as present_thread)
         present_wait_turn(kind, seq, pos, n);
-        pthread_mutex_lock(&g_vk_queue_lock);
+        kmutex_lock(&g_vk_queue_lock);
         VkResult r = queue_present(g_vk.queue, &pi);
-        pthread_mutex_unlock(&g_vk_queue_lock);
+        kmutex_unlock(&g_vk_queue_lock);
         return !(r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR);
     }
-    pthread_mutex_lock(&pres_m);
-    while (presq_n == PRES_Q) pthread_cond_wait(&pres_cv, &pres_m);
+    kmutex_lock(&pres_m);
+    while (presq_n == PRES_Q) kcond_wait(&pres_cv, &pres_m);
     presq[(presq_head + presq_n) % PRES_Q] = (__typeof__(presq[0])){g_vk.swapchain, sem, img, kind, pos, n, seq};
     presq_n++;
-    pthread_cond_broadcast(&pres_cv);
-    pthread_mutex_unlock(&pres_m);
+    kcond_broadcast(&pres_cv);
+    kmutex_unlock(&pres_m);
     return true;
 }
 

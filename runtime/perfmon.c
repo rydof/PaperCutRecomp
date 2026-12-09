@@ -85,6 +85,30 @@ void perfmon_frame(void) {
         float dt_ms = (float)((double)dt_ns / 1000000.0);
         record_dt_locked(dt_ms);
     }
+    static int log_env = -1;
+    static uint64_t last_log_ns = 0;
+    if (log_env < 0) log_env = getenv("PAPERCUT_PERF_LOG") ? 1 : 0;
+    if (log_env && now - last_log_ns >= 1000000000ull && s_count > 0) {
+        float samples[PERF_HISTORY];
+        int count = s_count < PERF_HISTORY ? s_count : PERF_HISTORY;
+        int start = (s_count < PERF_HISTORY) ? 0 : s_head;
+        for (int i = 0; i < count; i++) samples[i] = s_ring[(start + i) % PERF_HISTORY];
+        last_log_ns = now;
+        pthread_mutex_unlock(&s_mu);
+        double sum = 0.0;
+        for (int i = 0; i < count; i++) sum += samples[i];
+        double avg = sum / count;
+        // 1% low over window
+        for (int i = 0; i < count - 1; i++)
+            for (int j = i + 1; j < count; j++)
+                if (samples[i] < samples[j]) { float t = samples[i]; samples[i] = samples[j]; samples[j] = t; }
+        int n1 = count / 100; if (n1 < 1) n1 = 1;
+        double sum1 = 0.0; for (int i = 0; i < n1; i++) sum1 += samples[i];
+        double avg1 = sum1 / n1;
+        fprintf(stderr, "[perf] fps=%.1f avg=%.2fms max=%.1fms 1%%low=%.1f\n",
+                avg > 0 ? 1000.0 / avg : 0.0, avg, samples[0], avg1 > 0 ? 1000.0 / avg1 : 0.0);
+        return;
+    }
     pthread_mutex_unlock(&s_mu);
 }
 

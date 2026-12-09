@@ -38,6 +38,8 @@ void trace_dump_json(FILE *out);       // compact, stable field order
 void trace_dump_to_path(void);         // PAPERCUT_TRACE_OUT, if set
 void trace_wait_prof_record(const char *kind, uint64_t tag, uint64_t ns);
 void trace_wait_prof_dump(FILE *out);
+uint64_t trace_frame_wait_ns_reset(void);
+void trace_wait_ns_add(uint64_t ns);
 #else
 static inline void trace_init(void) {}
 static inline bool trace_enabled(void) { return false; }
@@ -66,4 +68,6 @@ static inline void trace_dump_json(FILE *f) { fputs("{\"enabled\":false,\"events
 static inline void trace_dump_to_path(void) {}
 static inline void trace_wait_prof_record(const char *k, uint64_t t, uint64_t ns) { (void)k; (void)t; (void)ns; }
 static inline void trace_wait_prof_dump(FILE *f) { (void)f; }
+static inline uint64_t trace_frame_wait_ns_reset(void) { return 0; }
+static inline void trace_wait_ns_add(uint64_t ns) { (void)ns; }
 #endif

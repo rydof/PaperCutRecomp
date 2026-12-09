@@ -2,6 +2,7 @@
 #include "ksync.h"
 
 #include "platform.h"
+#include "trace.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -112,7 +113,10 @@ void kmutex_lock(KMutex *m) {
             if (!pthread_mutex_trylock(&m->pm)) return;
             relax();
         }
+        uint64_t t0 = plat_now_ns();
         pthread_mutex_lock(&m->pm);
+        uint64_t ns = plat_now_ns() - t0;
+        if (ns > 100000) trace_wait_ns_add(ns);
         return;
     }
     uint32_t c = 0;
@@ -124,11 +128,14 @@ void kmutex_lock(KMutex *m) {
         }
         relax();
     }
+    uint64_t t0 = plat_now_ns();
     if (c != 2) c = __atomic_exchange_n(&m->s, 2, __ATOMIC_ACQUIRE);
     while (c != 0) {
         park(&m->s, 2, -1);
         c = __atomic_exchange_n(&m->s, 2, __ATOMIC_ACQUIRE);
     }
+    uint64_t ns = plat_now_ns() - t0;
+    if (ns > 100000) trace_wait_ns_add(ns);
 }
 
 void kmutex_unlock(KMutex *m) {
@@ -162,21 +169,23 @@ void kcond_broadcast(KCond *c) { cond_wake(c, true); }
 
 // abs: NULL waits without a limit. Returns false if the time ran out.
 static bool cond_wait(KCond *c, KMutex *m, const struct timespec *abs) {
+    uint64_t t0 = plat_now_ns();
     if (!mode()) {
-        if (!abs) {
-            pthread_cond_wait(&c->pc, &m->pm);
-            return true;
-        }
-        return pthread_cond_timedwait(&c->pc, &m->pm, abs) == 0;
+        bool ok;
+        if (!abs) { pthread_cond_wait(&c->pc, &m->pm); ok = true; }
+        else ok = pthread_cond_timedwait(&c->pc, &m->pm, abs) == 0;
+        uint64_t ns = plat_now_ns() - t0;
+        if (ns > 100000) trace_wait_ns_add(ns);
+        return ok;
     }
     uint32_t s = __atomic_load_n(&c->seq, __ATOMIC_SEQ_CST);
     kmutex_unlock(m);
     bool ok = true;
     if (g_spin_ns) {  // (the signal usually comes within a few microseconds: no sleep, no wake-up call for it)
-        uint64_t t0 = now_ns();
+        uint64_t t0s = now_ns();
         for (unsigned i = 1; __atomic_load_n(&c->seq, __ATOMIC_ACQUIRE) == s; i++) {
             relax();
-            if (!(i & 31) && now_ns() - t0 > g_spin_ns) break;
+            if (!(i & 31) && now_ns() - t0s > g_spin_ns) break;
         }
     }
     if (__atomic_load_n(&c->seq, __ATOMIC_ACQUIRE) == s) {
@@ -201,6 +210,8 @@ static bool cond_wait(KCond *c, KMutex *m, const struct timespec *abs) {
         __atomic_sub_fetch(&c->parked, 1, __ATOMIC_SEQ_CST);
     }
     kmutex_lock(m);
+    uint64_t ns = plat_now_ns() - t0;
+    if (ns > 100000) trace_wait_ns_add(ns);
     return ok;
 }
 void kcond_wait(KCond *c, KMutex *m) { cond_wait(c, m, NULL); }

@@ -34,6 +34,7 @@
 #include "vk13.h"
 #include "compat/mvec.h"
 #include "../../prof.h"
+#include "../../ksync.h"
 
 #include <pthread.h>
 #include <stdatomic.h>
@@ -61,11 +62,11 @@ static RingEnd head_end;  // (T) published end
 static RingEnd tail_end;  // (R) recorded end
 typedef struct { uint64_t wpos, published, tail_seen; RecStats st; } __attribute__((aligned(64))) TState;
 static TState T;  // (T) wpos: written end; published: the end last published; tail_seen: the last `tail` T loaded; st: T's counters
-static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static KMutex mu = KMUTEX_INIT;
 // (the game's queue: submits here, frame generation's presents on the present thread, sparse binds; vk.h g_vk_queue_lock)
-void rec_queue_lock(void) { pthread_mutex_lock(&g_vk_queue_lock); }
-void rec_queue_unlock(void) { pthread_mutex_unlock(&g_vk_queue_lock); }
-static pthread_cond_t cv_work = PTHREAD_COND_INITIALIZER, cv_done = PTHREAD_COND_INITIALIZER;
+void rec_queue_lock(void) { kmutex_lock(&g_vk_queue_lock); }
+void rec_queue_unlock(void) { kmutex_unlock(&g_vk_queue_lock); }
+static KCond cv_work = KCOND_INIT, cv_done = KCOND_INIT;
 static _Atomic int asleep;
 static _Atomic int done_waiters;  // threads inside a cv_done wait (WAIT_DONE): R broadcasts only when there are any
 static _Atomic uint64_t submitted;
@@ -81,7 +82,7 @@ bool rec_on_recorder(void) { return is_recorder; }
 #define NOW() plat_now_ns()
 #define ADD(v, x) atomic_fetch_add_explicit(&(v), (x), memory_order_relaxed)
 
-static void timed_wait(pthread_cond_t *cv, uint64_t ns) {  // (mu held)
+static void timed_wait(KCond *cv, uint64_t ns) {  // (mu held)
     struct timespec ts;
 #ifdef _WIN32
     timespec_get(&ts, TIME_UTC);
@@ -91,7 +92,7 @@ static void timed_wait(pthread_cond_t *cv, uint64_t ns) {  // (mu held)
     ts.tv_nsec += (long)(ns % 1000000000ull);
     ts.tv_sec += (time_t)(ns / 1000000000ull);
     if (ts.tv_nsec >= 1000000000) { ts.tv_sec++; ts.tv_nsec -= 1000000000; }
-    pthread_cond_timedwait(cv, &mu, &ts);
+    kcond_timedwait(cv, &mu, &ts);
 }
 
 // A wait on cv_done (mu held): re-checks `cond` after announcing itself, so a broadcast R skips for want of waiters
@@ -108,9 +109,9 @@ static void timed_wait(pthread_cond_t *cv, uint64_t ns) {  // (mu held)
 static void notify_done(void) {
     atomic_thread_fence(memory_order_seq_cst);
     if (!atomic_load_explicit(&done_waiters, memory_order_seq_cst)) return;
-    pthread_mutex_lock(&mu);
-    pthread_cond_broadcast(&cv_done);
-    pthread_mutex_unlock(&mu);
+    kmutex_lock(&mu);
+    kcond_broadcast(&cv_done);
+    kmutex_unlock(&mu);
 }
 
 // T: what it wrote so far is the recorder's to run
@@ -119,9 +120,9 @@ static void publish(void) {
     T.published = T.wpos;
     atomic_store_explicit(&head_end.v, T.wpos, memory_order_seq_cst);
     if (atomic_load_explicit(&asleep, memory_order_seq_cst)) {
-        pthread_mutex_lock(&mu);
-        pthread_cond_signal(&cv_work);
-        pthread_mutex_unlock(&mu);
+        kmutex_lock(&mu);
+        kcond_signal(&cv_work);
+        kmutex_unlock(&mu);
     }
 }
 
@@ -138,9 +139,9 @@ static void wait_room(uint64_t need) {
     publish();
     SW_ZONE("recorder ring full");
     uint64_t t0 = NOW();
-    pthread_mutex_lock(&mu);
+    kmutex_lock(&mu);
     WAIT_DONE(T.wpos + need - atomic_load_explicit(&tail_end.v, memory_order_acquire) > ring_cap, 1000000);
-    pthread_mutex_unlock(&mu);
+    kmutex_unlock(&mu);
     T.st.full_waits++;
     T.st.full_ns += NOW() - t0;
     slow_wait("room in the ring", NOW() - t0);
@@ -214,11 +215,11 @@ static void *run(void *arg) {
         if (h == t && spin_ns && (h = spin_for_work(t)) != t) {
             // work came while spinning: no sleep, no wake-up syscall on T's side
         } else if (h == t) {
-            pthread_mutex_lock(&mu);
+            kmutex_lock(&mu);
             atomic_store_explicit(&asleep, 1, memory_order_seq_cst);
-            while ((h = atomic_load_explicit(&head_end.v, memory_order_seq_cst)) == t) pthread_cond_wait(&cv_work, &mu);
+            while ((h = atomic_load_explicit(&head_end.v, memory_order_seq_cst)) == t) kcond_wait(&cv_work, &mu);
             atomic_store_explicit(&asleep, 0, memory_order_relaxed);
-            pthread_mutex_unlock(&mu);
+            kmutex_unlock(&mu);
             ADD(r_wakeups, 1);
         }
         uint64_t t0 = prof ? NOW() : 0;
@@ -306,9 +307,9 @@ void rec_wait_submitted(uint64_t seq) {
     if (on <= 0 || rec_submitted() >= seq) return;
     SW_ZONE("wait for recorder submit");
     uint64_t t0 = NOW();
-    pthread_mutex_lock(&mu);
+    kmutex_lock(&mu);
     WAIT_DONE(rec_submitted() < seq, 2000000);
-    pthread_mutex_unlock(&mu);
+    kmutex_unlock(&mu);
     uint64_t dt = NOW() - t0;
     ADD(a_seq_waits, 1);
     ADD(a_seq_wait_ns, dt);
@@ -322,9 +323,9 @@ void rec_drain(void) {
     if (atomic_load_explicit(&tail_end.v, memory_order_acquire) >= upto) return;
     SW_ZONE("recorder drain");
     uint64_t t0 = NOW();
-    pthread_mutex_lock(&mu);
+    kmutex_lock(&mu);
     WAIT_DONE(atomic_load_explicit(&tail_end.v, memory_order_acquire) < upto, 2000000);
-    pthread_mutex_unlock(&mu);
+    kmutex_unlock(&mu);
     uint64_t dt = NOW() - t0;
     T.st.drains++;
     T.st.drain_ns += dt;
@@ -423,9 +424,9 @@ static void submit_run(const void *p) {
                         .waitSemaphoreInfoCount = a->nwait, .pWaitSemaphoreInfos = a->wait};
     SW_ZONE("vkQueueSubmit2");
     uint64_t t0 = NOW();
-    pthread_mutex_lock(&g_vk_queue_lock);
+    kmutex_lock(&g_vk_queue_lock);
     VkResult r = vkQueueSubmit2(g_vk.queue, 1, &si, VK_NULL_HANDLE);
-    pthread_mutex_unlock(&g_vk_queue_lock);
+    kmutex_unlock(&g_vk_queue_lock);
     uint64_t dt = NOW() - t0;
     if (prof) ADD(r_submit_ns, dt);
     if (dt > 50000000) {  // (a driver stall: a slow wait on the recorder shows where it was)

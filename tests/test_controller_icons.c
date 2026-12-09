@@ -418,6 +418,55 @@ static void test_live_keybind_remap_isolation(void) {
     printf("  [PASS] test_live_keybind_remap_isolation\n");
 }
 
+static void test_wide_rect_preserves_margins(void) {
+    // Atlas 5, rect 67: 406x128 ROLE_STICK_L (AR 3.17). Only the centered 128x128
+    // should be redrawn; margins outside that square must be preserved.
+    const ControllerSpriteRect *r = &kControllerSpriteRects[67];
+    assert(r->atlas_index == 5 && r->role == ROLE_STICK_L);
+    assert(r->w == 406 && r->h == 128);
+    const ControllerAtlasMeta *meta = &kControllerAtlases[r->atlas_index];
+    ControllerAtlasEntry entry = make_atlas_entry(r->atlas_index);
+    size_t src_bytes = 0;
+    uint8_t *src = alloc_atlas_src(meta, &src_bytes);
+    size_t rgba_bytes = (size_t)meta->width * meta->height * 4;
+    uint8_t *baseline = malloc(rgba_bytes);
+    uint8_t *out = malloc(rgba_bytes);
+    assert(baseline && out);
+
+    settings_default_keybinds(g_settings.keybinds);
+    assert(controller_icons_patch_atlas(&entry, src, src_bytes, baseline, CTRL_JOYCON));
+    assert(controller_icons_patch_atlas(&entry, src, src_bytes, out, CTRL_KEYBOARD));
+
+    uint32_t min_dim = r->h; // 128
+    uint32_t draw_x = r->x + (r->w - min_dim) / 2;
+    uint32_t draw_y = r->y;
+    for (uint32_t py = 0; py < r->h; py++) {
+        for (uint32_t px = 0; px < r->w; px++) {
+            uint32_t ax = r->x + px;
+            uint32_t ay = r->y + py;
+            bool in_draw = ax >= draw_x && ax < draw_x + min_dim && ay >= draw_y && ay < draw_y + min_dim;
+            size_t off = ((size_t)ay * meta->width + ax) * 4;
+            if (!in_draw) {
+                assert(memcmp(baseline + off, out + off, 4) == 0);
+            }
+        }
+    }
+    // Ensure the centered icon was actually drawn.
+    bool any_diff = false;
+    for (uint32_t py = 0; py < min_dim && !any_diff; py++) {
+        for (uint32_t px = 0; px < min_dim; px++) {
+            size_t off = ((size_t)(draw_y + py) * meta->width + (draw_x + px)) * 4;
+            if (memcmp(baseline + off, out + off, 4) != 0) { any_diff = true; break; }
+        }
+    }
+    assert(any_diff);
+
+    free(baseline);
+    free(out);
+    free(src);
+    printf("  [PASS] test_wide_rect_preserves_margins\n");
+}
+
 int main(void) {
     printf("Running test_controller_icons...\n");
     test_bc3_decode();
@@ -429,6 +478,7 @@ int main(void) {
     test_pure_white_alpha_mask_invariant();
     test_unbound_fallback();
     test_live_keybind_remap_isolation();
+    test_wide_rect_preserves_margins();
     printf("All controller_icons tests passed!\n");
     return 0;
 }

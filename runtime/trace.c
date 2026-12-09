@@ -67,7 +67,7 @@ static LastSvc g_last_svc;
 static LastPc g_last_pc;
 static Fault g_fault;
 
-static __thread uint64_t t_tid, t_pc;
+static __thread uint64_t t_tid, t_pc, t_wait_ns;
 static __thread char t_symbol[MAX_SYMBOL];
 
 static void copy(char *dst, size_t n, const char *src) {
@@ -456,7 +456,9 @@ static WaitProfEntry g_wait_prof_entries[MAX_WAIT_PROF];
 static int g_wait_prof_n;
 
 void trace_wait_prof_record(const char *kind, uint64_t tag, uint64_t ns) {
-    if (!g_wait_prof || !kind) return;
+    if (!kind) return;
+    t_wait_ns += ns;
+    if (!g_wait_prof) return;
     pthread_mutex_lock(&g_lock);
     for (int i = 0; i < g_wait_prof_n; i++) {
         WaitProfEntry *e = &g_wait_prof_entries[i];
@@ -479,8 +481,17 @@ void trace_wait_prof_record(const char *kind, uint64_t tag, uint64_t ns) {
     pthread_mutex_unlock(&g_lock);
 }
 
+uint64_t trace_frame_wait_ns_reset(void) {
+    uint64_t v = t_wait_ns;
+    t_wait_ns = 0;
+    return v;
+}
+
+void trace_wait_ns_add(uint64_t ns) { t_wait_ns += ns; }
+
 void trace_wait_prof_dump(FILE *out) {
-    if (!g_wait_prof || !out) return;
+    if (!out) return;
+    if (!g_wait_prof && g_wait_prof_n == 0) return;
     pthread_mutex_lock(&g_lock);
     int n = g_wait_prof_n;
     WaitProfEntry sorted[MAX_WAIT_PROF];

@@ -26,6 +26,8 @@
 #include <string.h>
 
 #include "vk.h"
+#include "../../trace.h"
+#include "../../platform.h"
 #include "vram.h"
 #include "compat/perfcount.h"
 
@@ -120,7 +122,7 @@ static void *hr_main(void *arg) {
 #endif
             ts.tv_nsec += HR_PERIOD_MS * 1000000L;
             if (ts.tv_nsec >= 1000000000L) ts.tv_sec++, ts.tv_nsec -= 1000000000L;
-            pthread_cond_timedwait(&hr_cond, &hr_lock, &ts);
+            uint64_t _tw0=plat_now_ns(); pthread_cond_timedwait(&hr_cond, &hr_lock, &ts); uint64_t _twns=plat_now_ns()-_tw0; if(_twns>100000) trace_wait_ns_add(_twns);
         }
         hr_wake = false;
         pthread_mutex_unlock(&hr_lock);

@@ -677,18 +677,35 @@ bool controller_icons_patch_atlas(const ControllerAtlasEntry *entry, const uint8
         if (r->role == ROLE_UNKNOWN) continue;
         if (r->x + r->w > w || r->y + r->h > h) continue;
 
-        // Clear only this sprite rect
-        for (uint32_t py = 0; py < r->h; py++) {
-            memset(dst_rgba8 + ((size_t)(r->y + py) * w + r->x) * 4, 0, (size_t)r->w * 4);
+        uint32_t draw_x = r->x, draw_y = r->y, draw_w = r->w, draw_h = r->h;
+        bool is_body = r->role == ROLE_CTRL_BODY_SINGLE || r->role == ROLE_CTRL_BODY_PAIR ||
+                       r->role == ROLE_CTRL_BODY_PRO || r->role == ROLE_CTRL_BODY_HANDHELD;
+        bool is_arrow = r->role == ROLE_ARROW_L || r->role == ROLE_ARROW_R;
+        if (!is_body && !is_arrow) {
+            uint32_t min_dim = r->w < r->h ? r->w : r->h;
+            uint32_t max_dim = r->w > r->h ? r->w : r->h;
+            // Wide/tall sprite rects (e.g. tutorial banners) contain non-icon art;
+            // only replace a centered square so we don't clobber surrounding pixels.
+            if (max_dim > min_dim + min_dim / 3) {
+                draw_w = min_dim;
+                draw_h = min_dim;
+                draw_x = r->x + (r->w - min_dim) / 2;
+                draw_y = r->y + (r->h - min_dim) / 2;
+            }
+        }
+
+        // Clear only the icon sub-rect we are about to redraw.
+        for (uint32_t py = 0; py < draw_h; py++) {
+            memset(dst_rgba8 + ((size_t)(draw_y + py) * w + draw_x) * 4, 0, (size_t)draw_w * 4);
         }
 
         Canvas c = {
             .buf = dst_rgba8,
             .stride = w,
-            .rx = r->x,
-            .ry = r->y,
-            .rw = r->w,
-            .rh = r->h,
+            .rx = draw_x,
+            .ry = draw_y,
+            .rw = draw_w,
+            .rh = draw_h,
         };
         render_role_icon(&c, r->role, ctrl_type);
     }
