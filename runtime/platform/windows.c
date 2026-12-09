@@ -15,7 +15,7 @@
 
 #include "../gamelib.h"
 #include "../platform.h"
-#include "../settings.h"
+#include "../compat/settings.h"
 
 // Hybrid laptops: the dedicated GPU. NVIDIA's Optimus driver can hide its GPU from a program it runs on the
 // integrated one (an RTX 3050 laptop ran on its Intel GPU whatever the Windows and NVIDIA settings said, #415); AMD's
