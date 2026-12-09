@@ -22,7 +22,13 @@ PLATFORM := macos
 EXE :=
 SHLIB_EXT := .dylib
 GC_LDFLAGS := -Wl,-dead_strip
+BREW_PREFIX := $(shell brew --prefix 2>/dev/null)
+ifneq ($(BREW_PREFIX),)
+CFLAGS += -I$(BREW_PREFIX)/include
+VULKAN_LIB := -L$(BREW_PREFIX)/lib -lvulkan
+else
 VULKAN_LIB := -lvulkan
+endif
 DL_LIB := -ldl
 RDYNAMIC_FLAG :=
 SHA256 := shasum -a 256

@@ -5,6 +5,8 @@ extern "C" {
 #include "compat/settings.h"
 #include "compat/window_size.h"
 #include "services/audio.h"
+#include "gamelib.h"
+#include "platform.h"
 }
 
 #include "imgui.h"
@@ -16,9 +18,13 @@ extern "C" {
 #include <SDL3/SDL_vulkan.h>
 #include <vulkan/vulkan.h>
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -396,6 +402,80 @@ struct BuildState {
         lines.push_back(line);
     }
 
+    static bool run_cmd_capture(const std::string &cmd, std::vector<std::string> &lines_out,
+                                std::mutex &mtx_out, bool &cancel_out,
+                                const std::function<void(const std::string &)> &append_fn) {
+#ifdef _WIN32
+        FILE *fp = _popen(cmd.c_str(), "r");
+#else
+        FILE *fp = popen(cmd.c_str(), "r");
+#endif
+        if (!fp) {
+            append_fn("ERROR: failed to start: " + cmd);
+            return false;
+        }
+        char buf[512];
+        while (fgets(buf, sizeof(buf), fp)) {
+            size_t len = strlen(buf);
+            while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r')) buf[--len] = '\0';
+            append_fn(buf);
+            std::lock_guard<std::mutex> lk(mtx_out);
+            if (cancel_out) {
+                append_fn("--- Build cancelled by user ---");
+                break;
+            }
+        }
+#ifdef _WIN32
+        int rc = _pclose(fp);
+#else
+        int rc = pclose(fp);
+#endif
+        return rc == 0;
+    }
+
+    static std::string get_exe_dir_str() {
+        char exe[1024];
+        if (!plat_exe_path(exe, sizeof exe)) return "";
+        std::string s(exe);
+        size_t pos = s.find_last_of("/\\");
+        return pos == std::string::npos ? "" : s.substr(0, pos);
+    }
+
+    static std::string get_packaged_res_dir() {
+        std::string exe_dir = get_exe_dir_str();
+        if (exe_dir.empty()) return "";
+        namespace fs = std::filesystem;
+#ifdef _WIN32
+        const char *pcgen_rel = "pcgen/pcgen.exe";
+#else
+        const char *pcgen_rel = "pcgen/pcgen";
+#endif
+        if (fs::exists(fs::path(exe_dir) / pcgen_rel)) return exe_dir;
+#ifdef __APPLE__
+        fs::path mac_res = fs::path(exe_dir) / "../Resources";
+        if (fs::exists(mac_res / pcgen_rel)) return mac_res.lexically_normal().string();
+#endif
+        return "";
+    }
+
+    static std::string get_packaged_data_dir() {
+#ifdef _WIN32
+        const char *local = getenv("LOCALAPPDATA");
+        if (local && *local) return std::string(local) + "\\PaperCut";
+        return get_exe_dir_str() + "\\data";
+#elif defined(__APPLE__)
+        const char *home = getenv("HOME");
+        if (home && *home) return std::string(home) + "/Library/Application Support/PaperCut";
+        return "/tmp/PaperCut";
+#else
+        const char *xdg = getenv("XDG_DATA_HOME");
+        if (xdg && *xdg) return std::string(xdg) + "/PaperCut";
+        const char *home = getenv("HOME");
+        if (home && *home) return std::string(home) + "/.local/share/PaperCut";
+        return "/tmp/PaperCut";
+#endif
+    }
+
     void start(const std::string &game_root) {
         if (running) return;
         if (worker.joinable()) worker.join();
@@ -409,49 +489,134 @@ struct BuildState {
         }
         unsigned jobs = std::thread::hardware_concurrency();
         if (jobs == 0) jobs = 1;
+
+        std::string res_dir = get_packaged_res_dir();
+        if (!res_dir.empty()) {
+            worker = std::thread([this, game_root, res_dir, jobs]() {
+                namespace fs = std::filesystem;
+                std::string data_dir = get_packaged_data_dir();
+                fs::path gen_dir = fs::path(data_dir) / "generated";
+                fs::path obj_dir = fs::path(data_dir) / "obj";
+                fs::path zig_cache = fs::path(data_dir) / "zig-cache";
+                std::error_code ec;
+                fs::create_directories(gen_dir, ec);
+                fs::create_directories(obj_dir, ec);
+                fs::create_directories(zig_cache, ec);
+
+#ifdef _WIN32
+                fs::path pcgen_bin = fs::path(res_dir) / "pcgen" / "pcgen.exe";
+                fs::path zig_bin = fs::path(res_dir) / "zig" / "zig.exe";
+                const char *pic_flag = "";
+#else
+                fs::path pcgen_bin = fs::path(res_dir) / "pcgen" / "pcgen";
+                fs::path zig_bin = fs::path(res_dir) / "zig" / "zig";
+                const char *pic_flag = "-fPIC ";
+#endif
+#if defined(__x86_64__) || defined(_M_X64)
+                const char *arch_flag = "-march=x86-64-v2 ";
+#else
+                const char *arch_flag = "";
+#endif
+#ifdef _WIN32
+                _putenv_s("ZIG_GLOBAL_CACHE_DIR", zig_cache.string().c_str());
+                _putenv_s("ZIG_LOCAL_CACHE_DIR", zig_cache.string().c_str());
+#else
+                setenv("ZIG_GLOBAL_CACHE_DIR", zig_cache.string().c_str(), 1);
+                setenv("ZIG_LOCAL_CACHE_DIR", zig_cache.string().c_str(), 1);
+#endif
+                auto append_fn = [this](const std::string &l) { append_line(l); };
+
+                std::string gen_cmd = "\"" + pcgen_bin.string() + "\" all \"" + game_root +
+                                      "/exefs\" \"" + gen_dir.string() + "\" --no-sites --simd c 2>&1";
+                append_line("$ " + gen_cmd);
+                if (!run_cmd_capture(gen_cmd, lines, mtx, cancel_requested, append_fn)) {
+                    std::lock_guard<std::mutex> lk(mtx);
+                    exit_code = 1; running = false; finished = true;
+                    return;
+                }
+
+                std::vector<fs::path> srcs;
+                for (auto &entry : fs::recursive_directory_iterator(gen_dir, ec)) {
+                    if (entry.is_regular_file() && entry.path().extension() == ".c") {
+                        srcs.push_back(entry.path());
+                    }
+                }
+                fs::path gamelib_src = fs::path(res_dir) / "gamelib-src";
+                srcs.push_back(gamelib_src / "gamelib_entry.c");
+
+                append_line("Compiling " + std::to_string(srcs.size()) + " generated C units with zig cc...");
+                std::atomic<size_t> next_idx{0};
+                std::atomic<int> fail_flag{0};
+                std::vector<fs::path> objs(srcs.size());
+                unsigned nworkers = std::min<unsigned>(jobs, (unsigned)srcs.size());
+                if (nworkers == 0) nworkers = 1;
+                std::vector<std::thread> pool;
+                for (unsigned w = 0; w < nworkers; w++) {
+                    pool.emplace_back([&]() {
+                        for (;;) {
+                            {
+                                std::lock_guard<std::mutex> lk(mtx);
+                                if (cancel_requested) return;
+                            }
+                            if (fail_flag.load()) return;
+                            size_t idx = next_idx.fetch_add(1);
+                            if (idx >= srcs.size()) return;
+                            fs::path obj = obj_dir / ("u_" + std::to_string(idx) + ".o");
+                            objs[idx] = obj;
+                            std::string ccmd = "\"" + zig_bin.string() + "\" cc -std=c11 -D_GNU_SOURCE -O2 " +
+                                               arch_flag + pic_flag + "-fno-strict-aliasing -fwrapv -I\"" +
+                                               gamelib_src.string() + "\" -I\"" + gen_dir.string() +
+                                               "\" -c \"" + srcs[idx].string() + "\" -o \"" + obj.string() + "\" 2>&1";
+                            if (!run_cmd_capture(ccmd, lines, mtx, cancel_requested, append_fn)) {
+                                fail_flag.store(1);
+                                return;
+                            }
+                        }
+                    });
+                }
+                for (auto &t : pool) t.join();
+                if (fail_flag.load() || cancel_requested) {
+                    std::lock_guard<std::mutex> lk(mtx);
+                    exit_code = 1; running = false; finished = true;
+                    return;
+                }
+
+                fs::path rsp = obj_dir / "objs.rsp";
+                {
+                    std::ofstream ofs(rsp);
+                    for (const auto &o : objs) {
+                        std::string p = o.string();
+                        for (char &ch : p) if (ch == '\\') ch = '/';
+                        ofs << "\"" << p << "\"\n";
+                    }
+                }
+                fs::path out_lib = fs::path(data_dir) / PCGAME_NAME;
+                std::string link_cmd = "\"" + zig_bin.string() + "\" cc -shared -o \"" + out_lib.string() +
+                                       "\" @\"" + rsp.string() + "\" -lm 2>&1";
+                append_line("$ " + link_cmd);
+                bool ok = run_cmd_capture(link_cmd, lines, mtx, cancel_requested, append_fn);
+                std::lock_guard<std::mutex> lk(mtx);
+                exit_code = ok ? 0 : 1;
+                running = false;
+                finished = true;
+            });
+            return;
+        }
+
 #ifdef _WIN32
         const char *py = "python";
 #else
-        const char *py = "python3";
+        const char *py = file_exists("tools/venv/bin/python") ? "tools/venv/bin/python" : "python3";
 #endif
         std::string cmd = std::string(py) + " tools/gen.py all \"" + game_root +
                           "/exefs\" generated --no-sites --simd c 2>&1 && make -j" +
                           std::to_string(jobs) + " pcgame 2>&1";
         append_line("$ " + cmd);
         worker = std::thread([this, cmd]() {
-#ifdef _WIN32
-            FILE *fp = _popen(cmd.c_str(), "r");
-#else
-            FILE *fp = popen(cmd.c_str(), "r");
-#endif
-            if (!fp) {
-                append_line("ERROR: failed to start build process");
-                std::lock_guard<std::mutex> lk(mtx);
-                exit_code = -1;
-                running = false;
-                finished = true;
-                return;
-            }
-            char buf[512];
-            while (fgets(buf, sizeof(buf), fp)) {
-                size_t len = strlen(buf);
-                while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r')) {
-                    buf[--len] = '\0';
-                }
-                append_line(buf);
-                std::lock_guard<std::mutex> lk(mtx);
-                if (cancel_requested) {
-                    append_line("--- Build cancelled by user ---");
-                    break;
-                }
-            }
-#ifdef _WIN32
-            int rc = _pclose(fp);
-#else
-            int rc = pclose(fp);
-#endif
+            auto append_fn = [this](const std::string &l) { append_line(l); };
+            bool ok = run_cmd_capture(cmd, lines, mtx, cancel_requested, append_fn);
             std::lock_guard<std::mutex> lk(mtx);
-            exit_code = rc;
+            exit_code = ok ? 0 : 1;
             running = false;
             finished = true;
         });
@@ -737,7 +902,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
         std::string romfs_dir = game_root + "/romfs";
         bool has_exefs = file_exists(exefs_main.c_str());
         bool has_romfs = dir_exists(romfs_dir.c_str());
-        bool has_pcgame = file_exists("build/pcgame.so");
+        bool has_pcgame = gamelib_present(NULL);
         bool files_ok = has_exefs && has_romfs && has_pcgame;
 
         int gp_count = 0;
@@ -800,7 +965,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
             if (!can_play) {
                 ImGui::EndDisabled();
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                    ImGui::SetTooltip("Missing build/pcgame.so or <game_dir>/exefs/main. Open Game Files tab to configure & build.");
+                    ImGui::SetTooltip("Missing %s or <game_dir>/exefs/main. Open Game Files tab to configure & build.", PCGAME_NAME);
                 }
             }
             ImGui::EndGroup();
@@ -1354,7 +1519,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
             ImGui::Text("  [%s] %s", has_exefs ? "OK" : "MISSING", exefs_main.c_str());
             ImGui::Text("  [%s] %s/", has_romfs ? "OK" : "MISSING", romfs_dir.c_str());
             ImGui::Text("  [%s] generated/layout.c", has_layout ? "OK" : "MISSING");
-            ImGui::Text("  [%s] build/pcgame.so", has_pcgame ? "OK" : "MISSING");
+            ImGui::Text("  [%s] %s", has_pcgame ? "OK" : "MISSING", PCGAME_NAME);
 
             ImGui::Spacing();
             ImGui::Separator();

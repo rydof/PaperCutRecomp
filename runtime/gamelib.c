@@ -2,9 +2,13 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#include <unistd.h>
 #else
-#include <dlfcn.h>
+#include <unistd.h>
 #endif
+#include <dlfcn.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -16,19 +20,100 @@ const PcGameTables *gamelib_tables(void) { return g_tables; }
 
 static bool exists(const char *p) { FILE *f = fopen(p, "rb"); if (f) fclose(f); return f != NULL; }
 
+static bool get_exe_dir(char *out, size_t size) {
+#ifdef _WIN32
+    DWORD n = GetModuleFileNameA(NULL, out, (DWORD)size);
+    if (n == 0 || n >= size) return false;
+    char *sep = strrchr(out, '\\');
+    char *fsep = strrchr(out, '/');
+    if (fsep && (!sep || fsep > sep)) sep = fsep;
+    if (!sep) return false;
+    *sep = '\0';
+    return true;
+#elif defined(__APPLE__)
+    uint32_t sz = (uint32_t)size;
+    if (_NSGetExecutablePath(out, &sz) != 0) return false;
+    char *sep = strrchr(out, '/');
+    if (!sep) return false;
+    *sep = '\0';
+    return true;
+#else
+    ssize_t n = readlink("/proc/self/exe", out, size - 1);
+    if (n <= 0 || (size_t)n >= size) return false;
+    out[n] = '\0';
+    char *sep = strrchr(out, '/');
+    if (!sep) return false;
+    *sep = '\0';
+    return true;
+#endif
+}
+
+static bool get_data_dir(char *out, size_t size) {
+#ifdef _WIN32
+    const char *local = getenv("LOCALAPPDATA");
+    if (local && *local) {
+        snprintf(out, size, "%s\\PaperCut", local);
+        return true;
+    }
+    return false;
+#elif defined(__APPLE__)
+    const char *home = getenv("HOME");
+    if (home && *home) {
+        snprintf(out, size, "%s/Library/Application Support/PaperCut", home);
+        return true;
+    }
+    return false;
+#else
+    const char *xdg = getenv("XDG_DATA_HOME");
+    if (xdg && *xdg) {
+        snprintf(out, size, "%s/PaperCut", xdg);
+        return true;
+    }
+    const char *home = getenv("HOME");
+    if (home && *home) {
+        snprintf(out, size, "%s/.local/share/PaperCut", home);
+        return true;
+    }
+    return false;
+#endif
+}
+
+static bool resolve_gamelib_path(const char *path, char *out, size_t size) {
+    const char *env = getenv("PAPERCUT_GAME_LIB");
+    if (env && *env) {
+        snprintf(out, size, "%s", env);
+        return exists(out);
+    }
+    if (path && *path && exists(path)) {
+        snprintf(out, size, "%s", path);
+        return true;
+    }
+    snprintf(out, size, "build/" PCGAME_NAME);
+    if (exists(out)) return true;
+
+    char dir[1024];
+    if (get_exe_dir(dir, sizeof dir)) {
+        snprintf(out, size, "%s/" PCGAME_NAME, dir);
+        if (exists(out)) return true;
+    }
+    if (get_data_dir(dir, sizeof dir)) {
+        snprintf(out, size, "%s/" PCGAME_NAME, dir);
+        if (exists(out)) return true;
+    }
+    snprintf(out, size, "build/" PCGAME_NAME);
+    return false;
+}
+
 bool gamelib_present(const char *path) {
     if (g_tables) return true;
-    const char *env = getenv("PAPERCUT_GAME_LIB");
-    return (env && exists(env)) || (path && exists(path)) || exists("build/" PCGAME_NAME);
+    char lib[1100];
+    return resolve_gamelib_path(path, lib, sizeof lib);
 }
 
 bool gamelib_load(const char *path, char *error, size_t error_size) {
     if (g_tables) return true;
     char lib[1100];
-    const char *env = getenv("PAPERCUT_GAME_LIB");
-    if (env && *env) snprintf(lib, sizeof lib, "%s", env);
-    else if (path && exists(path)) snprintf(lib, sizeof lib, "%s", path);
-    else snprintf(lib, sizeof lib, "build/" PCGAME_NAME);
+    resolve_gamelib_path(path, lib, sizeof lib);
 #ifdef _WIN32
     HMODULE h = LoadLibraryA(lib);
     if (!h) { snprintf(error, error_size, "cannot load %s (err %lu)", lib, (unsigned long)GetLastError()); return false; }

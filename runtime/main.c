@@ -80,6 +80,38 @@ static void papercut_start(Cpu *c) {
 
 int main(int argc, char **argv) {
     trace_init();
+    if (!getenv("PAPERCUT_NVN_UI")) {
+        char exe_path[1024];
+        if (plat_exe_path(exe_path, sizeof exe_path)) {
+            char *sep = strrchr(exe_path, '/');
+            char *bsep = strrchr(exe_path, '\\');
+            if (bsep && (!sep || bsep > sep)) sep = bsep;
+            if (sep) {
+                *sep = '\0';
+                char pcgen_probe[1100];
+#ifdef _WIN32
+                snprintf(pcgen_probe, sizeof pcgen_probe, "%s/pcgen/pcgen.exe", exe_path);
+#else
+                snprintf(pcgen_probe, sizeof pcgen_probe, "%s/pcgen/pcgen", exe_path);
+#endif
+                FILE *pf = fopen(pcgen_probe, "rb");
+#ifdef __APPLE__
+                if (!pf) {
+                    snprintf(pcgen_probe, sizeof pcgen_probe, "%s/../Resources/pcgen/pcgen", exe_path);
+                    pf = fopen(pcgen_probe, "rb");
+                }
+#endif
+                if (pf) {
+                    fclose(pf);
+#ifdef _WIN32
+                    _putenv_s("PAPERCUT_NVN_UI", "1");
+#else
+                    setenv("PAPERCUT_NVN_UI", "1", 0);
+#endif
+                }
+            }
+        }
+    }
     bool force_launcher = false;
     bool skip_launcher = false;
     bool explicit_root = false;

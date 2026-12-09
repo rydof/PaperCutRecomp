@@ -1,0 +1,166 @@
+name: Build and Publish Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Linux AppImage (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang make pkg-config cmake ninja-build curl file patchelf binutils \
+            libvulkan-dev libvulkan-memory-allocator-dev libshaderc-dev zlib1g-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev \
+            python3-pip python3-venv
+      - name: Build & install SDL3
+        run: |
+          curl -fsSL -o /tmp/sdl3.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.2.10/SDL3-3.2.10.tar.gz
+          tar -xzf /tmp/sdl3.tar.gz -C /tmp
+          cmake -S /tmp/SDL3-3.2.10 -B /tmp/sdl3-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local -DSDL_TEST_LIBRARY=OFF
+          cmake --build /tmp/sdl3-build
+          sudo cmake --install /tmp/sdl3-build
+          sudo ldconfig
+      - name: Freeze pcgen helper
+        run: |
+          python3 -m venv build/pcgen-venv
+          build/pcgen-venv/bin/pip install -q --upgrade pip
+          build/pcgen-venv/bin/pip install -q capstone==5.0.9 unicorn==2.1.4 lz4==4.4.5 pyinstaller
+          build/pcgen-venv/bin/python -m PyInstaller --noconfirm --clean --log-level WARN --distpath build --workpath build/pyinstaller tools/pcgen.spec
+      - name: Build and package AppImage
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          make -j$(nproc) papercut
+          ZIG_TARGET=x86_64-linux bash tools/fetch_zig.sh
+          bash tools/linux/package.sh "$TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: build/dist/*.AppImage
+
+  build-windows:
+    name: Windows Package (x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-clang
+            mingw-w64-ucrt-x86_64-make
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-sdl3
+            mingw-w64-ucrt-x86_64-vulkan-loader
+            mingw-w64-ucrt-x86_64-vulkan-headers
+            mingw-w64-ucrt-x86_64-vulkan-memory-allocator
+            mingw-w64-ucrt-x86_64-shaderc
+            mingw-w64-ucrt-x86_64-zlib
+            zip unzip curl
+      - name: Freeze pcgen helper
+        env:
+          WIN_PY_DIR: ${{ env.pythonLocation }}
+        run: |
+          "$WIN_PY_DIR/python.exe" -m pip install -q --upgrade pip
+          "$WIN_PY_DIR/python.exe" -m pip install -q capstone==5.0.9 unicorn==2.1.4 lz4==4.4.5 pyinstaller
+          "$WIN_PY_DIR/python.exe" -m PyInstaller --noconfirm --clean --log-level WARN --distpath build --workpath build/pyinstaller tools/pcgen.spec
+      - name: Build and package Windows zip
+        shell: msys2 {0}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          mingw32-make -j$(nproc) papercut
+          ZIG_TARGET=x86_64-windows bash tools/fetch_zig.sh
+          bash tools/windows/package.sh "$TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: build/dist/*.zip
+
+  build-macos:
+    name: macOS Disk Image (arm64)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          brew install llvm sdl3 vulkan-loader vulkan-headers vulkan-memory-allocator shaderc molten-vk python@3.12
+      - name: Freeze pcgen helper
+        run: |
+          python3.12 -m venv build/pcgen-venv
+          build/pcgen-venv/bin/pip install -q --upgrade pip
+          build/pcgen-venv/bin/pip install -q capstone==5.0.9 unicorn==2.1.4 lz4==4.4.5 pyinstaller
+          build/pcgen-venv/bin/python -m PyInstaller --noconfirm --clean --log-level WARN --distpath build --workpath build/pyinstaller tools/pcgen.spec
+      - name: Build and package macOS DMG
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          make -j$(sysctl -n hw.ncpu) papercut
+          ZIG_TARGET=aarch64-macos bash tools/fetch_zig.sh
+          bash tools/macos/package.sh "$TAG"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64
+          path: build/dist/*.dmg
+
+  publish:
+    name: Publish GitHub Release
+    needs: [build-linux, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS and publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          cat > /tmp/release_notes.md <<'EOF'
+          ## Paper Cut Recomp
+
+          Native static recompilation port of *Snipperclips – Cut it out, together!* (v1.0.0, Nintendo Switch, Unity 5.5 IL2CPP).
+
+          > **No Nintendo game files, keys, firmware, or generated game code are included.**
+          > Supply your own legally obtained Snipperclips 1.0.0 dump (`exefs/` and `romfs/`) in the Launcher on first run; the app lifts and compiles `pcgame` locally on your machine using the bundled `pcgen` + `zig` toolchain.
+
+          ### Packages Included
+          - **`PaperCut-<tag>-x86_64.AppImage`** — Linux x86-64 AppImage (bundles `papercut`, `pcgen`, `zig`, `gamelib-src`, and non-system libraries)
+          - **`PaperCut-<tag>-windows-x64.zip`** — Windows x64 portable zip (includes `papercut.exe`, `pcgen/`, `zig/`, `gamelib-src/`, and required DLLs)
+          - **`PaperCut-<tag>-macOS-arm64.dmg`** — macOS Apple Silicon disk image (`Paper Cut.app` with bundled `pcgen`, `zig`, `gamelib-src`, SDL3, MoltenVK, and shaderc)
+          - **`SHA256SUMS.txt`** — SHA-256 checksums for all packages
+          EOF
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" * --repo "${{ github.repository }}" --clobber
+          else
+            gh release create "$TAG" * --repo "${{ github.repository }}" \
+              --title "Paper Cut Recomp ($TAG)" \
+              --notes-file /tmp/release_notes.md
+          fi

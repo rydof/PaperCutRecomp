@@ -2,22 +2,36 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [test, main]
   pull_request:
-    branches: [main]
+    branches: [test, main]
 
 jobs:
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang make pkg-config libsdl3-dev libvulkan-dev libshaderc-dev zlib1g-dev python3-pip
+          sudo apt-get install -y \
+            clang make pkg-config cmake ninja-build curl \
+            libvulkan-dev libvulkan-memory-allocator-dev libshaderc-dev zlib1g-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev \
+            python3-pip
           python3 -m pip install --break-system-packages lz4 capstone unicorn
+      - name: Build & install SDL3
+        run: |
+          curl -fsSL -o /tmp/sdl3.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.2.10/SDL3-3.2.10.tar.gz
+          tar -xzf /tmp/sdl3.tar.gz -C /tmp
+          cmake -S /tmp/SDL3-3.2.10 -B /tmp/sdl3-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local -DSDL_TEST_LIBRARY=OFF
+          cmake --build /tmp/sdl3-build
+          sudo cmake --install /tmp/sdl3-build
+          sudo ldconfig
       - name: Build papercut
-        run: make papercut
+        run: make -j$(nproc) papercut
       - name: Run tests
         run: make test
 
@@ -39,19 +53,20 @@ jobs:
             mingw-w64-ucrt-x86_64-sdl3
             mingw-w64-ucrt-x86_64-vulkan-loader
             mingw-w64-ucrt-x86_64-vulkan-headers
+            mingw-w64-ucrt-x86_64-vulkan-memory-allocator
             mingw-w64-ucrt-x86_64-shaderc
             mingw-w64-ucrt-x86_64-zlib
             mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-python-pip
       - name: Build papercut
-        run: mingw32-make papercut
+        run: mingw32-make -j$(nproc) papercut
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
-          brew install llvm sdl3 vulkan-loader vulkan-headers shaderc molten-vk
+          brew install llvm sdl3 vulkan-loader vulkan-headers vulkan-memory-allocator shaderc molten-vk
       - name: Build papercut
-        run: make papercut
+        run: make -j$(sysctl -n hw.ncpu) papercut
