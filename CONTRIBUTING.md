@@ -45,36 +45,30 @@ why and links the entry.
 
 Open a GitHub issue with:
 
-- your platform (Windows / Linux), hardware (CPU, GPU) and window size;
+- your platform (Linux / Windows / macOS), hardware (CPU, GPU) and window size;
 - the Paper Cut commit you built and your platform/toolchain;
 - the exact command, output, and expected result;
-- for current scaffold issues, include `make probe` output (it is layout-only and does
-  not read or validate your game files);
-- for future live-boot reports, include the full log and the last `[hle]`, `[kernel]`,
-  `[nvn]` or guest-fault lines.
+- the relevant log lines (`[hle]`, `[kernel]`, `[nvn]`, or guest-fault lines) or `probe.py` JSON output.
 
 Do **not** attach game files, keys, generated code or a decrypted NSP.
 
 ## Building
 
-See [Linux](docs/linux.md) and [Windows](docs/BUILD-windows.md). Current scaffold checks:
+See [Linux](docs/linux.md), [Windows](docs/BUILD-windows.md), and [macOS](docs/macos.md). Standard checks:
 
-```
+```sh
+make -j$(nproc) papercut
 make test
-make runtime-objs
-make probe
 python3 tools/status_bars.py --check
 ```
 
-`make probe` prints fixed layout-only diagnostics. `make gen` needs your own
-`extracted/exefs` and currently writes layout metadata only; it does not yet recompile the
-game modules or produce a playable app.
+`make gen` and `make pcgame` require your own local `extracted/exefs` directory.
 
 ## Pull requests
 
 - Keep each pull request to one change.
-- Say what you tested: build, `--probe`, and how far the boot got before and after.
-- Update [Status](docs/STATUS.md) when a milestone or a part's evidence changes.
+- Say what you tested: build, `make test`, and live-run or `probe.py` results.
+- Update [Status](docs/STATUS.md) when a milestone or a part's evidence changes, and run `python3 tools/status_bars.py`.
 - Don't edit `generated/`; fix the generator, the site table or the patches instead.
 - Don't push to `main` or `test`; maintainers integrate pull requests.
 

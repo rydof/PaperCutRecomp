@@ -8,13 +8,16 @@
   (MIT) — an inspiration for exploring static recompilation. Paper Cut's target analysis,
   Snipperclips bring-up, tests, and runtime are developed for this project.
 
-## Adapted components
+## Bundled & adapted components
 
 - **[Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp)** by Revivedx and
   contributors (MIT), source revision `394b002716a32c5b2719fe01b76fc4626e92b5f5` —
-  `runtime/romfs_build.c` and `runtime/romfs_image.c` informed the virtual RomFS layout
-  and file-backed read path in `runtime/romfs_image.c`. The adapted file retains the MIT
-  notice. This is the only newly integrated component in this follow-up.
+  `runtime/romfs_image.c` and the NVN-to-Vulkan / runtime architecture roots. Adapted files
+  retain the MIT notice.
+- **[Dear ImGui](https://github.com/ocornut/imgui)** (`third_party/imgui/`, MIT) —
+  powers the Paper Cut Launcher and F1 in-game settings overlay.
+- **[AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK)**
+  (`third_party/FidelityFX/`, MIT) — powers FSR 1, FSR 3.1, and RCAS upscaling/sharpening.
 
 ## Technical references
 
@@ -29,14 +32,12 @@
   **[Switch Loader](https://github.com/Adubbz/Ghidra-Switch-Loader)** — reverse-engineering
   tools; neither is bundled.
 
-The technical references above are not bundled as source components. Any further code
-adaptations must be listed here with the actual component, source revision, and license.
+## Runtime & build dependencies
 
-## Current tool dependencies
-
-The Python tooling uses `lz4`, `capstone`, and `unicorn`; their respective licenses are
-BSD, BSD, and GPL-2.0. No release currently bundles these tools or a native runtime
-library. A release must list exact included versions and licenses before it is published.
+- **SDL3** (zlib) — windowing, input, and audio playback.
+- **Vulkan Loader / MoltenVK** (Apache-2.0) & **Vulkan Memory Allocator** (MIT) — GPU rendering and memory management.
+- **shaderc** (Apache-2.0) & **zlib** (zlib) — SPIR-V shader compilation and compression.
+- **Python tooling**: `lz4` (BSD), `capstone` (BSD), and `unicorn` (GPL-2.0).
 
 ## Data that is never bundled
 

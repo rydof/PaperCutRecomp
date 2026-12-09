@@ -2,50 +2,54 @@
 
 [Back to the README](../README.md)
 
-Linux is the maintained development target. The current repository is a synthetic
-bring-up scaffold; it does not produce a playable game build or render a frame.
+Linux is the primary development target for Paper Cut Recomp.
 
 ## Toolchain
 
-For the checks available today, use a C compiler, `make`, and Python 3. The parsing and
-generation tools use `lz4`, `capstone`, and `unicorn`:
+Install Clang, Make, `pkg-config`, SDL3, Vulkan, VMA, `shaderc`, `zlib`, and Python 3 (matching `.github/workflows/ci.yml`):
+
+```sh
+sudo apt-get update
+sudo apt-get install -y \
+  clang make pkg-config libsdl3-dev libvulkan-dev \
+  libvulkan-memory-allocator-dev libshaderc-dev zlib1g-dev python3-pip
+```
+
+For the Python lifting and generation tools (`lz4`, `capstone`, `unicorn`):
 
 ```sh
 python3 -m venv tools/venv
 tools/venv/bin/pip install lz4 capstone unicorn
 ```
 
-A Vulkan 1.3 development environment is a future graphics requirement, not needed by
-the current layout-only probe.
-
-## Checks
+## Building & Running
 
 From the repository root:
 
 ```sh
+make -j$(nproc) papercut
+make gen
+make -j$(nproc) pcgame
+make launcher
+```
+
+- `make papercut` builds `build/papercut`.
+- `make gen` lifts `extracted/exefs/` into `generated/` (you can also run codegen from inside the Launcher).
+- `make pcgame` compiles `generated/` into `build/pcgame.so`.
+- `make launcher` runs `PAPERCUT_NVN_UI=1 build/papercut --launcher`.
+- `make run` launches the game directly without the launcher (`PAPERCUT_NVN_UI=1 build/papercut`).
+- Pass `NATIVE=1` to `make` to opt into `-march=native` instead of the portable `-march=x86-64-v2` default.
+
+## Checks
+
+```sh
 make test
-make runtime-objs
-make probe
 python3 tools/status_bars.py --check
 ```
 
-`make test` uses synthetic fixtures. `make probe` builds the small diagnostic app and
-prints fixed layout-only information; it does not read or boot a game. `make gen` expects
-`extracted/exefs` and currently writes layout metadata only—it does not lift all modules
-or build a game library.
+## Troubleshooting
 
-## Data handling
-
-Keep extracted files and generated game code local. The repository must not contain
-Nintendo files, assets, keys, firmware, generated game code, or saves. See
-[Game files](game-files.md) and [Contributing](../CONTRIBUTING.md) for the project's
-safety rules.
-
-## When a command fails
-
-- If `make gen` cannot find `extracted/exefs/main`, the expected local input is absent;
-  no game data is supplied by this repository.
-- If a synthetic test fails, report the test name and output. A synthetic pass does not
-  establish compatibility with the actual game.
-- A Vulkan device or game-service troubleshooting guide will be useful after those paths
-  exist and are tested; the current scaffold has neither.
+- If system `vulkan-headers` are older or missing, pass `CPATH=/path/to/vk-headers/include` to `make`.
+- Use `PAPERCUT_GPU=<index>` (or the GPU selector in the Launcher) to pick a specific Vulkan device.
+- **Known issue**: Intel UHD 630 (`PAPERCUT_GPU=0`, Mesa ANV) currently hits `FATAL: vkWaitSemaphores: -4 (device lost)` during startup.
+- Keep extracted files and generated game code local. See [Game files](game-files.md) and [Contributing](../CONTRIBUTING.md).

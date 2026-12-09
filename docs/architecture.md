@@ -2,53 +2,30 @@
 
 [Back to the README](../README.md)
 
-This page separates the code that exists today from the longer-term shape of the
-project. Paper Cut is still a synthetic bring-up scaffold; the intended end-to-end route
-below has not been exercised on Snipperclips.
+Paper Cut statically recompiles Snipperclips' AArch64 Switch executables into C, compiles them into a local shared library (`pcgame.so` / `pcgame.dll` / `pcgame.dylib`), and executes them on a host runtime with Horizon OS service HLE, SDL3 input/audio, and an NVN-to-Vulkan renderer.
 
-## The current slice
+## Pipeline from game files to a frame
 
-| Piece | What is present | What is not verified |
-|---|---|---|
-| `tools/nso.py` | NSO header, segment, symbol, and relocation parsing with synthetic fixtures | Parsing all target modules from game files |
-| `tools/layout.py` | Version-aware guest address layout and synthetic layout tests | Regenerating the target layout from local game files |
-| `tools/imports.py` | Import inventory and classification output | Resolving imports in a running guest |
-| `tools/lifter.py`, `tools/gen.py` | A small instruction subset and layout-output scaffold | Full-module translation and a compilable game library |
-| `runtime/dispatch.c`, `loader.c` | Synthetic function dispatch and bounded relocation helper | Mapping and loading real NSOs or resolving their imports |
-| `runtime/kernel.c`, `ipc.c` | Small handle/reset and HIPC-header validation primitives | Guest-thread execution and real service traffic |
-| `runtime/main.c` | Layout-only `--probe` and an explicit scaffold blocker message | Game launch, SDK initialization, or rendering |
+1. **Supply local game files**: The user provides their own extracted `exefs/` and `romfs/` directories (kept outside version control).
+2. **Parse & lay out (`tools/nso.py`, `tools/layout.py`, `tools/imports.py`)**: Validates NSO headers and build ids, assigns guest addresses, and inventories imports.
+3. **Lift & generate (`tools/lifter.py`, `tools/gen.py`, `tools/gamelib_entry.c`)**: Translates AArch64 instructions across all seven modules into C and emits dispatch tables.
+4. **Load & execute (`runtime/main.c`, `runtime/loader.c`, `runtime/dispatch.c`, `runtime/gamelib.c`)**: Reserves guest address space, loads `pcgame`, maps NSOs, resolves imports, and dispatches guest calls through a lock-free per-thread direct-mapped cache.
+5. **Horizon OS services (`runtime/kernel.c`, `runtime/ksync.c`, `runtime/ipc.c`, `runtime/services/`)**: Handles threads, sync primitives, HIPC/CMIF messages, and Android Binder HLE (`runtime/hle/binder.c`).
+6. **Render & present (`runtime/nvn/`)**: Translates NVN command buffers and Maxwell shaders into Vulkan/SPIR-V, decodes ASTC/BCn textures, patches dynamic controller icons, applies optional upscaling (Render Scale, FSR 1, FSR 3.1, DLSS, RCAS), and presents via SDL3.
 
-These boundaries are intentionally explicit: a passing synthetic test is evidence for
-that unit, not proof that the full pipeline works.
+## Where to find each subsystem
 
-## Intended route from files to a frame
-
-1. The developer supplies their own extracted game files. They remain outside the repo;
-   generation output is local and is not shared.
-2. The tools validate module headers and build ids, then calculate guest addresses.
-3. A complete lifter translates every supported AArch64 instruction into C and emits
-   function-address tables. The current generator has not reached this stage.
-4. A native host loads the locally generated library, establishes guest memory and
-   dispatch, then starts the guest entry point.
-5. Host implementations answer only the Horizon requests the game actually makes.
-   Their order is determined by boot logs, not guessed in advance.
-6. Unity's NVN calls are translated to Vulkan, and a frame is presented.
-
-Steps 3–6 are target architecture, not current capability. In particular, this checkout
-has no complete game-library loader, Horizon service layer, or NVN renderer.
-
-## Where to make changes
-
-| Work | Files |
+| Subsystem | Key files |
 |---|---|
-| NSO parsing and layout | `tools/nso.py`, `tools/layout.py` |
-| Import inventory | `tools/imports.py` |
-| Instruction lifting and generation | `tools/lifter.py`, `tools/gen.py` |
-| Version-specific sites and patches | `tools/game_sites.py`, `tools/patches.py` |
-| Synthetic runtime boundary | `runtime/gamelib.h`, `runtime/loader.c`, `runtime/dispatch.c` |
-| Kernel and IPC scaffold | `runtime/kernel.c`, `runtime/ipc.c` |
-| App probe | `runtime/main.c` |
-| Progress and evidence | `docs/STATUS.md`, `tools/status_bars.py` |
+| Recompiler toolchain | `tools/nso.py`, `tools/layout.py`, `tools/imports.py`, `tools/lifter.py`, `tools/gen.py`, `tools/gamelib_entry.c` |
+| Atlas & status tools | `tools/inspect_unity_atlases.py`, `tools/status_bars.py`, `probe.py` |
+| Runtime core & kernel | `runtime/main.c`, `runtime/loader.c`, `runtime/dispatch.c`, `runtime/gamelib.c`, `runtime/kernel.c`, `runtime/ksync.c`, `runtime/ipc.c` |
+| Platform backends | `runtime/platform/linux.c`, `runtime/platform/windows.c`, `runtime/platform/macos.c`, `runtime/platform.h` |
+| Horizon services | `runtime/services/{fs,hid,vi,am,nvdrv,audio,set}.c`, `runtime/romfs_image.c`, `runtime/hid_sdl.c` |
+| HLE & compat | `runtime/hle/{binder,setjmp}.c`, `runtime/compat/stubs.c`, `runtime/boot_stubs.c` |
+| NVN HLE & scaling | `runtime/nvn/{nvn_boot,objects,cmdbuf,formats,astc,tegra,output_scale,controller_icons,program_bind}.c` |
+| Maxwell → SPIR-V | `runtime/nvn/maxwell/translate.c`, `runtime/nvn/vulkan/{shaders,spirv}.c` |
+| Vulkan backend | `runtime/nvn/vulkan/{device,exec,exec_copy,exec_feedback,record,textures,tex_geometry,vram,dlss}.c`, `vma.cpp` |
+| Launcher, UI & tools | `runtime/ui/{launcher,ui_menu,paper_theme}.cpp`, `runtime/{settings,save_editor,perfmon,trace}.c` |
 
-The project aims to keep game-derived code local to each player's machine and to record
-what each milestone actually proves in [Status](STATUS.md).
+The project keeps game-derived code local to each player's machine and tracks verified milestones in [Status](STATUS.md).

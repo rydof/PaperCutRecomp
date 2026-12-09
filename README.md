@@ -1,17 +1,7 @@
 # Paper Cut Recomp
 
-**A Snipperclips recompilation project, currently at the synthetic bring-up stage.**
-Paper Cut is exploring a native Linux-first recompile of *Snipperclips – Cut it out,
-together!* / *Snipperclips Plus* (Nintendo Switch, Unity 5.5 IL2CPP). The goal is to
-translate the game's own code into a local native library and build the host support it
-expects.
-
-> [!NOTE]
-> **Prototype, not a playable port.** This checkout has NSO parsing, layout and import
-> tools, a narrow lift/generation scaffold, and small runtime primitives covered by
-> synthetic tests. It has now captured a first verified real game frame (1920x1080)
-> via `PAPERCUT_RT_SHOT`, but it is not yet interactive or playable. See the
-> [evidence log](docs/STATUS.md#evidence-log) for what has actually been checked.
+**A native static recompilation port of *Snipperclips – Cut it out, together!* (v1.0.0, Nintendo Switch, Unity 5.5 IL2CPP).**
+Paper Cut translates the game's own AArch64 Switch executables into a local native library and pairs it with a custom Horizon OS runtime, SDL3 input/audio, and an NVN-to-Vulkan renderer. It runs natively on Linux, Windows (MSYS2 UCRT64), and macOS (Homebrew + MoltenVK).
 
 > [!IMPORTANT]
 > **No game files are included.** The game must come from your own legally obtained copy.
@@ -23,55 +13,48 @@ expects.
 
 ![Overall milestone progress](docs/media/progress/overall.svg)
 
-The bar tracks completion of the milestone evidence in [Status](docs/STATUS.md), not the
-amount of code in the repository. Synthetic tests prove individual pieces in isolation;
-they do not count as a full game generation or boot. A first verified real game frame
-has now been captured against local game files; interactive play is not yet verified.
+Snipperclips v1.0.0 (`01008E20047DC000`, `main` build id `93a98177f8bc854f`) is playable end-to-end with 60 fps gameplay (up to 4K60), audio, persistent saves, upscaling, and dynamic controller prompts. See [Status](docs/STATUS.md) for the milestone breakdown and [evidence log](docs/STATUS.md#evidence-log).
 
-## What Paper Cut is building
+## Features
 
-Snipperclips runs Unity 5.5 with IL2CPP in its Switch executable. The project is working
-toward a toolchain that reads the executable modules, assigns their guest addresses,
-translates AArch64 code to C, and links that generated code to a small host runtime.
-The runtime will eventually supply the OS services and NVN-to-Vulkan path the game
-expects. This is a staged engineering effort, not a reimplementation of Unity.
+- **Static recompilation**: Lifts all seven Switch NSO modules (`main`, `sdk`, `subsdk0`–`subsdk4`) into a local native shared library (`pcgame.so` / `pcgame.dll` / `pcgame.dylib`).
+- **NVN-to-Vulkan renderer**: Translates Maxwell shaders to SPIR-V with persistent Vulkan pipeline caching, ASTC/BCn texture decoding, triple-buffered swapchain, and 4K 60fps performance.
+- **Upscaling & resolution scaling**: Render Scale (`50%`–`200%` supersampling/downscaling), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, dynamic resolution, and temporal upscalers (FSR 3.1 / DLSS when motion vectors are available, falling back to FSR 1).
+- **Audio**: SDL3 `audout:u` playback with output device selection and volume control.
+- **Input & dynamic prompts**: SDL3 keyboard and gamepad support, interactive key remapping with conflict swapping, automatic controller detection, and live paper-craft button/keycap icon patching (Keyboard, Xbox, PlayStation, Switch Pro, Joy-Con).
+- **Launcher & in-game menu**: Snipperclips-themed Launcher (`--launcher`) with in-launcher code generation and a Save Editor tab, plus an F1 in-game settings menu (`papercut.ini`), persistent saves, GPU selector, and live performance HUD overlay (`perfmon`).
 
-Today, the parser, layout, and import tools have synthetic coverage. The lifter and
-generator handle only a small scaffold-sized slice; they do not recompile all modules.
-Runtime dispatch, relocation, kernel handles, and IPC validation have synthetic tests,
-but there is no complete guest loader or service layer yet.
+## Quick start
 
-## Try the current checks
-
-These commands exercise the repository's synthetic development scaffold:
+1. Place your extracted Snipperclips 1.0.0 `exefs/` and `romfs/` folders under `extracted/` (see [Game files](docs/game-files.md)).
+2. Build the host runtime, generate the local game library, and launch:
 
 ```sh
-make test
-make probe
-make runtime-objs
+make -j$(nproc) papercut
+make gen
+make -j$(nproc) pcgame
+make launcher
 ```
 
-`make probe` prints fixed layout-only diagnostics. `make gen` currently writes layout
-metadata from `extracted/exefs`; it is not yet a full game-code generator. No release or
-playable build is available. See [Linux build notes](docs/linux.md) and
-[Windows build notes](docs/BUILD-windows.md) for the maintained development targets.
+You can also launch directly with `PAPERCUT_NVN_UI=1 build/papercut --play` (or `make run`) to skip the launcher, and run the test suite with `make test`.
 
-## Help with the bring-up
+See the platform guides for dependencies and setup:
+- [Linux build notes](docs/linux.md)
+- [Windows build notes](docs/BUILD-windows.md)
+- [macOS build notes](docs/macos.md)
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md), then check [Status](docs/STATUS.md) for the
-current evidence and the next useful step. Synthetic fixtures are used for tests; never
-commit or attach Nintendo files, extracted data, generated game code, assets, keys,
-firmware, or saves. Development is AI-assisted under human direction and review; see the
-contribution guide for details.
+## Documentation & contributing
+
+- [Status](docs/STATUS.md) — milestone progress and evidence log
+- [FAQ](docs/FAQ.md) — common questions, hardware notes, and known issues
+- [Architecture](docs/architecture.md) — how the recompiler, runtime, services, and renderer fit together
+- [Game files](docs/game-files.md) — expected `exefs/` / `romfs/` layout and data-safety rules
+- [CONTRIBUTING.md](CONTRIBUTING.md) — how to report bugs and contribute
+
+Never commit or attach Nintendo files, extracted data, generated game code, assets, keys, firmware, or saves. Development is AI-assisted under human direction and review; see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
 
 ## Credits and copyright
 
-The original [PaperCut Recomp](https://github.com/Revivedx/PaperCutRecomp) by
-Revivedx inspired the project's interest in static recompilation. Paper Cut's target
-analysis, Snipperclips-specific bring-up, tests, and runtime work are developed for this
-project. See [third-party credits](docs/third-party.md) for references and license notes.
+The original [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp) by Revivedx inspired the project's interest in static recompilation. Paper Cut's target analysis, Snipperclips-specific bring-up, tests, and runtime work are developed for this project. See [third-party credits](docs/third-party.md) for references and license notes.
 
-*Snipperclips* is © Nintendo / SFB Games. Paper Cut Recomp is an unaffiliated fan
-project, not endorsed by Nintendo. The [MIT License](LICENSE) covers Paper Cut's own
-code only; it grants no rights to Nintendo's game or assets. Follow the laws where you
-live. Piracy is not supported.
+*Snipperclips* is © Nintendo / SFB Games. Paper Cut Recomp is an unaffiliated fan project, not endorsed by Nintendo. The [MIT License](LICENSE) covers Paper Cut's own code only; it grants no rights to Nintendo's game or assets. Follow the laws where you live. Piracy is not supported.

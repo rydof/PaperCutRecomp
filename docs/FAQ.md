@@ -6,22 +6,19 @@
 
 ### What is Paper Cut Recomp?
 
-A research-and-development project for statically recompiling *Snipperclips* into a
-native application. The repository currently contains synthetic parser/layout tests,
-a narrow lifter/generator scaffold, and a few runtime primitives. It is not an emulator
-or a playable PC port.
+A native static recompilation port of *Snipperclips – Cut it out, together!* (v1.0.0, Nintendo Switch, Unity 5.5 IL2CPP). It translates the game's AArch64 executables into a local native library and runs them with a custom Horizon OS runtime, SDL3 input/audio, and an NVN-to-Vulkan renderer. It is not an emulator.
 
 ### Can I play it now?
 
-No. The project has not generated the complete game library or booted Snipperclips. The
-[Status page](STATUS.md) separates synthetic test results from target-file measurements
-and live-game milestones.
+Yes. Snipperclips 1.0.0 is playable end-to-end on Linux, Windows, and macOS using your own legally obtained extracted game files (`exefs/` and `romfs/`). See [Status](STATUS.md) for the full milestone breakdown and known issues.
 
-### What is being built first?
+### What features are included?
 
-A repeatable, version-aware path from executable modules to locally generated native
-code, with each subsystem tested on synthetic fixtures before it is exercised against
-the game. Later steps depend on evidence from real generation and boot logs.
+- **60 fps gameplay** (up to 4K60 on capable GPUs) with Vulkan rendering and persistent pipeline caching.
+- **Upscaling & resolution scaling**: Render Scale (`50%`–`200%`), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, dynamic resolution, and FSR 3.1 / DLSS (falling back to FSR 1 when motion vectors are unavailable).
+- **Audio**: SDL3 `audout:u` playback with device selection and volume control.
+- **Controls & dynamic prompts**: SDL3 keyboard and gamepad support, interactive key remapping with conflict swapping, automatic controller detection, and live paper-craft button/keycap icons (Keyboard, Xbox, PlayStation, Switch Pro, Joy-Con).
+- **Launcher & in-game menu**: Snipperclips-themed Launcher (`--launcher`) with in-launcher codegen and Save Editor tab, plus an F1 in-game settings menu (`papercut.ini`), persistent saves, GPU selector, and live `perfmon` HUD.
 
 ### Why the name “Paper Cut”?
 
@@ -31,18 +28,15 @@ It nods to the paper-craft theme of Snipperclips while giving the project its ow
 
 ### Which version is the first target?
 
-The base game, title id `01008E20047DC000`, main build id `93a98177f8bc854f`. The 1.1.0
-update is a future target, not a verified build.
+The base game (1.0.0), title id `01008E20047DC000`, `main` build id `93a98177f8bc854f`. The 1.1.0 / Plus update (`01008E20047DC800`) is a future target.
 
 ### What files does the toolchain expect?
 
-The planned input is an extracted game folder with `exefs/` and `romfs/` side by side.
-No current full-generation workflow has been verified against those files.
+An extracted game folder with `exefs/` and `romfs/` side by side (by default under `extracted/`). See [Game files](game-files.md).
 
 ### Where do I get game files?
 
-Use only a copy you are legally entitled to use. This project does not provide game
-files, keys, firmware, dumping/decryption tools, or instructions for obtaining them.
+Use only a copy you are legally entitled to use. This project does not provide game files, keys, firmware, dumping/decryption tools, or instructions for obtaining them.
 
 ### Can I use a downloaded NSP?
 
@@ -50,43 +44,33 @@ Paper Cut does not provide or support pirated copies. Follow the laws where you 
 
 ### What must never be shared?
 
-Do not commit or attach game files, assets, fonts, keys, firmware, extracted data,
-generated game code, or saves. The data-safety rules are in
-[CONTRIBUTING.md](../CONTRIBUTING.md).
+Do not commit or attach game files, assets, fonts, keys, firmware, extracted data, generated game code, or saves. The data-safety rules are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-## Building and helping
+## Building and running
 
-### What can I run today?
+### How do I build and run it?
 
-From the repository root, `make test` runs synthetic subsystem tests, `make probe` builds
-the diagnostic scaffold, and `make runtime-objs` compiles the small runtime objects.
-`make gen` currently emits layout metadata only; it is not a game-code generator.
+From the repository root:
 
-### Why does `--probe` not start the game?
+```sh
+make -j$(nproc) papercut
+make gen
+make -j$(nproc) pcgame
+make launcher
+```
 
-It is a layout-only diagnostic. The complete generated-library loader, guest entry path,
-service layer, and renderer have not been implemented. A service blocker can only be
-reported after a real boot reaches one.
+Use `PAPERCUT_NVN_UI=1 build/papercut --play` (or `make run`) to launch directly without the launcher, and `make test` to run the test suite. See [Linux](linux.md), [Windows](BUILD-windows.md), and [macOS](macos.md) for platform dependencies.
 
 ### What hardware is required?
 
-There is no playable build to run yet. Linux with Vulkan is the primary development
-target; Windows is kept compiling. See the [build notes](linux.md) and
-[Windows instructions](BUILD-windows.md) for the current toolchain setup.
+A 64-bit system with a Vulkan-capable GPU, SDL3, and `shaderc`. Linux is the primary development target; Windows (MSYS2 UCRT64) and macOS (Homebrew + MoltenVK) are also supported.
+
+**Known issue**: Intel UHD 630 on Linux (Mesa ANV, `PAPERCUT_GPU=0`) currently hits `FATAL: vkWaitSemaphores: -4 (device lost)` during startup.
 
 ### How can I help?
 
-Read [CONTRIBUTING.md](../CONTRIBUTING.md), run the synthetic tests, or improve a
-subsystem with synthetic fixtures. Once a real boot is possible, its first named blocker
-will guide service work.
-
-### Why are there no screenshots?
-
-No game frame has been rendered by Paper Cut. Synthetic test output is not a game
-screenshot.
+Read [CONTRIBUTING.md](../CONTRIBUTING.md), test on your hardware, or open an issue with logs if you hit a bug.
 
 ## Copyright
 
-*Snipperclips* is © Nintendo / SFB Games. Paper Cut is an unaffiliated fan project. It
-does not distribute Nintendo code or assets. The legality of private game extraction
-varies by location; follow local law. Piracy is not supported.
+*Snipperclips* is © Nintendo / SFB Games. Paper Cut is an unaffiliated fan project. It does not distribute Nintendo code or assets. The legality of private game extraction varies by location; follow local law. Piracy is not supported.
