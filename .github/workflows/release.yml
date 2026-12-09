@@ -31,8 +31,11 @@ jobs:
             libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev \
             libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev \
             python3-pip python3-venv
-      - name: Build & install SDL3
+      - name: Install newer Vulkan-Headers & build SDL3
         run: |
+          curl -fsSL -o /tmp/vk-headers.tar.gz https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.313.tar.gz
+          tar -xzf /tmp/vk-headers.tar.gz -C /tmp
+          sudo cp -r /tmp/Vulkan-Headers-1.4.313/include/* /usr/local/include/
           curl -fsSL -o /tmp/sdl3.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.2.10/SDL3-3.2.10.tar.gz
           tar -xzf /tmp/sdl3.tar.gz -C /tmp
           cmake -S /tmp/SDL3-3.2.10 -B /tmp/sdl3-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local -DSDL_TEST_LIBRARY=OFF
@@ -81,12 +84,11 @@ jobs:
             mingw-w64-ucrt-x86_64-zlib
             zip unzip curl
       - name: Freeze pcgen helper
-        env:
-          WIN_PY_DIR: ${{ env.pythonLocation }}
+        shell: bash
         run: |
-          "$WIN_PY_DIR/python.exe" -m pip install -q --upgrade pip
-          "$WIN_PY_DIR/python.exe" -m pip install -q capstone==5.0.9 unicorn==2.1.4 lz4==4.4.5 pyinstaller
-          "$WIN_PY_DIR/python.exe" -m PyInstaller --noconfirm --clean --log-level WARN --distpath build --workpath build/pyinstaller tools/pcgen.spec
+          python -m pip install -q --upgrade pip
+          python -m pip install -q capstone==5.0.9 unicorn==2.1.4 lz4==4.4.5 pyinstaller
+          python -m PyInstaller --noconfirm --clean --log-level WARN --distpath build --workpath build/pyinstaller tools/pcgen.spec
       - name: Build and package Windows zip
         shell: msys2 {0}
         run: |
@@ -144,19 +146,36 @@ jobs:
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          cat > /tmp/release_notes.md <<'EOF'
-          ## Paper Cut Recomp
+          cat > /tmp/release_notes.md <<EOF
+          ## Paper Cut Recomp ${TAG} — First Release
 
-          Native static recompilation port of *Snipperclips – Cut it out, together!* (v1.0.0, Nintendo Switch, Unity 5.5 IL2CPP).
+          Native static recompilation port of *Snipperclips – Cut it out, together!* (v1.0.0, Nintendo Switch, Unity 5.5 IL2CPP) for **Linux**, **Windows**, and **macOS** — built directly on GitHub Actions.
 
           > **No Nintendo game files, keys, firmware, or generated game code are included.**
-          > Supply your own legally obtained Snipperclips 1.0.0 dump (`exefs/` and `romfs/`) in the Launcher on first run; the app lifts and compiles `pcgame` locally on your machine using the bundled `pcgen` + `zig` toolchain.
+          > Supply your own legally obtained Snipperclips 1.0.0 dump (\`exefs/\` and \`romfs/\`) in the Launcher on first run. Paper Cut uses the bundled \`pcgen\` + \`zig\` toolchain to lift and compile \`pcgame\` locally on your machine — no Python, Clang, or Make installation required.
 
-          ### Packages Included
-          - **`PaperCut-<tag>-x86_64.AppImage`** — Linux x86-64 AppImage (bundles `papercut`, `pcgen`, `zig`, `gamelib-src`, and non-system libraries)
-          - **`PaperCut-<tag>-windows-x64.zip`** — Windows x64 portable zip (includes `papercut.exe`, `pcgen/`, `zig/`, `gamelib-src/`, and required DLLs)
-          - **`PaperCut-<tag>-macOS-arm64.dmg`** — macOS Apple Silicon disk image (`Paper Cut.app` with bundled `pcgen`, `zig`, `gamelib-src`, SDL3, MoltenVK, and shaderc)
-          - **`SHA256SUMS.txt`** — SHA-256 checksums for all packages
+          ### Downloads
+          - **Linux (x86-64)**: \`PaperCut-${TAG}-x86_64.AppImage\` — Self-contained AppImage (\`chmod +x\` and run). Bundles \`papercut\`, \`pcgen\`, \`zig\`, \`gamelib-src\`, SDL3, and shaderc.
+          - **Windows (x64)**: \`PaperCut-${TAG}-windows-x64.zip\` — Portable zip. Extract anywhere and run \`papercut.exe\`. Bundles \`pcgen\`, \`zig\`, \`gamelib-src\`, and required runtime DLLs.
+          - **macOS (Apple Silicon / arm64)**: \`PaperCut-${TAG}-macOS-arm64.dmg\` — Drag **Paper Cut.app** to **Applications**. Ad-hoc signed: on first launch, Control-click → Open (or allow in System Settings → Privacy & Security). Bundles \`pcgen\`, \`zig\`, \`gamelib-src\`, SDL3, MoltenVK, and shaderc.
+          - **Checksums**: \`SHA256SUMS.txt\` — SHA-256 hashes for all release packages.
+
+          ### First-Time Setup
+          1. Launch **Paper Cut** (the Snipperclips-themed Launcher opens automatically).
+          2. Open the **Game Files** tab and select your local folder containing \`exefs/\` and \`romfs/\` (Snipperclips v1.0.0, title id \`01008E20047DC000\`, \`main\` build id \`93a98177f8bc854f\`).
+          3. Click **Generate & Build** — the bundled \`pcgen\` + \`zig cc\` toolchain compiles your local game library automatically.
+          4. Click **Play**! Press **F1** in-game at any time to open the settings overlay.
+
+          ### Highlights
+          - **Full 60 fps gameplay (up to 4K60)** via NVN → Vulkan renderer with Maxwell-to-SPIR-V shader translation and persistent pipeline caching.
+          - **Upscaling & resolution scaling**: Render Scale (50%–200%), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, dynamic resolution, and FSR 3.1 / DLSS (when motion vectors are available, falling back to FSR 1).
+          - **SDL3 Audio (\`audout:u\`)** with output device selection and volume control.
+          - **Controls & dynamic prompts**: Keyboard and gamepad support with interactive key remapping, automatic controller detection, and live paper-craft button/keycap icons (Keyboard, Xbox, PlayStation, Switch Pro, Joy-Con).
+          - **Persistent saves & built-in Save Editor** in the Launcher, plus GPU selector and live \`perfmon\` HUD overlay.
+
+          ### Known Issues
+          - Intel UHD 630 on Linux (Mesa ANV) currently hits \`vkWaitSemaphores: -4 (device lost)\` during startup.
+          - Snipperclips 1.1.0 / Plus update is not yet supported (v1.0.0 base game only).
           EOF
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" * --repo "${{ github.repository }}" --clobber

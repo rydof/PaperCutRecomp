@@ -22,8 +22,11 @@ jobs:
             libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev \
             python3-pip
           python3 -m pip install --break-system-packages lz4 capstone unicorn
-      - name: Build & install SDL3
+      - name: Install newer Vulkan-Headers & build SDL3
         run: |
+          curl -fsSL -o /tmp/vk-headers.tar.gz https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.313.tar.gz
+          tar -xzf /tmp/vk-headers.tar.gz -C /tmp
+          sudo cp -r /tmp/Vulkan-Headers-1.4.313/include/* /usr/local/include/
           curl -fsSL -o /tmp/sdl3.tar.gz https://github.com/libsdl-org/SDL/releases/download/release-3.2.10/SDL3-3.2.10.tar.gz
           tar -xzf /tmp/sdl3.tar.gz -C /tmp
           cmake -S /tmp/SDL3-3.2.10 -B /tmp/sdl3-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local -DSDL_TEST_LIBRARY=OFF
