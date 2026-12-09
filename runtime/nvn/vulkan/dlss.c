@@ -231,7 +231,8 @@ static bool core_load(void) {
         LOG("[dlss] no usable NGX core found: DLSS off\n");
         return false;
     }
-    const char *data = rt_data_root();
+    const char *data = getenv("LOCALAPPDATA");
+    if (!data || !*data) data = ".";
     if (!data || !MultiByteToWideChar(CP_UTF8, 0, data, -1, g_data_dir, (int)(sizeof g_data_dir / sizeof *g_data_dir))) {
         LOG("[dlss] invalid application data path: DLSS off\n");
         return false;

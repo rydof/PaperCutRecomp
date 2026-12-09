@@ -12,13 +12,24 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __linux__
 #include <sys/syscall.h>
+#endif
 #include <time.h>
 #include "compat/ui_layout.h"
 #ifdef _WIN32
 #define NOUSER
 #include <windows.h>
 #endif
+static inline int exec_gettid(void) {
+#ifdef __linux__
+    return (int)syscall(SYS_gettid);
+#elif defined(_WIN32)
+    return (int)GetCurrentThreadId();
+#else
+    return 0;
+#endif
+}
 
 #include "../../kernel.h"
 #include "../../rt.h"
@@ -1408,7 +1419,7 @@ void vk_prof_frame(uint64_t frame, uint64_t present_ns) {
     perfcount_add(PC_UPLOAD_BYTES, upload_unflushed);  // (the frame's ring spans: see upload_unflushed)
     upload_unflushed = 0;
     uint64_t frame_wait_ns = trace_frame_wait_ns_reset();
-    wsamp_ensure((int)syscall(SYS_gettid));
+    wsamp_ensure(exec_gettid());
     if (!prof) return;
     static uint64_t last_t, l_exec, l_wait, l_xwait, l_draws, l_subs, l_comp, l_valloc, hitch_ns;
     if (!hitch_ns) hitch_ns = getenv("PAPERCUT_HITCH_MS") ? (uint64_t)atoi(getenv("PAPERCUT_HITCH_MS")) * 1000000ull : 50000000ull;
@@ -1428,7 +1439,7 @@ void vk_prof_frame(uint64_t frame, uint64_t present_ns) {
             g_present_split[4] / 1e6, g_present_split[5] / 1e6,
             ((double)dt - ex - present_ns) / 1e6, g_pace_sleep_ns / 1e6, frame_wait_ns / 1e6, (unsigned long long)(cum_draws - l_draws),
             (unsigned long long)(cum_submits - l_subs),
-            atomic_load(&stat_compiles), (cum_xwait - l_xwait) / 1e6, (valloc - l_valloc) / 1e6, wchan, (int)syscall(SYS_gettid));
+            atomic_load(&stat_compiles), (cum_xwait - l_xwait) / 1e6, (valloc - l_valloc) / 1e6, wchan, exec_gettid());
         wsamp_dump_recent(now / 1000000ull, dt / 1000000ull + 50);
         if (frame_wait_ns > 5000000ull) trace_wait_prof_dump(stderr);
     }

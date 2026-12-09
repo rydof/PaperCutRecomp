@@ -74,7 +74,11 @@ NVN_INCLUDES = -Iruntime/compat -Iruntime/nvn/vulkan
 TRANSLATOR_ID := $(shell $(SHA256) runtime/nvn/maxwell/translate.c | cut -c1-16)
 SPIRV_ID := $(shell $(SHA256) runtime/nvn/vulkan/spirv.c | cut -c1-16)
 NVN_CFLAGS = -std=gnu11 -DSW_PROF_DISABLE -Dui_run=nvn_vk_ui_run -DTRANSLATOR_ID=\"$(TRANSLATOR_ID)\" -DSPIRV_ID=\"$(SPIRV_ID)\" $(NVN_INCLUDES)
-RUNTIME_LIBS = $(DL_LIB) -lpthread -lm $(SDL3_LIBS) $(VULKAN_LIB) -lshaderc_shared -lz -lstdc++
+SHADERC_LIBS := $(shell pkg-config --libs shaderc 2>/dev/null)
+ifeq ($(strip $(SHADERC_LIBS)),)
+SHADERC_LIBS := -lshaderc_shared
+endif
+RUNTIME_LIBS = $(DL_LIB) -lpthread -lm $(SDL3_LIBS) $(VULKAN_LIB) $(SHADERC_LIBS) -lz -lstdc++
 GAME_C_SOURCES := $(shell find $(GEN) -type f -name '*.c' 2>/dev/null | sort)
 GAME_OBJECTS := $(patsubst $(GEN)/%.c,build/pcgame/%.o,$(GAME_C_SOURCES)) build/pcgame/gamelib_entry.o
 

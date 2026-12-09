@@ -26,7 +26,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             clang make pkg-config cmake ninja-build curl file patchelf binutils \
-            libvulkan-dev libvulkan-memory-allocator-dev libshaderc-dev zlib1g-dev \
+            libvulkan-dev libvulkan-memory-allocator-dev libshaderc-dev libshaderc1 zlib1g-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev \
             libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev \
             libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev \
