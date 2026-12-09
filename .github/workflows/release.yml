@@ -149,7 +149,7 @@ jobs:
           cat > /tmp/release_notes.md <<EOF
           ## Paper Cut Recomp ${TAG} — First Release
 
-          Native static recompilation port of *Snipperclips – Cut it out, together!* (v1.0.0, Nintendo Switch, Unity 5.5 IL2CPP) for **Linux**, **Windows**, and **macOS** — built directly on GitHub Actions.
+          Native static recompilation port of *Snipperclips – Cut it out, together!* (v1.0.0, Nintendo Switch, Unity 5.5 IL2CPP) for **Linux**, **Windows**, and **macOS**.
 
           > **No Nintendo game files, keys, firmware, or generated game code are included.**
           > Supply your own legally obtained Snipperclips 1.0.0 dump (\`exefs/\` and \`romfs/\`) in the Launcher on first run. Paper Cut uses the bundled \`pcgen\` + \`zig\` toolchain to lift and compile \`pcgame\` locally on your machine — no Python, Clang, or Make installation required.
