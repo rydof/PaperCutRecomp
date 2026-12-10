@@ -513,7 +513,7 @@ struct BuildState {
                 const char *pic_flag = "-fPIC ";
 #endif
 #if defined(__x86_64__) || defined(_M_X64)
-                const char *arch_flag = "-march=x86-64-v2 ";
+                const char *arch_flag = "-mcpu=x86_64_v2 ";
 #else
                 const char *arch_flag = "";
 #endif
