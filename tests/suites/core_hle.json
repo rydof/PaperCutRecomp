@@ -1,0 +1,55 @@
+{
+  "suite": "core_hle",
+  "c_tests": [
+    {
+      "name": "test_cpu_atomics",
+      "sources": ["tests/core_hle/test_cpu_atomics.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-O2", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"],
+      "ldflags": ["-lm", "-lpthread"],
+      "pc_test": true
+    },
+    {
+      "name": "test_ksync_kernel",
+      "sources": ["tests/core_hle/test_ksync_kernel.c", "runtime/kernel.c", "runtime/ksync.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-O2", "-DPAPERCUT_TRACE=0", "-DSW_PROF_DISABLE", "-Wall", "-Wextra", "-Werror", "-Wno-format", "-Wno-missing-field-initializers", "-I.", "-Iruntime"],
+      "ldflags": ["-lpthread"],
+      "gc_sections": true,
+      "pc_test": true
+    },
+    {
+      "name": "test_loader_dispatch_ipc",
+      "sources": [
+        "tests/core_hle/test_loader_dispatch_ipc.c",
+        "runtime/loader.c",
+        "runtime/dispatch.c",
+        "runtime/gamelib.c",
+        "runtime/ipc.c",
+        "runtime/hle/setjmp.c",
+        "runtime/trace.c"
+      ],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-O2", "-DPAPERCUT_TRACE=1", "-Wall", "-Wextra", "-Werror", "-Wno-format", "-I.", "-Iruntime"],
+      "ldflags": ["-ldl", "-lpthread"],
+      "gc_sections": true,
+      "pc_test": true
+    },
+    {
+      "name": "test_os_services",
+      "sources": [
+        "tests/core_hle/test_os_services.c",
+        "runtime/services/am.c",
+        "runtime/services/set.c",
+        "runtime/services/nvdrv.c",
+        "runtime/services/vi.c",
+        "runtime/hle/binder.c",
+        "runtime/ipc.c",
+        "runtime/dispatch.c",
+        "runtime/trace.c"
+      ],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-O2", "-DPAPERCUT_TRACE=1", "-Wall", "-Wextra", "-Werror", "-Wno-format", "-I.", "-Iruntime"],
+      "ldflags": ["-lpthread"],
+      "gc_sections": true,
+      "pc_test": true
+    }
+  ],
+  "py_tests": []
+}
