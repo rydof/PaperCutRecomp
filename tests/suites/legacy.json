@@ -1,0 +1,167 @@
+{
+  "suite": "legacy",
+  "c_tests": [
+    {
+      "name": "test_fs_service",
+      "sources": ["tests/test_fs_service.c", "runtime/services/fs.c", "runtime/romfs_image.c", "runtime/settings.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime", "-Iruntime/compat"],
+      "ldflags": ["-lm"]
+    },
+    {
+      "name": "test_fs_cmd22",
+      "sources": ["tests/test_fs_cmd22.c", "runtime/services/fs.c", "runtime/romfs_image.c", "runtime/settings.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime", "-Iruntime/compat"],
+      "ldflags": ["-lm"]
+    },
+    {
+      "name": "test_fs_cmd51",
+      "sources": ["tests/test_fs_cmd51.c", "runtime/services/fs.c", "runtime/romfs_image.c", "runtime/settings.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime", "-Iruntime/compat"],
+      "ldflags": ["-lm"],
+      "env": {"PAPERCUT_EPHEMERAL_SAVE": "1"}
+    },
+    {
+      "name": "test_hid_service",
+      "sources": ["tests/test_hid_service.c", "runtime/services/hid.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I."]
+    },
+    {
+      "name": "test_vi_service",
+      "sources": ["tests/test_vi_service.c", "runtime/services/vi.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"]
+    },
+    {
+      "name": "test_nvdrv_service",
+      "sources": ["tests/test_nvdrv_service.c", "runtime/services/nvdrv.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"]
+    },
+    {
+      "name": "test_set_service",
+      "sources": ["tests/test_set_service.c", "runtime/services/set.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"]
+    },
+    {
+      "name": "test_audio_service",
+      "sources": ["tests/test_audio_service.c", "runtime/services/audio.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-DPAPERCUT_AUDIO_NO_SDL", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"]
+    },
+    {
+      "name": "test_boot_stubs",
+      "sources": ["tests/test_boot_stubs.c", "runtime/boot_stubs.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"]
+    },
+    {
+      "name": "test_ui_backend",
+      "sources": ["tests/test_ui_backend.c", "runtime/ui_backend.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"]
+    },
+    {
+      "name": "test_frame",
+      "sources": ["tests/test_frame.c", "runtime/frame.c", "runtime/real_frame.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"]
+    },
+    {
+      "name": "test_rt_save_png",
+      "sources": ["tests/test_rt_save_png.c", "runtime/compat/stubs.c", "runtime/real_frame.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"],
+      "gc_sections": true,
+      "needs_vk_stub": true
+    },
+    {
+      "name": "test_output_scale",
+      "sources": ["tests/test_output_scale.c", "runtime/nvn/output_scale.c", "runtime/compat/stubs.c", "runtime/real_frame.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"],
+      "ldflags": ["-lm"],
+      "gc_sections": true,
+      "needs_vk_stub": true
+    },
+    {
+      "name": "test_trace",
+      "sources": ["tests/test_trace.c", "runtime/trace.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"],
+      "args": ["disabled", "ring", "counters", "fault"]
+    },
+    {
+      "name": "test_dispatch",
+      "sources": ["tests/test_dispatch.c", "runtime/dispatch.c", "runtime/ui_backend.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-I.", "-Iruntime"],
+      "gc_sections": true
+    },
+    {
+      "name": "test_loader",
+      "sources": ["tests/test_loader.c", "runtime/loader.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-I.", "-Iruntime"],
+      "gc_sections": true
+    },
+    {
+      "name": "test_binder_hle",
+      "sources": ["tests/test_binder_hle.c", "runtime/hle/binder.c", "runtime/dispatch.c", "runtime/ui_backend.c", "runtime/real_frame.c", "runtime/trace.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"],
+      "gc_sections": true
+    },
+    {
+      "name": "test_hle_binding",
+      "sources": ["tests/test_hle_binding.c", "runtime/dispatch.c", "runtime/ui_backend.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"],
+      "gc_sections": true
+    },
+    {
+      "name": "test_nvn_program_bind",
+      "sources": ["tests/test_nvn_program_bind.c", "runtime/nvn/program_bind.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"]
+    },
+    {
+      "name": "test_tex_geometry",
+      "sources": ["tests/test_tex_geometry.c", "runtime/nvn/vulkan/tex_geometry.c", "runtime/nvn/formats.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime", "-Iruntime/compat", "-Iruntime/nvn/vulkan"],
+      "pkg_cflags": ["sdl3"],
+      "needs_vk_stub": true
+    },
+    {
+      "name": "test_kernel",
+      "sources": ["tests/test_kernel.c", "runtime/kernel.c", "runtime/ksync.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-DSW_PROF_DISABLE", "-I.", "-Iruntime"],
+      "gc_sections": true
+    },
+    {
+      "name": "test_ipc",
+      "sources": ["tests/test_ipc.c", "runtime/ipc.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-DPAPERCUT_TRACE=0", "-I.", "-Iruntime"],
+      "gc_sections": true
+    },
+    {
+      "name": "test_settings",
+      "sources": ["tests/test_settings.c", "runtime/settings.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-O2", "-g", "-I.", "-Iruntime", "-Iruntime/compat"],
+      "ldflags": ["-lm"]
+    },
+    {
+      "name": "test_hid_remap",
+      "sources": ["tests/test_hid_remap.c", "runtime/hid_sdl.c", "runtime/settings.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-O2", "-g", "-I.", "-Iruntime", "-Iruntime/compat"],
+      "pkg_cflags": ["sdl3"],
+      "pkg_libs": ["sdl3"],
+      "ldflags": ["-lm"]
+    },
+    {
+      "name": "test_controller_icons",
+      "sources": ["tests/test_controller_icons.c", "runtime/nvn/controller_icons.c", "runtime/settings.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-O2", "-g", "-I.", "-Iruntime", "-Iruntime/compat"],
+      "ldflags": ["-lm"]
+    },
+    {
+      "name": "test_save_editor",
+      "sources": ["tests/test_save_editor.c", "runtime/save_editor.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-O2", "-g", "-I.", "-Iruntime", "-Iruntime/compat"]
+    },
+    {
+      "name": "test_perfmon",
+      "sources": ["tests/test_perfmon.c", "runtime/perfmon.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-O2", "-g", "-I.", "-Iruntime", "-Iruntime/compat"],
+      "ldflags": ["-lpthread", "-lm"]
+    }
+  ],
+  "py_tests": [
+    "tests.test_launcher_cli"
+  ]
+}

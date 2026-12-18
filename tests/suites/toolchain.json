@@ -1,0 +1,23 @@
+{
+  "suite": "toolchain",
+  "helpers": [
+    {
+      "name": "probe_scenario",
+      "out": "build/test/probe_scenario",
+      "sources": ["tests/probe_scenario.c", "runtime/trace.c"],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"]
+    }
+  ],
+  "c_tests": [],
+  "py_tests": [
+    "tools.test_nso",
+    "tools.test_layout",
+    "tools.test_imports",
+    "tools.test_lift",
+    "tools.test_gen",
+    "tools.test_probe",
+    "tools.test_probe_e2e",
+    "tools.test_repo_safety",
+    "tools.test_status_bars"
+  ]
+}
