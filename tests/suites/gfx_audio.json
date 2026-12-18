@@ -1,0 +1,111 @@
+{
+  "suite": "gfx_audio",
+  "c_tests": [
+    {
+      "name": "test_astc_tegra_formats",
+      "pc_test": true,
+      "sources": [
+        "tests/gfx_audio/test_astc_tegra_formats.c",
+        "runtime/nvn/astc.c",
+        "runtime/nvn/tegra.c",
+        "runtime/nvn/formats.c"
+      ],
+      "cflags": [
+        "-std=c11",
+        "-O2",
+        "-D_GNU_SOURCE",
+        "-DPAPERCUT_TRACE=0",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I.",
+        "-Iruntime",
+        "-Iruntime/compat"
+      ]
+    },
+    {
+      "name": "test_maxwell_shaders",
+      "pc_test": true,
+      "sources": [
+        "tests/gfx_audio/test_maxwell_shaders.c",
+        "runtime/nvn/maxwell/translate.c",
+        "runtime/nvn/program_bind.c",
+        "runtime/nvn/nvn_boot.c",
+        "runtime/dispatch.c",
+        "runtime/ui_backend.c"
+      ],
+      "cflags": [
+        "-std=gnu11",
+        "-O2",
+        "-D_GNU_SOURCE",
+        "-DPAPERCUT_TRACE=0",
+        "-DSW_PROF_DISABLE",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I.",
+        "-Iruntime",
+        "-Iruntime/compat"
+      ],
+      "ldflags": ["-lshaderc_shared", "-lm"],
+      "gc_sections": true
+    },
+    {
+      "name": "test_nvn_objects_cmdbuf",
+      "pc_test": true,
+      "sources": [
+        "tests/gfx_audio/test_nvn_objects_cmdbuf.c",
+        "runtime/nvn/objects.c",
+        "runtime/nvn/cmdbuf.c",
+        "runtime/nvn/tegra.c",
+        "runtime/nvn/formats.c",
+        "runtime/nvn/output_scale.c",
+        "runtime/nvn/controller_icons.c",
+        "runtime/frame.c",
+        "runtime/real_frame.c",
+        "runtime/nvn/vulkan/tex_geometry.c",
+        "runtime/settings.c",
+        "runtime/ksync.c"
+      ],
+      "cflags": [
+        "-std=gnu11",
+        "-O2",
+        "-D_GNU_SOURCE",
+        "-DPAPERCUT_TRACE=0",
+        "-DSW_PROF_DISABLE",
+        "-Wall",
+        "-Wextra",
+        "-I.",
+        "-Iruntime",
+        "-Iruntime/compat",
+        "-Iruntime/nvn/vulkan"
+      ],
+      "pkg_cflags": ["sdl3"],
+      "ldflags": ["-lpthread", "-lm"],
+      "needs_vk_stub": true
+    },
+    {
+      "name": "test_audio_perfmon",
+      "pc_test": true,
+      "sources": [
+        "tests/gfx_audio/test_audio_perfmon.c",
+        "runtime/services/audio.c",
+        "runtime/perfmon.c"
+      ],
+      "cflags": [
+        "-std=c11",
+        "-O2",
+        "-D_GNU_SOURCE",
+        "-DPAPERCUT_TRACE=0",
+        "-DPAPERCUT_AUDIO_NO_SDL",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I.",
+        "-Iruntime",
+        "-Iruntime/compat"
+      ],
+      "ldflags": ["-lpthread", "-lm"]
+    }
+  ]
+}
