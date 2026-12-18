@@ -379,7 +379,7 @@ def _run_c_test(
                 records[-1].extra_output = extra
         if proc.returncode != 0 and not any(r.status == "FAIL" for r in records):
             records.append(_parse_legacy_c_failure(suite, name, entry, proc.returncode, proc.stdout, proc.stderr))
-        if not saw_proto and proc.returncode == 0:
+        if not saw_proto and proc.returncode == 0 and not filter_pat:
             records.append(TestRecord(suite=suite, name=name, status="PASS"))
         return records
 
@@ -545,8 +545,8 @@ def _list_tests(selected: list[SuiteManifest], filter_pat: Optional[str], jobs: 
                 for raw in proc.stdout.splitlines():
                     if raw.startswith("@@PC@@LIST|"):
                         parts = raw[len("@@PC@@LIST|"):].split("|")
-                        if len(parts) >= 3:
-                            print(f"{parts[1]}::{parts[2]}")
+                        if len(parts) >= 2:
+                            print(f"{parts[0]}::{parts[1]}")
             else:
                 args_cfg = c_entry.get("args")
                 if isinstance(args_cfg, list) and args_cfg:

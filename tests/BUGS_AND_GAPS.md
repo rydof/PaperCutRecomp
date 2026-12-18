@@ -51,8 +51,3 @@ Tracked 1:1 with `PC_XFAIL` / `@pc_xfail` markers across `tests/` (47 total).
 | BUG-INT-001 | `runtime/main.c` | Parses `prio`/`stack_size` from `main.npdm` (`META`), never parses `ACI0` or sets `g_program_id` (`svcGetInfo` 18 stays `0`) | `integration::tests.integration.test_e2e_cli_probe.TestPapercutCLI.test_main_populates_program_id_from_npdm` | Breaks title-ID/AOC/save queries for updates & DLC (`fs_aoc_base_id`, per-title save routing) |
 | BUG-INT-002 | `runtime/ipc.c` / HLE services | v1.0.0 headless boot hits unimplemented logging stubs `time:u`, `nifm:u`, `bsd:u` | `integration::tests.integration.test_v100_assets_smoke.TestV100AssetsSmoke.test_v100_no_unimplemented_ipc_stubs` | Update/DLC code querying clock (`time:u`), network state (`nifm:u`), or sockets (`bsd:u`) hits stubs |
 | BUG-INT-003 | `runtime/ipc.c` | Closing domain root object `1` runs `on_close` (freeing `Service` like `fs.c` `IFileSystem`) while leaving `sess->svc` dangling, causing UAF in `finish_ipc` (`ipc.c:362`) and close log (`ipc.c:227`) | `integration::ipc_close_root_domain_uaf` | Heap UAF / garbage log bytes when closing domain-wrapped `fsp-srv` or `audout` root sessions |
-
-## Runner / Harness Audit Findings
-
-- `scripts/run_tests.py:547-549` (`--list`): splits `raw[len("@@PC@@LIST|"):]` on `"|"` (2 elements `[suite, name]`) and checks `if len(parts) >= 3:`, silently dropping all 111 `pc_test` C test functions from `./scripts/run_tests.sh --list` (only 107 legacy C + Python tests print).
-- `scripts/run_tests.py:382-383` (`--filter`): `_run_c_test` marks any `pc_test` binary with `not saw_proto and proc.returncode == 0` as `PASS`, emitting phantom passes for filtered-out C test binaries (unlike `_run_py_module`, which guards with `and not filter_pat`).
