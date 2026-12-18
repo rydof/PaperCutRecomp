@@ -1,0 +1,57 @@
+{
+  "suite": "integration",
+  "helpers": [
+    {
+      "name": "romfs_mount_smoke",
+      "out": "build/test/integration/romfs_mount_smoke",
+      "sources": [
+        "tests/integration/romfs_mount_smoke.c",
+        "runtime/romfs_image.c"
+      ],
+      "cflags": [
+        "-std=c11",
+        "-D_GNU_SOURCE",
+        "-DPAPERCUT_TRACE=0",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I.",
+        "-Iruntime",
+        "-Iruntime/compat"
+      ]
+    }
+  ],
+  "c_tests": [
+    {
+      "name": "test_runtime_stress",
+      "pc_test": true,
+      "sources": [
+        "tests/integration/test_runtime_stress.c",
+        "runtime/kernel.c",
+        "runtime/ksync.c",
+        "runtime/ipc.c",
+        "runtime/nvn/cmdbuf.c",
+        "runtime/services/hid.c",
+        "runtime/romfs_image.c"
+      ],
+      "cflags": [
+        "-std=c11",
+        "-D_GNU_SOURCE",
+        "-DPAPERCUT_TRACE=0",
+        "-DSW_PROF_DISABLE",
+        "-Wno-format",
+        "-I.",
+        "-Iruntime",
+        "-Iruntime/compat"
+      ],
+      "ldflags": [
+        "-lpthread",
+        "-lm"
+      ]
+    }
+  ],
+  "py_tests": [
+    "tests.integration.test_e2e_cli_probe",
+    "tests.integration.test_v100_assets_smoke"
+  ]
+}
