@@ -1,0 +1,80 @@
+{
+  "suite": "input_vfs",
+  "c_tests": [
+    {
+      "name": "test_hid_input",
+      "pc_test": true,
+      "sources": [
+        "tests/input_vfs/test_hid_input.c",
+        "runtime/services/hid.c",
+        "runtime/hid_sdl.c",
+        "runtime/settings.c"
+      ],
+      "cflags": [
+        "-std=c11",
+        "-D_GNU_SOURCE",
+        "-DPAPERCUT_TRACE=0",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I.",
+        "-Iruntime",
+        "-Iruntime/compat"
+      ],
+      "pkg_cflags": ["sdl3"],
+      "pkg_libs": ["sdl3"],
+      "ldflags": ["-lm"]
+    },
+    {
+      "name": "test_save_vfs",
+      "pc_test": true,
+      "sources": [
+        "tests/input_vfs/test_save_vfs.c",
+        "runtime/save_editor.c",
+        "runtime/romfs_image.c",
+        "runtime/services/fs.c",
+        "runtime/settings.c"
+      ],
+      "cflags": [
+        "-std=c11",
+        "-D_GNU_SOURCE",
+        "-DPAPERCUT_TRACE=0",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I.",
+        "-Iruntime",
+        "-Iruntime/compat"
+      ],
+      "ldflags": ["-lm"]
+    },
+    {
+      "name": "test_v100_dlc_contracts",
+      "pc_test": true,
+      "sources": [
+        "tests/input_vfs/test_v100_dlc_contracts.c",
+        "runtime/services/am.c",
+        "runtime/services/fs.c",
+        "runtime/services/hid.c",
+        "runtime/romfs_image.c",
+        "runtime/save_editor.c",
+        "runtime/settings.c"
+      ],
+      "cflags": [
+        "-std=c11",
+        "-D_GNU_SOURCE",
+        "-DPAPERCUT_TRACE=0",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-I.",
+        "-Iruntime",
+        "-Iruntime/compat"
+      ],
+      "ldflags": ["-lm"]
+    }
+  ],
+  "py_tests": [
+    "tests.input_vfs.test_layout_version_contracts"
+  ]
+}
