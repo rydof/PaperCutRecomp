@@ -881,8 +881,7 @@ PC_TEST_FORK(core_hle, set_heap_size_requires_2mb_alignment) {
     PC_ASSERT(c.x[0] != R_OK_SVC, "SetHeapSize must reject unaligned 0x1000 size");
 }
 
-PC_XFAIL(core_hle, close_handle_rejects_invalid_and_double_close, "BUG-CORE-004",
-         "svcCloseHandle unconditionally returns R_OK on invalid and double-closed handles") {
+PC_TEST_FORK(core_hle, close_handle_rejects_invalid_and_double_close) {
     kernel_reset();
     kernel_init();
     Cpu c = {0};

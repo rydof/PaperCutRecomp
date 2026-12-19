@@ -1,13 +1,13 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-CORE-004
-LAST_RUN: 2026-12-19 BUG-CORE-003 fixed
+NEXT_BUG: BUG-CORE-005
+LAST_RUN: 2026-12-19 BUG-CORE-004 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
 - [x] BUG-CORE-002 clear exclusive monitor on failed stxp
 - [x] BUG-CORE-003 2MiB heap size alignment
-- [ ] BUG-CORE-004
+- [x] BUG-CORE-004 close handle rejects invalid/double close
 - [ ] BUG-CORE-005
 - [ ] BUG-CORE-006
 - [x] BUG-CORE-007 reject bad SFCI magic

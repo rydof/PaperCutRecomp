@@ -1337,6 +1337,11 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
     }
     case 0x16:  // CloseHandle
         klock();
+        if (!handle_get((uint32_t)x[0]) || (uint32_t)x[0] == PSEUDO_THREAD) {
+            kunlock();
+            x[0] = R_INVALID_HANDLE;
+            break;
+        }
         KThread *dead = handle_close((uint32_t)x[0]);
         kunlock();
         if (dead) thread_free(dead, true);
