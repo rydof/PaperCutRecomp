@@ -547,8 +547,7 @@ static void *pair_race_worker(void *arg) {
     return NULL;
 }
 
-PC_XFAIL(core_hle, ldxp_stxp_multithread_atomicity, "BUG-CORE-001",
-         "ldxp64/stxp64 check-then-write is non-atomic and loses updates under contention") {
+PC_TEST_FORK(core_hle, ldxp_stxp_multithread_atomicity) {
     PairRaceShared sh = {.pair = {0, 0}};
     pthread_barrier_init(&sh.barrier, NULL, 4);
     pthread_t th[4];

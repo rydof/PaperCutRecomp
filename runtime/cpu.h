@@ -1,5 +1,6 @@
 // Guest CPU state and helpers used by recompiled code.
 #pragma once
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -349,32 +350,50 @@ static inline uint64_t rt_fcmp_s(Cpu *c, float a, float b) {
 #endif
 }
 
-// ---- exclusive pair (LDXP/STXP): the single-thread bring-up path keeps both words in the monitor
-static inline uint64_t ldxp64(Cpu *c, uint64_t a, uint64_t *hi) {
-    uint64_t lo = *(volatile uint64_t *)(uintptr_t)a;
-    *hi = *(volatile uint64_t *)(uintptr_t)(a + 8);
+// ---- exclusive pair (LDXP/STXP): atomic 16-byte pair update via host atomics
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Watomic-alignment"
+#endif
+#if defined(__x86_64__)
+#define PC_CX16 __attribute__((target("cx16")))
+#else
+#define PC_CX16
+#endif
+PC_CX16 static inline uint64_t ldxp64(Cpu *c, uint64_t a, uint64_t *hi) {
+    __uint128_t pair = __atomic_load_n((__uint128_t *)(uintptr_t)a, __ATOMIC_ACQUIRE);
+    uint64_t lo = (uint64_t)pair;
+    *hi = (uint64_t)(pair >> 64);
     c->excl_addr = a; c->excl_val = lo; c->excl_val2 = *hi;
     return lo;
 }
-static inline uint32_t stxp64(Cpu *c, uint64_t a, uint64_t lo, uint64_t hi) {
-    if (c->excl_addr != a || *(volatile uint64_t *)(uintptr_t)a != c->excl_val ||
-        *(volatile uint64_t *)(uintptr_t)(a + 8) != c->excl_val2) return 1;
-    *(volatile uint64_t *)(uintptr_t)a = lo;
-    *(volatile uint64_t *)(uintptr_t)(a + 8) = hi;
+PC_CX16 static inline uint32_t stxp64(Cpu *c, uint64_t a, uint64_t lo, uint64_t hi) {
+    if (c->excl_addr != a) return 1;
+    __uint128_t expected = ((__uint128_t)c->excl_val2 << 64) | c->excl_val;
+    __uint128_t desired = ((__uint128_t)hi << 64) | lo;
+    bool ok = __atomic_compare_exchange_n((__uint128_t *)(uintptr_t)a, &expected, desired, 0,
+                                          __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    if (!ok) return 1;
     c->excl_addr = ~0ull;
     return 0;
 }
 static inline uint32_t ldxp32(Cpu *c, uint64_t a, uint32_t *hi) {
-    uint32_t lo = *(volatile uint32_t *)(uintptr_t)a;
-    *hi = *(volatile uint32_t *)(uintptr_t)(a + 4);
+    uint64_t pair = __atomic_load_n((uint64_t *)(uintptr_t)a, __ATOMIC_ACQUIRE);
+    uint32_t lo = (uint32_t)pair;
+    *hi = (uint32_t)(pair >> 32);
     c->excl_addr = a; c->excl_val = lo; c->excl_val2 = *hi;
     return lo;
 }
 static inline uint32_t stxp32(Cpu *c, uint64_t a, uint32_t lo, uint32_t hi) {
-    if (c->excl_addr != a || *(volatile uint32_t *)(uintptr_t)a != (uint32_t)c->excl_val ||
-        *(volatile uint32_t *)(uintptr_t)(a + 4) != (uint32_t)c->excl_val2) return 1;
-    *(volatile uint32_t *)(uintptr_t)a = lo;
-    *(volatile uint32_t *)(uintptr_t)(a + 4) = hi;
+    if (c->excl_addr != a) return 1;
+    uint64_t expected = ((uint64_t)(uint32_t)c->excl_val2 << 32) | (uint32_t)c->excl_val;
+    uint64_t desired = ((uint64_t)hi << 32) | lo;
+    bool ok = __atomic_compare_exchange_n((uint64_t *)(uintptr_t)a, &expected, desired, 0,
+                                          __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    if (!ok) return 1;
     c->excl_addr = ~0ull;
     return 0;
 }
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#endif

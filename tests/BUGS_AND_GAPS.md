@@ -4,7 +4,7 @@ Tracked 1:1 with `PC_XFAIL` / `@pc_xfail` markers across `tests/` (47 total).
 
 | ID | Subsystem | Symptom | Repro Test | DLC/Update Impact |
 |---|---|---|---|---|
-| BUG-CORE-001 | `runtime/cpu.h` | `ldxp64`/`stxp64` check-then-write is non-atomic and loses/tears updates under multi-thread contention | `core_hle::ldxp_stxp_multithread_atomicity` | 128-bit atomic CAS loops in newer SDK/Unity updates can silently corrupt shared pairs |
+| BUG-CORE-001 | `runtime/cpu.h` | **FIXED** ldxp64/stxp64 use atomic 16-byte host load/compare-exchange and ldxp32/stxp32 atomic 64-bit pairs | `core_hle::ldxp_stxp_multithread_atomicity` | 128-bit atomic CAS loops in newer SDK/Unity updates can silently corrupt shared pairs |
 | BUG-CORE-002 | `runtime/cpu.h` | Failed `stxp64`/`stxp32` returns `1` without clearing `c->excl_addr` to `~0ull` | `core_hle::stxp_failure_clears_exclusive_monitor` | Stale exclusive monitor allows ABA/later `stxp` without matching `ldxp` |
 | BUG-CORE-003 | `runtime/kernel.c` | `svcSetHeapSize` (`0x01`) accepts unaligned sizes (`0x1000`) instead of enforcing 2 MiB alignment | `core_hle::set_heap_size_requires_2mb_alignment` | Masks allocator alignment bugs or size probing in updated SDK memory setup |
 | BUG-CORE-004 | `runtime/kernel.c` | `svcCloseHandle` (`0x16`) unconditionally returns `R_OK` on invalid and double-closed handles | `core_hle::close_handle_rejects_invalid_and_double_close` | Hides handle lifecycle/double-close bugs in updated games/SDKs |
