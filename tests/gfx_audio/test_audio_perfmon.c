@@ -377,8 +377,7 @@ PC_TEST_FORK(gfx_audio, open_over_8_leaks_on_close) {
     PC_ASSERT(outs[8]->state == NULL, "9th IAudioOut must be freed and cleared on close");
 }
 
-PC_XFAIL(gfx_audio, set_volume_accepts_negative_and_nan, "BUG-AUDIO-005",
-         "SetAudioOutVolume stores negative and NaN volumes verbatim without clamping or error") {
+PC_TEST_FORK(gfx_audio, set_volume_accepts_negative_and_nan) {
     uint8_t *gw = alloc_guest_buf(0x10000);
     PC_ASSERT(gw != NULL, "mmap guest window");
     Service *ao = open_audio_out(gw, 48000, 2, NULL);

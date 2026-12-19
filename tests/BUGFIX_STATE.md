@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-AUDIO-005
-LAST_RUN: 2026-12-19 BUG-AUDIO-004 fixed
+NEXT_BUG: BUG-AUDIO-006
+LAST_RUN: 2026-12-19 BUG-AUDIO-005 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -32,7 +32,7 @@ LAST_RUN: 2026-12-19 BUG-AUDIO-004 fixed
 - [x] BUG-AUDIO-002 append overflow returns error
 - [x] BUG-AUDIO-003 flush releases and signals buffers
 - [x] BUG-AUDIO-004 close frees outputs over 8
-- [ ] BUG-AUDIO-005
+- [x] BUG-AUDIO-005 volume rejects NaN and clamps range
 - [ ] BUG-AUDIO-006
 - [ ] BUG-HID-001
 - [ ] BUG-HID-002

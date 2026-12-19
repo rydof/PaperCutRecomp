@@ -601,6 +601,12 @@ static void audio_out_impl(Service *s, IpcReq *req, IpcResp *resp) {
     }
     case 12: {  // SetAudioOutVolume
         float vol = req->data_size >= 4 ? IN(float, 0) : 1.0f;
+        if (!isfinite(vol)) {
+            resp->result = MAKE_RESULT(128, 1);
+            break;
+        }
+        if (vol < 0.0f) vol = 0.0f;
+        if (vol > 2.0f) vol = 2.0f;
         pthread_mutex_lock(&a->lock);
         a->volume = vol;
 #ifndef PAPERCUT_AUDIO_NO_SDL
