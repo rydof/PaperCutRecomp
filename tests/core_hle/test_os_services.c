@@ -582,8 +582,7 @@ PC_TEST_FORK(core_hle, os_binder_dequeue_request_and_unknown) {
 
 /* ------------------------------------------------------------------ Bug Probes (PC_XFAIL) */
 
-PC_XFAIL(core_hle, am_storage_accessor_oob_offset_underflow, "BUG-CORE-011",
-         "IStorageAccessor Read/Write underflows (st->size - off) on OOB/negative offsets") {
+PC_TEST_FORK(core_hle, am_storage_accessor_oob_offset_underflow) {
     reset_test_handles();
     Service *applet_oe = service_lookup("appletOE");
     IpcReq req = {.cmd = 0}; IpcResp resp = {0};

@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-CORE-011
-LAST_RUN: 2026-12-19 BUG-CORE-010 fixed
+NEXT_BUG: BUG-CORE-012
+LAST_RUN: 2026-12-19 BUG-CORE-011 fixed
 
 ## Checklist (47)
 - [ ] BUG-CORE-001
@@ -14,7 +14,7 @@ LAST_RUN: 2026-12-19 BUG-CORE-010 fixed
 - [x] BUG-CORE-008 desc/TLS bounds
 - [x] BUG-CORE-009 domain refcounts/lifecycle and safe tracing
 - [x] BUG-CORE-010 LRU reuse for setjmp slots
-- [ ] BUG-CORE-011
+- [x] BUG-CORE-011 storage accessor offset bounds
 - [ ] BUG-CORE-012
 - [ ] BUG-CORE-013
 - [ ] BUG-CORE-014
