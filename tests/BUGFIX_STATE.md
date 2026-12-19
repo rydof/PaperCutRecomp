@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-GFX-005
-LAST_RUN: 2026-12-19 BUG-GFX-003 fixed
+NEXT_BUG: BUG-SAVE-002
+LAST_RUN: 2026-12-19 BUG-GFX-005 fixed
 
 ## Checklist (47)
 - [ ] BUG-CORE-001
@@ -27,7 +27,7 @@ LAST_RUN: 2026-12-19 BUG-GFX-003 fixed
 - [ ] BUG-GFX-002
 - [x] BUG-GFX-003 maxwell min blob size check
 - [ ] BUG-GFX-004
-- [ ] BUG-GFX-005
+- [x] BUG-GFX-005 negative texture index guard
 - [ ] BUG-AUDIO-001
 - [ ] BUG-AUDIO-002
 - [ ] BUG-AUDIO-003

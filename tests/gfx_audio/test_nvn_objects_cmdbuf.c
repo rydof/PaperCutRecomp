@@ -561,8 +561,7 @@ PC_XFAIL(gfx_audio, nvn_window_native_and_packaged_layout_getters, "BUG-GFX-004"
     PC_EQ_U64(got_layout, 3, "nvnTextureBuilderGetPackagedTextureLayout should return stored layout");
 }
 
-PC_XFAIL(gfx_audio, nvn_window_builder_negative_texture_index, "BUG-GFX-005",
-         "nvnWindowBuilderGetTexture uses signed i < num without i >= 0 check, reading textures[-1]") {
+PC_TEST_FORK(gfx_audio, nvn_window_builder_negative_texture_index) {
     uint8_t wb[128] = {0};
     uint64_t tex_pair[2] = {0xDEADBEEFULL, 0x11112222ULL};
     call_nvn1("nvnWindowBuilderSetDefaults", (uint64_t)(uintptr_t)wb);
