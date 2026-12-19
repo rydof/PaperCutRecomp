@@ -299,8 +299,7 @@ PC_TEST_FORK(gfx_audio, audio_state_buffers_pump_volume_device) {
 
 // ---- Audio bug probes (PC_XFAIL) ----
 
-PC_XFAIL(gfx_audio, audout_pump_while_stopped, "BUG-AUDIO-001",
-         "audout_pump releases queued buffers and increments played_samples while IAudioOut is STOPPED") {
+PC_TEST_FORK(gfx_audio, audout_pump_while_stopped) {
     uint8_t *gw = alloc_guest_buf(0x10000);
     PC_ASSERT(gw != NULL, "mmap guest window");
     g_vtime_on = true;

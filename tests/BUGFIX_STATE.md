@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-AUDIO-001
-LAST_RUN: 2026-12-19 BUG-GFX-004 fixed
+NEXT_BUG: BUG-AUDIO-002
+LAST_RUN: 2026-12-19 BUG-AUDIO-001 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -28,7 +28,7 @@ LAST_RUN: 2026-12-19 BUG-GFX-004 fixed
 - [x] BUG-GFX-003 maxwell min blob size check
 - [x] BUG-GFX-004 window native handle/packaged layout getters
 - [x] BUG-GFX-005 negative texture index guard
-- [ ] BUG-AUDIO-001
+- [x] BUG-AUDIO-001 pump skips stopped output
 - [ ] BUG-AUDIO-002
 - [ ] BUG-AUDIO-003
 - [ ] BUG-AUDIO-004

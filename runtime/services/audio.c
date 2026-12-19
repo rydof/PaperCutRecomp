@@ -332,7 +332,7 @@ void audout_pump(void) {
     pthread_mutex_lock(&g_audio_lock);
     for (int i = 0; i < MAX_AUDIO_OUTS; i++) {
         AudioOut *a = g_outs[i];
-        if (!a || a->stream) continue;
+        if (!a || a->stream || a->state != AUDOUT_STATE_STARTED) continue;
         pthread_mutex_lock(&a->lock);
         int kept = 0;
         for (int j = 0; j < a->queued; j++) {
