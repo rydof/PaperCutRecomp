@@ -577,16 +577,31 @@ static void audio_out_impl(Service *s, IpcReq *req, IpcResp *resp) {
         pthread_mutex_unlock(&a->lock);
         resp_size(resp, sizeof(uint64_t));
         break;
-    case 11:  // FlushAudioOutBuffers
+    case 11: {  // FlushAudioOutBuffers
         pthread_mutex_lock(&a->lock);
+        uint8_t flushed = 0;
+        for (int i = 0; i < a->queued; i++) {
+            flushed = 1;
+            if (a->released_n < MAX_AUDIO_BUFFERS) {
+                a->released[a->released_n++] = a->queue[i].tag;
+            }
+        }
         a->queued = 0;
 #ifndef PAPERCUT_AUDIO_NO_SDL
         if (a->stream) SDL_ClearAudioStream(a->stream);
 #endif
+        bool sig = (a->released_n > 0 && a->event != NULL);
+        KEvent *ev = a->event;
         pthread_mutex_unlock(&a->lock);
-        OUT(uint8_t, 0) = 1;
+        if (sig) {
+            klock();
+            kernel_signal(ev);
+            kunlock();
+        }
+        OUT(uint8_t, 0) = flushed;
         resp_size(resp, 1);
         break;
+    }
     case 12: {  // SetAudioOutVolume
         float vol = req->data_size >= 4 ? IN(float, 0) : 1.0f;
         pthread_mutex_lock(&a->lock);

@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-AUDIO-003
-LAST_RUN: 2026-12-19 BUG-AUDIO-002 fixed
+NEXT_BUG: BUG-AUDIO-004
+LAST_RUN: 2026-12-19 BUG-AUDIO-003 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -30,7 +30,7 @@ LAST_RUN: 2026-12-19 BUG-AUDIO-002 fixed
 - [x] BUG-GFX-005 negative texture index guard
 - [x] BUG-AUDIO-001 pump skips stopped output
 - [x] BUG-AUDIO-002 append overflow returns error
-- [ ] BUG-AUDIO-003
+- [x] BUG-AUDIO-003 flush releases and signals buffers
 - [ ] BUG-AUDIO-004
 - [ ] BUG-AUDIO-005
 - [ ] BUG-AUDIO-006

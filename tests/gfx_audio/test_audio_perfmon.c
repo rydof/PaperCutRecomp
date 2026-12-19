@@ -341,8 +341,7 @@ PC_TEST_FORK(gfx_audio, append_buffer_overflow_silent_drop) {
               "buffer #65 must either return an error or be queued, not silently dropped with result=0");
 }
 
-PC_XFAIL(gfx_audio, flush_discards_without_release_and_empty_true, "BUG-AUDIO-003",
-         "FlushAudioOutBuffers drops queued tags without releasing/signaling and returns 1 when empty") {
+PC_TEST_FORK(gfx_audio, flush_discards_without_release_and_empty_true) {
     uint8_t *gw = alloc_guest_buf(0x10000);
     PC_ASSERT(gw != NULL, "mmap guest window");
     g_vtime_on = true;
