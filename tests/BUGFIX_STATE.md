@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-CORE-017
-LAST_RUN: 2026-12-19 BUG-CORE-016 fixed
+NEXT_BUG: BUG-CORE-018
+LAST_RUN: 2026-12-19 BUG-CORE-017 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -20,7 +20,7 @@ LAST_RUN: 2026-12-19 BUG-CORE-016 fixed
 - [x] BUG-CORE-014 set rejects unknown cmds
 - [x] BUG-CORE-015 set C-buffer byte size not element count
 - [x] BUG-CORE-016 nvdrv unknown commands return error
-- [ ] BUG-CORE-017
+- [x] BUG-CORE-017 nvmap overflow reports error
 - [ ] BUG-CORE-018
 - [ ] BUG-CORE-019
 - [x] BUG-GFX-001 tegra level shift clamp

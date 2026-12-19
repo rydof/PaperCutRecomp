@@ -148,9 +148,11 @@ static int handle_raw_ioctl(uint32_t ioctl_id, IpcBuf *in, IpcBuf *out) {
     switch (ioctl_id) {
     case NVDRV_IOCTL_NVMAP_CREATE: {
         uint32_t size = in->size >= 4 ? get32((const uint8_t *)(uintptr_t)in->addr, 0) : 0;
-        if (out->size >= 8) put32(dst, 4, nvmap_create(size));
+        uint32_t handle = nvmap_create(size);
+        if (out->size >= 8) put32(dst, 4, handle);
         if (trace && out->size >= 8)
             LOG("[nvmap] create size=%u handle=%u\n", size, get32(dst, 4));
+        if (!handle) return -1;
         break;
     }
     case NVDRV_IOCTL_NVMAP_ALLOC: {
@@ -326,10 +328,11 @@ static void handle_ioctl(IpcReq *req, IpcResp *resp) {
         put32((uint8_t *)(uintptr_t)out->addr, 0xc, 0x00010000u);
     if ((ioctl_id & 0xffffu) == 0x4808u)
         answer_submit_gpfifo(in, out);
-    if (handle_raw_ioctl(ioctl_id, in, out)) {
-        resp->result = 0;
+    int raw = handle_raw_ioctl(ioctl_id, in, out);
+    if (raw) {
+        resp->result = raw < 0 ? MAKE_RESULT(128, 1) : 0;
         resp_size(resp, 4);
-        *(uint32_t *)resp->data = 0;
+        *(uint32_t *)resp->data = raw < 0 ? 1 : 0;  // NvResult
         return;
     }
 

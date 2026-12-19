@@ -668,8 +668,7 @@ PC_TEST_FORK(core_hle, nvdrv_unknown_cmd_and_ioctl_return_error) {
     PC_ASSERT(resp.result != 0, "nvdrv unknown command must fail instead of returning 0");
 }
 
-PC_XFAIL(core_hle, nvdrv_nvmap_overflow_over_256_reports_error, "BUG-CORE-017",
-         "nvmap_create silently returns handle 0 with NvResult=Success when >256 objects allocated") {
+PC_TEST_FORK(core_hle, nvdrv_nvmap_overflow_over_256_reports_error) {
     uint8_t *mem = mmap((void *)0x7242000000ull, 0x1000, PROT_READ | PROT_WRITE,
                         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
     PC_ASSERT(mem != MAP_FAILED, "mmap nvmap overflow buf");
