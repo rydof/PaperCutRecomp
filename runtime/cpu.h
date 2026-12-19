@@ -368,14 +368,16 @@ PC_CX16 static inline uint64_t ldxp64(Cpu *c, uint64_t a, uint64_t *hi) {
     return lo;
 }
 PC_CX16 static inline uint32_t stxp64(Cpu *c, uint64_t a, uint64_t lo, uint64_t hi) {
-    if (c->excl_addr != a) return 1;
+    if (c->excl_addr != a) {
+        c->excl_addr = ~0ull;
+        return 1;
+    }
     __uint128_t expected = ((__uint128_t)c->excl_val2 << 64) | c->excl_val;
     __uint128_t desired = ((__uint128_t)hi << 64) | lo;
     bool ok = __atomic_compare_exchange_n((__uint128_t *)(uintptr_t)a, &expected, desired, 0,
                                           __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
-    if (!ok) return 1;
     c->excl_addr = ~0ull;
-    return 0;
+    return ok ? 0 : 1;
 }
 static inline uint32_t ldxp32(Cpu *c, uint64_t a, uint32_t *hi) {
     uint64_t pair = __atomic_load_n((uint64_t *)(uintptr_t)a, __ATOMIC_ACQUIRE);
@@ -385,14 +387,16 @@ static inline uint32_t ldxp32(Cpu *c, uint64_t a, uint32_t *hi) {
     return lo;
 }
 static inline uint32_t stxp32(Cpu *c, uint64_t a, uint32_t lo, uint32_t hi) {
-    if (c->excl_addr != a) return 1;
+    if (c->excl_addr != a) {
+        c->excl_addr = ~0ull;
+        return 1;
+    }
     uint64_t expected = ((uint64_t)(uint32_t)c->excl_val2 << 32) | (uint32_t)c->excl_val;
     uint64_t desired = ((uint64_t)hi << 32) | lo;
     bool ok = __atomic_compare_exchange_n((uint64_t *)(uintptr_t)a, &expected, desired, 0,
                                           __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
-    if (!ok) return 1;
     c->excl_addr = ~0ull;
-    return 0;
+    return ok ? 0 : 1;
 }
 #if defined(__clang__)
 #pragma clang diagnostic pop

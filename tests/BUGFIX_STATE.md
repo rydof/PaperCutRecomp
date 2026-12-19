@@ -1,11 +1,11 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-CORE-002
-LAST_RUN: 2026-12-19 BUG-CORE-001 fixed
+NEXT_BUG: BUG-CORE-003
+LAST_RUN: 2026-12-19 BUG-CORE-002 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
-- [ ] BUG-CORE-002
+- [x] BUG-CORE-002 clear exclusive monitor on failed stxp
 - [ ] BUG-CORE-003
 - [ ] BUG-CORE-004
 - [ ] BUG-CORE-005

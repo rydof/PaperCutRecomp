@@ -562,8 +562,7 @@ PC_TEST_FORK(core_hle, ldxp_stxp_multithread_atomicity) {
     PC_EQ_U64(sh.pair[0], sh.pair[1], "ldxp64/stxp64 tore pair words");
 }
 
-PC_XFAIL(core_hle, stxp_failure_clears_exclusive_monitor, "BUG-CORE-002",
-         "failed stxp64/stxp32 returns 1 without clearing c->excl_addr") {
+PC_TEST_FORK(core_hle, stxp_failure_clears_exclusive_monitor) {
     Cpu c = {0};
     c.excl_addr = ~0ull;
 
