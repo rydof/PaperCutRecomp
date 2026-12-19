@@ -705,8 +705,7 @@ PC_TEST_FORK(core_hle, vi_u_and_vi_s_not_silent_zero_stubs) {
               "vi:u GetDisplayService must return IApplicationDisplayService or error");
 }
 
-PC_XFAIL(core_hle, binder_queue_buffer_returns_zero, "BUG-CORE-019",
-         "hle_binder_transact leaves err=-1 on QUEUE_BUFFER (code 7) and returns DEAD_OBJECT (0xffffffe0)") {
+PC_TEST_FORK(core_hle, binder_queue_buffer_returns_zero) {
     setup_binder_mocks();
     Cpu c = {0};
     c.x[1] = 7; /* QUEUE_BUFFER */

@@ -349,6 +349,7 @@ void hle_binder_transact(Cpu *c) {
             present_reached = 1;
         }
         publish_queued_frame();
+        err = write_reply_int(c, reply, 0);                 // status (NO_ERROR)
     } else if (code == REQUEST_BUFFER) {
         err = write_reply_int(c, reply, 1);                 // hasGraphicBuffer
         if (getenv("PAPERCUT_BINDER_TRACE")) LOG("[binder] request stage hasGB err=%d\n", err);

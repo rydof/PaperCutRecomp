@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-CORE-019
-LAST_RUN: 2026-12-19 BUG-CORE-018 fixed
+NEXT_BUG: BUG-GFX-002
+LAST_RUN: 2026-12-19 BUG-CORE-019 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -22,7 +22,7 @@ LAST_RUN: 2026-12-19 BUG-CORE-018 fixed
 - [x] BUG-CORE-016 nvdrv unknown commands return error
 - [x] BUG-CORE-017 nvmap overflow reports error
 - [x] BUG-CORE-018 vi:u/vi:s delegate to vi:m implementation
-- [ ] BUG-CORE-019
+- [x] BUG-CORE-019 binder QUEUE_BUFFER returns 0
 - [x] BUG-GFX-001 tegra level shift clamp
 - [ ] BUG-GFX-002
 - [x] BUG-GFX-003 maxwell min blob size check
