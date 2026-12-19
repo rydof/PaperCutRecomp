@@ -899,8 +899,7 @@ PC_TEST_FORK(core_hle, close_handle_rejects_invalid_and_double_close) {
     PC_EQ_HEX(c.x[0], R_INVALID_HANDLE, "CloseHandle on invalid handle must return R_INVALID_HANDLE");
 }
 
-PC_XFAIL(core_hle, thread_svcs_reject_non_thread_handle_type, "BUG-CORE-005",
-         "GetThreadPriority/GetThreadId accept KEvent handles without checking KOBJ_THREAD") {
+PC_TEST_FORK(core_hle, thread_svcs_reject_non_thread_handle_type) {
     kernel_reset();
     kernel_init();
     Cpu c = {0};

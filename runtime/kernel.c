@@ -1259,6 +1259,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
     }
     case 0x0C: {  // GetThreadPriority(_, handle)
         KObject *o = handle_get((uint32_t)x[1]);
+        if (!o || o->type != KOBJ_THREAD) o = NULL;
         x[0] = o ? R_OK : R_INVALID_HANDLE;
         x[1] = o ? (uint64_t)((KThread *)o)->prio : 0;
         break;
@@ -1389,6 +1390,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
     case 0x24: x[0] = R_OK; x[1] = 0x81; break;  // GetProcessId
     case 0x25: {  // GetThreadId(_, handle)
         KObject *o = handle_get((uint32_t)x[1]);
+        if (!o || o->type != KOBJ_THREAD) o = NULL;
         x[0] = o ? R_OK : R_INVALID_HANDLE;
         x[1] = o ? ((KThread *)o)->id : 0;
         break;
