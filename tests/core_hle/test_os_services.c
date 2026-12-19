@@ -660,8 +660,7 @@ PC_TEST_FORK(core_hle, set_c_buffer_byte_size_vs_element_count) {
     PC_EQ_HEX(buf[16], 0xCCu, "set_impl must not write past 16-byte buffer");
 }
 
-PC_XFAIL(core_hle, nvdrv_unknown_cmd_and_ioctl_return_error, "BUG-CORE-016",
-         "nvdrv silently returns result=0 / NvResult=Success on unknown commands and ioctls") {
+PC_TEST_FORK(core_hle, nvdrv_unknown_cmd_and_ioctl_return_error) {
     Service nv = {.name = "nvdrv", .handler = nvdrv_impl};
     IpcReq req = {.cmd = 999};
     IpcResp resp = {0};

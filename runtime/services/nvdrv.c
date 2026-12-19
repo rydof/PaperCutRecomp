@@ -394,9 +394,12 @@ void nvdrv_impl(Service *s, IpcReq *req, IpcResp *resp) {
         // Word 1 carries NvResult::Success (zero); resp is zero-initialised by the IPC layer.
         break;
     }
-    default:  // Initialize/control commands: succeed without side effects.
+    case 3:  // Initialize
         resp->result = 0;
         resp_size(resp, 0x40);
+        break;
+    default:  // Unsupported command
+        resp->result = MAKE_RESULT(128, 1);
         break;
     }
 }
