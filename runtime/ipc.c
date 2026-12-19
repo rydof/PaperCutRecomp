@@ -270,6 +270,7 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
             LOG("[ipc] bad SFCI magic on %s (domain=%d):", sess->svc->name, sess->domain != NULL);
             for (int i = 0; i < 24; i++) LOG(" %08x", msg[i]);
             LOG("\n");
+            return finish_ipc(sess->svc, 0, 0xE401u);
         }
         req.cmd = *(uint32_t *)(payload + 8);
         req.data = payload + 16;

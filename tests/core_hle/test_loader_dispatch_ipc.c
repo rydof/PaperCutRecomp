@@ -820,8 +820,7 @@ PC_XFAIL(core_hle, trace_svc_name_table_alignment, "BUG-CORE-006",
     PC_ASSERT(ok, "svc 0x21 must be named SendSyncRequest, not SendAsyncRequestWithUserBuffer");
 }
 
-PC_XFAIL(core_hle, ipc_rejects_bad_sfci_magic, "BUG-CORE-007",
-         "ipc.c logs bad SFCI magic but still invokes target->handler and returns 0") {
+PC_TEST_FORK(core_hle, ipc_rejects_bad_sfci_magic) {
     reset_test_handles();
     memset(&g_reg_svc_state, 0, sizeof g_reg_svc_state);
     Service *svc = service_new("tsvc", test_svc_handler, &g_reg_svc_state);

@@ -1,0 +1,53 @@
+# BUGFIX RESUME STATE
+
+NEXT_BUG: BUG-CORE-008
+LAST_RUN: 2026-12-19 BUG-CORE-007 fixed
+
+## Checklist (47)
+- [ ] BUG-CORE-001
+- [ ] BUG-CORE-002
+- [ ] BUG-CORE-003
+- [ ] BUG-CORE-004
+- [ ] BUG-CORE-005
+- [ ] BUG-CORE-006
+- [x] BUG-CORE-007 reject bad SFCI magic
+- [ ] BUG-CORE-008
+- [ ] BUG-CORE-009
+- [ ] BUG-CORE-010
+- [ ] BUG-CORE-011
+- [ ] BUG-CORE-012
+- [ ] BUG-CORE-013
+- [ ] BUG-CORE-014
+- [ ] BUG-CORE-015
+- [ ] BUG-CORE-016
+- [ ] BUG-CORE-017
+- [ ] BUG-CORE-018
+- [ ] BUG-CORE-019
+- [ ] BUG-GFX-001
+- [ ] BUG-GFX-002
+- [ ] BUG-GFX-003
+- [ ] BUG-GFX-004
+- [ ] BUG-GFX-005
+- [ ] BUG-AUDIO-001
+- [ ] BUG-AUDIO-002
+- [ ] BUG-AUDIO-003
+- [ ] BUG-AUDIO-004
+- [ ] BUG-AUDIO-005
+- [ ] BUG-AUDIO-006
+- [ ] BUG-HID-001
+- [ ] BUG-HID-002
+- [ ] BUG-HID-003
+- [ ] BUG-HID-004
+- [ ] BUG-SAVE-001
+- [ ] BUG-SAVE-002
+- [ ] BUG-FS-001
+- [ ] BUG-FS-002
+- [ ] BUG-FS-003
+- [ ] BUG-DLC-001
+- [ ] BUG-DLC-002
+- [ ] BUG-DLC-003
+- [ ] BUG-DLC-004
+- [ ] BUG-DLC-005
+- [ ] BUG-INT-001
+- [ ] BUG-INT-002
+- [ ] BUG-INT-003
