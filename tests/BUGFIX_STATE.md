@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-CORE-015
-LAST_RUN: 2026-12-19 BUG-CORE-014 fixed
+NEXT_BUG: BUG-CORE-016
+LAST_RUN: 2026-12-19 BUG-CORE-015 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -18,7 +18,7 @@ LAST_RUN: 2026-12-19 BUG-CORE-014 fixed
 - [x] BUG-CORE-012 lm_logger short packet bounds
 - [x] BUG-CORE-013 library applet creator service
 - [x] BUG-CORE-014 set rejects unknown cmds
-- [ ] BUG-CORE-015
+- [x] BUG-CORE-015 set C-buffer byte size not element count
 - [ ] BUG-CORE-016
 - [ ] BUG-CORE-017
 - [ ] BUG-CORE-018

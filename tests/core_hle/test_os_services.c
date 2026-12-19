@@ -649,8 +649,7 @@ PC_TEST_FORK(core_hle, set_rejects_unknown_cmd_and_byte_size_hazard) {
     PC_ASSERT(resp.result != 0, "set unknown command must return error instead of 0");
 }
 
-PC_XFAIL(core_hle, set_c_buffer_byte_size_vs_element_count, "BUG-CORE-015",
-         "set_impl treats req->c[0].size (bytes in IPC descriptor) as 8-byte element count") {
+PC_TEST_FORK(core_hle, set_c_buffer_byte_size_vs_element_count) {
     Service svc = {.name = "set", .handler = set_impl};
     /* A 16-byte buffer holds at most 2 LanguageCodes, yet size=16 causes 15*8=120 bytes written */
     uint8_t buf[128];

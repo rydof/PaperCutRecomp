@@ -22,8 +22,8 @@ void set_impl(Service *s, IpcReq *req, IpcResp *resp) {
         return;
     }
 
-    // IPC C-buffer descriptors store an element count. Each LanguageCode is eight bytes, but size is already 15.
-    uint32_t count = (uint32_t)req->c[0].size;
+    // IPC C-buffer descriptors store the byte size; each LanguageCode is 8 bytes.
+    uint32_t count = (uint32_t)(req->c[0].size / 8);
     if (count > AVAILABLE_CODE_COUNT) count = AVAILABLE_CODE_COUNT;
     uint8_t *out = (uint8_t *)(uintptr_t)req->c[0].addr;
     for (uint32_t i = 0; i < count; i++) memcpy(out + i * 8, language_codes[i], 8);
