@@ -622,8 +622,7 @@ PC_TEST_FORK(core_hle, am_lm_rejects_short_packet_under_0x18) {
     PC_ASSERT(resp.result != 0, "lm_logger must return error on truncated <0x18 packet");
 }
 
-PC_XFAIL(core_hle, am_library_applet_creator_not_generic_ok, "BUG-CORE-013",
-         "ILibraryAppletCreator uses generic_ok stub returning 0 without object or error") {
+PC_TEST_FORK(core_hle, am_library_applet_creator_not_generic_ok) {
     reset_test_handles();
     Service *applet_oe = service_lookup("appletOE");
     IpcReq req = {.cmd = 0}; IpcResp resp = {0};

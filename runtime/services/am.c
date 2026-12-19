@@ -210,6 +210,25 @@ static void application_functions(Service *s, IpcReq *req, IpcResp *resp) {
     }
 }
 
+static void library_applet_accessor(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    switch (req->cmd) {
+    case 0: resp->copy_handles[resp->ncopy++] = new_event(); break;  // GetAppletStateChangedEvent
+    case 1: OUT(uint8_t, 0) = 1; resp_size(resp, 1); break;          // IsCompleted
+    case 2: case 3: case 4: resp_size(resp, 0); break;               // Start / RequestExit / Terminate
+    default: UNHANDLED("ILibraryAppletAccessor");
+    }
+}
+
+static void library_applet_creator(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    if (req->cmd == 0) {  // CreateLibraryApplet
+        ipc_return_object(resp, service_new("ILibraryAppletAccessor", library_applet_accessor, NULL));
+        return;
+    }
+    UNHANDLED("ILibraryAppletCreator");
+}
+
 static void application_proxy(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     static const struct { int cmd; const char *name; ServiceHandler h; } subs[] = {
@@ -219,7 +238,7 @@ static void application_proxy(Service *s, IpcReq *req, IpcResp *resp) {
         {3, "IAudioController", generic_ok},
         {4, "IDisplayController", generic_ok},
         {10, "IProcessWindingController", generic_ok},
-        {11, "ILibraryAppletCreator", generic_ok},
+        {11, "ILibraryAppletCreator", library_applet_creator},
         {20, "IApplicationFunctions", application_functions},
         {1000, "IDebugFunctions", generic_ok},
     };

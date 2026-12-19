@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-CORE-013
-LAST_RUN: 2026-12-19 BUG-CORE-006 fixed
+NEXT_BUG: BUG-CORE-014
+LAST_RUN: 2026-12-19 BUG-CORE-013 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -16,7 +16,7 @@ LAST_RUN: 2026-12-19 BUG-CORE-006 fixed
 - [x] BUG-CORE-010 LRU reuse for setjmp slots
 - [x] BUG-CORE-011 storage accessor offset bounds
 - [x] BUG-CORE-012 lm_logger short packet bounds
-- [ ] BUG-CORE-013
+- [x] BUG-CORE-013 library applet creator service
 - [ ] BUG-CORE-014
 - [ ] BUG-CORE-015
 - [ ] BUG-CORE-016
