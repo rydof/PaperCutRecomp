@@ -253,10 +253,16 @@ SERVICE("apm", apm) {
 
 // ------------------------------------------------------------------ lm (guest log output)
 static void lm_logger(Service *s, IpcReq *req, IpcResp *resp) {
-    (void)s; (void)resp;
-    if (req->cmd != 0) return;
+    (void)s;
+    if (req->cmd != 0) {
+        resp->result = MAKE_RESULT(128, 1);
+        return;
+    }
     IpcBuf *b = in_buf(req, 0);
-    if (!b || !b->size) return;
+    if (!b || !b->addr || b->size < 0x18) {
+        resp->result = MAKE_RESULT(128, 1);
+        return;
+    }
     // Log packets are TLV chunks after a 0x18-byte header; print the string chunks.
     const uint8_t *p = (const uint8_t *)(uintptr_t)b->addr, *end = p + b->size;
     p += 0x18;

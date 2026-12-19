@@ -608,8 +608,7 @@ PC_TEST_FORK(core_hle, am_storage_accessor_oob_offset_underflow) {
               "IStorageAccessor::Read must reject OOB offset instead of underflowing");
 }
 
-PC_XFAIL(core_hle, am_lm_rejects_short_packet_under_0x18, "BUG-CORE-012",
-         "lm_logger advances pointer past 0x18 without checking b->size >= 0x18 and returns 0") {
+PC_TEST_FORK(core_hle, am_lm_rejects_short_packet_under_0x18) {
     reset_test_handles();
     Service *lm = service_lookup("lm");
     IpcReq req = {.cmd = 0}; IpcResp resp = {0};
