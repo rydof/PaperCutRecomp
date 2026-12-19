@@ -184,6 +184,10 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
     IpcResp resp = {0};
     req.type = msg[0] & 0xFFFF;
     int nx = (msg[0] >> 16) & 0xF, na = (msg[0] >> 20) & 0xF, nb = (msg[0] >> 24) & 0xF;
+    if (nx > 8 || na > 8 || nb > 8) {
+        LOG("[ipc] too many descriptors x%d a%d b%d on %s\n", nx, na, nb, sess->svc->name);
+        return finish_ipc(sess->svc, 0, 0xE401u);
+    }
     uint32_t raw_words = msg[1] & 0x3FF;
     uint32_t cflags = (msg[1] >> 10) & 0xF;
     uint32_t *p = msg + 2;
@@ -192,6 +196,10 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
         if (hd & 1) { req.pid = p[0] | ((uint64_t)p[1] << 32); p += 2; }
         req.ncopy = (hd >> 1) & 0xF;
         req.nmove = (hd >> 5) & 0xF;
+        if (req.ncopy > 8 || req.nmove > 8) {
+            LOG("[ipc] too many handles copy%d move%d on %s\n", req.ncopy, req.nmove, sess->svc->name);
+            return finish_ipc(sess->svc, 0, 0xE401u);
+        }
         for (int i = 0; i < req.ncopy; i++) req.copy_handles[i] = *p++;
         for (int i = 0; i < req.nmove; i++) req.move_handles[i] = *p++;
     }
@@ -216,6 +224,10 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
     if (cflags >= 2) {
         uint32_t *cdesc = raw + raw_words;
         int ncd = cflags == 2 ? 1 : (int)cflags - 2;
+        if (ncd > 8) {
+            LOG("[ipc] too many c descriptors %d on %s\n", ncd, sess->svc->name);
+            return finish_ipc(sess->svc, 0, 0xE401u);
+        }
         for (int i = 0; i < ncd; i++) {
             req.c[i].addr = cdesc[2 * i] | ((uint64_t)(cdesc[2 * i + 1] & 0xFFFF) << 32);
             req.c[i].size = cdesc[2 * i + 1] >> 16;
@@ -336,12 +348,8 @@ write_response:;
     }
     memset(msg, 0, 0x100);
     uint32_t *w = msg;
-    int has_handles = resp.ncopy || resp.nmove;
-    uint32_t payload_words = 4 + (resp.data_size + 3) / 4;   // SFCO header + data
-    if (dom) payload_words += 4 + ndomain_out;
-    uint32_t raw_size = payload_words + 4;  // + alignment padding
     w[0] = 0;  // type 0 response
-    w[1] = raw_size | (has_handles ? 0x80000000u : 0);
+    int has_handles = resp.ncopy || resp.nmove;
     uint32_t *q = w + 2;
     if (has_handles) {
         *q++ = (resp.ncopy << 1) | (resp.nmove << 5);
@@ -349,6 +357,15 @@ write_response:;
         for (int i = 0; i < resp.nmove; i++) *q++ = resp.move_handles[i];
     }
     uint32_t *out = (uint32_t *)(((uintptr_t)q + 15) & ~(uintptr_t)15);
+    size_t base = (size_t)((uint8_t *)out - (uint8_t *)msg) + (dom ? 16 : 0) + 16 +
+                  (dom ? 4 * (size_t)ndomain_out : 0);
+    if (base < 0x100 && base + ((resp.data_size + 3u) / 4u) * 4u > 0x100) {
+        size_t avail = 0x100 - base;
+        resp.data_size = (uint32_t)((avail / 4u) * 4u);
+    }
+    uint32_t payload_words = 4 + (resp.data_size + 3) / 4;  // SFCO header + data
+    if (dom) payload_words += 4 + ndomain_out;
+    w[1] = (payload_words + 4) | (has_handles ? 0x80000000u : 0);
     if (dom) {
         out[0] = ndomain_out;
         out += 4;
@@ -357,7 +374,7 @@ write_response:;
     out[1] = 0;
     out[2] = resp.result;
     out[3] = 0;
-    memcpy(out + 4, resp.data, resp.data_size);
+    if (base < 0x100 && resp.data_size) memcpy(out + 4, resp.data, resp.data_size);
     if (dom)
         for (int i = 0; i < ndomain_out; i++) out[4 + (resp.data_size + 3) / 4 + i] = domain_out[i];
     return finish_ipc(sess->svc, req.cmd, 0);

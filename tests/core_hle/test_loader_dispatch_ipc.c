@@ -842,8 +842,7 @@ PC_TEST_FORK(core_hle, ipc_rejects_bad_sfci_magic) {
               "bad SFCI magic must fail without invoking handler");
 }
 
-PC_XFAIL(core_hle, ipc_bounds_descriptors_and_tls_response, "BUG-CORE-008",
-         "ipc.c overflows fixed 8-element req arrays and 0x100 TLS IPC buffer on >0xd0 response") {
+PC_TEST_FORK(core_hle, ipc_bounds_descriptors_and_tls_response) {
     reset_test_handles();
     memset(&g_reg_svc_state, 0, sizeof g_reg_svc_state);
     Service *svc = service_new("tsvc", test_svc_handler, &g_reg_svc_state);
