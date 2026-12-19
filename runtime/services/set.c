@@ -13,7 +13,11 @@ static const char language_codes[][8] = {
 
 void set_impl(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
-    if (req->cmd != 1 || !req->nc || !req->c[0].addr) {
+    if (req->cmd != 1) {
+        resp->result = MAKE_RESULT(128, 1);
+        return;
+    }
+    if (!req->nc || !req->c[0].addr) {
         resp_size(resp, 0x40);
         return;
     }

@@ -639,8 +639,7 @@ PC_TEST_FORK(core_hle, am_library_applet_creator_not_generic_ok) {
               "CreateLibraryApplet must return ILibraryAppletAccessor or an error, not silent ok");
 }
 
-PC_XFAIL(core_hle, set_rejects_unknown_cmd_and_byte_size_hazard, "BUG-CORE-014",
-         "set_impl silently returns 0 on unknown cmds and treats C-buffer byte size as element count") {
+PC_TEST_FORK(core_hle, set_rejects_unknown_cmd_and_byte_size_hazard) {
     Service svc = {.name = "set", .handler = set_impl};
 
     /* Unknown command 999 silently returns 0 */
