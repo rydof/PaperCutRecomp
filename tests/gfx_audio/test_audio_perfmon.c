@@ -397,8 +397,7 @@ PC_TEST_FORK(gfx_audio, set_volume_accepts_negative_and_nan) {
               "negative volume must return error or be clamped");
 }
 
-PC_XFAIL(gfx_audio, unknown_audio_ipc_cmd_returns_zero, "BUG-AUDIO-006",
-         "audout:u and IAudioOut unknown IPC command IDs silently return result=0") {
+PC_TEST_FORK(gfx_audio, unknown_audio_ipc_cmd_returns_zero) {
     uint8_t *gw = alloc_guest_buf(0x10000);
     PC_ASSERT(gw != NULL, "mmap guest window");
     Service svc = {.name = "audout:u", .handler = audout_impl};

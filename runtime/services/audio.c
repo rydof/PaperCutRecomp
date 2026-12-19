@@ -623,7 +623,7 @@ static void audio_out_impl(Service *s, IpcReq *req, IpcResp *resp) {
         resp_size(resp, sizeof(float));
         break;
     default:
-        resp_size(resp, 0x40);
+        resp->result = MAKE_RESULT(128, 1);
         break;
     }
 }
@@ -680,7 +680,7 @@ void audout_impl(Service *s, IpcReq *req, IpcResp *resp) {
         break;
     }
     default:
-        resp_size(resp, 0x40);
+        resp->result = MAKE_RESULT(128, 1);
         break;
     }
 }
