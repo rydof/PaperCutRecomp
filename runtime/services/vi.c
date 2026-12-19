@@ -121,15 +121,11 @@ SERVICE("vi:m", vi_m_handler) {
 }
 
 SERVICE("vi:u", vi_u_handler) {
-    (void)s;
-    LOG("[vi] vi:u cmd %u (stub)\n", req->cmd);
-    resp->result = 0;
-    resp_size(resp, 0x40);
+    LOG("[vi] vi:u cmd %u\n", req->cmd);
+    vi_m_impl(s, req, resp);
 }
 
 SERVICE("vi:s", vi_s_handler) {
-    (void)s;
-    LOG("[vi] vi:s cmd %u (stub)\n", req->cmd);
-    resp->result = 0;
-    resp_size(resp, 0x40);
+    LOG("[vi] vi:s cmd %u\n", req->cmd);
+    vi_m_impl(s, req, resp);
 }

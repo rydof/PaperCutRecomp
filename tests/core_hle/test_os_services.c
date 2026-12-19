@@ -695,8 +695,7 @@ PC_TEST_FORK(core_hle, nvdrv_nvmap_overflow_over_256_reports_error) {
     munmap(mem, 0x1000);
 }
 
-PC_XFAIL(core_hle, vi_u_and_vi_s_not_silent_zero_stubs, "BUG-CORE-018",
-         "vi:u and vi:s silently return 0 with 0 objects on GetDisplayService") {
+PC_TEST_FORK(core_hle, vi_u_and_vi_s_not_silent_zero_stubs) {
     Service *viu = service_lookup("vi:u");
     PC_ASSERT(viu != NULL, "vi:u registered");
     IpcReq req = {.cmd = 1};
