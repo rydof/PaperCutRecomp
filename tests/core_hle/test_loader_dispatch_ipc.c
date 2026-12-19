@@ -800,8 +800,7 @@ PC_TEST_FORK(core_hle, ipc_cmif_tipc_domain_and_sm) {
 
 /* ------------------------------------------------------------------ Bug Probes (PC_XFAIL) */
 
-PC_XFAIL(core_hle, trace_svc_name_table_alignment, "BUG-CORE-006",
-         "trace.c svc_name() table is shifted for SVCs 0x18-0x33 (0x21 reports SendAsyncRequestWithUserBuffer)") {
+PC_TEST_FORK(core_hle, trace_svc_name_table_alignment) {
     setenv("PAPERCUT_TRACE", "1", 1);
     setenv("PAPERCUT_TRACE_NO_ATEXIT", "1", 1);
     trace_init();
