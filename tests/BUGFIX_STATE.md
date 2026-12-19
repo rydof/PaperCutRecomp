@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-GFX-001
-LAST_RUN: 2026-12-19 BUG-INT-003 fixed
+NEXT_BUG: BUG-GFX-003
+LAST_RUN: 2026-12-19 BUG-GFX-001 fixed
 
 ## Checklist (47)
 - [ ] BUG-CORE-001
@@ -23,7 +23,7 @@ LAST_RUN: 2026-12-19 BUG-INT-003 fixed
 - [ ] BUG-CORE-017
 - [ ] BUG-CORE-018
 - [ ] BUG-CORE-019
-- [ ] BUG-GFX-001
+- [x] BUG-GFX-001 tegra level shift clamp
 - [ ] BUG-GFX-002
 - [ ] BUG-GFX-003
 - [ ] BUG-GFX-004

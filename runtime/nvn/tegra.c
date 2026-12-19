@@ -42,8 +42,10 @@ static uint32_t level_block_depth(uint32_t bd_log2, uint32_t d) {
     return bd_log2;
 }
 
+static uint32_t shr_clamp(uint32_t v, uint32_t s) { return s >= 32 ? 0 : v >> s; }
+
 static uint64_t level_size(const TexLayout *t, uint32_t level, LevelLayout *out) {
-    uint32_t w = t->width >> level, h = t->height >> level, d = t->depth >> level;
+    uint32_t w = shr_clamp(t->width, level), h = shr_clamp(t->height, level), d = shr_clamp(t->depth, level);
     if (!w) w = 1;
     if (!h) h = 1;
     if (!d) d = 1;

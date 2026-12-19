@@ -464,8 +464,7 @@ PC_TEST(gfx_audio, tegra_swizzle_deswizzle_roundtrip) {
     }
 }
 
-PC_XFAIL(gfx_audio, tegra_level_shift_ge_32_ub, "BUG-GFX-001",
-         "tegra_level shifts uint32_t width/height/depth by level >= 32 (UB wraps shift mod 32 on x86_64)") {
+PC_TEST_FORK(gfx_audio, tegra_level_shift_ge_32_ub) {
     const FormatInfo *rgba8 = nvn_format_info(0x25);
     TexLayout t = {.width = 256, .height = 128, .depth = 1, .layers = 1, .levels = 1, .fmt = rgba8};
     tegra_layout_init(&t);
