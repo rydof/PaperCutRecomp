@@ -298,17 +298,14 @@ static void audout_free(AudioOut *a) {
 static void audout_close(Service *s) {
     AudioOut *a = s->state;
     if (!a) return;
-    bool mine = false;
     pthread_mutex_lock(&g_audio_lock);
     for (int i = 0; i < MAX_AUDIO_OUTS; i++) {
         if (g_outs[i] == a) {
             g_outs[i] = NULL;
-            mine = true;
             break;
         }
     }
     pthread_mutex_unlock(&g_audio_lock);
-    if (!mine) return;
     s->state = NULL;
     audout_free(a);
 }

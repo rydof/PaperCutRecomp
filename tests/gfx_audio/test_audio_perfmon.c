@@ -365,8 +365,7 @@ PC_TEST_FORK(gfx_audio, flush_discards_without_release_and_empty_true) {
     PC_EQ_U64(rd32(resp.data), 1, "flushed buffer tag must be returned by GetReleasedAudioOutBuffer");
 }
 
-PC_XFAIL(gfx_audio, open_over_8_leaks_on_close, "BUG-AUDIO-004",
-         "audout_close skips audout_free and leaves state!=NULL when >8 (MAX_AUDIO_OUTS) instances opened") {
+PC_TEST_FORK(gfx_audio, open_over_8_leaks_on_close) {
     uint8_t *gw = alloc_guest_buf(0x10000);
     PC_ASSERT(gw != NULL, "mmap guest window");
     Service *outs[9];
