@@ -11,7 +11,7 @@ changing a percentage or weight, run `python3 tools/status_bars.py`; use
 
 ✅ verified · 🔧 in progress · 🗺️ planned · ⛔ blocked
 
-**Current boundary: Snipperclips 1.0.0 (`93a98177f8bc854f90a34b2947fddaf2`) is playable end-to-end on Linux, Windows, and macOS.** Against the user's local 1.0.0 files, all seven modules are lifted, compiled into `pcgame`, and run at 60 fps (up to 4K60) with Vulkan rendering, Maxwell-to-SPIR-V shaders, SDL3 audio (`audout:u`), persistent saves + Save Editor, Launcher & F1 settings menu, upscaling/render scale (FSR 1, FSR 3.1, DLSS, RCAS), interactive key remapping, and dynamic paper-craft controller/keycap icons. Known remaining gaps: Intel UHD 630 (Mesa ANV) hits `vkWaitSemaphores: -4 (device lost)` during startup, and Snipperclips 1.1.0 / Plus update support is not yet targeted.
+**Current boundary: Snipperclips 1.0.0 (`93a98177f8bc854f90a34b2947fddaf2`) is playable end-to-end on Linux, Windows, and macOS, with 47 verified runtime bugs, edge-case gaps, and update/DLC boundaries tracked in [`tests/BUGS_AND_GAPS.md`](../tests/BUGS_AND_GAPS.md).** Against the user's local 1.0.0 files, all seven modules are lifted, compiled into `pcgame`, and run at 60 fps (up to 4K60) with Vulkan rendering, Maxwell-to-SPIR-V shaders, SDL3 audio (`audout:u`), persistent saves + Save Editor, Launcher & F1 settings menu, upscaling/render scale (FSR 1, FSR 3.1, DLSS, RCAS), interactive key remapping, and dynamic paper-craft controller/keycap icons. Known remaining gaps: Intel UHD 630 (Mesa ANV) hits `vkWaitSemaphores: -4 (device lost)` during startup; Snipperclips 1.1.0 / Plus update support is not yet targeted; and the automated audit (`./scripts/run_tests.sh`) surfaces 47 `XFAIL` issues across kernel/IPC bounds, HLE stubs (`time:u`, `nifm:u`, `bsd:u`, `vi:u`/`vi:s`, `ILibraryAppletCreator`), audio queue/flush handling, HID style/disconnect handling, Save Editor bounds/world-0 handling, and NVN/Maxwell edge cases.
 
 ### Recompiler and game code (30%)
 
@@ -27,30 +27,30 @@ changing a percentage or weight, run `python3 tools/status_bars.py`; use
 
 | | Work area | Progress | Weight | Evidence boundary |
 |---|---|---|---|---|
-| 🔧 | **Kernel and SVC** | ![90%](media/progress/90.svg) | x3 | Guest threads, synchronization, TLS, and virtual-time test mode run full gameplay |
-| 🔧 | **IPC** | ![90%](media/progress/90.svg) | x3 | Live HIPC traffic serves `fsp-srv`, `appletOE`, `hid`, `vi`, `nvdrv`, `audout:u`, and `set` |
+| 🔧 | **Kernel and SVC** | ![85%](media/progress/85.svg) | x3 | Guest threads, sync, TLS, and virtual-time mode run full gameplay; audit tracks `ldxp64`/`stxp64` race, `SetHeapSize` alignment, `CloseHandle`/handle-type checks, and unset `g_program_id` |
+| 🔧 | **IPC** | ![85%](media/progress/85.svg) | x3 | Live HIPC serves core services; audit tracks `SFCI`/descriptor/TLS bounds, domain refcount & root-close UAF, plus unimplemented `time:u`, `nifm:u`, `bsd:u` stubs |
 | 🔧 | **Loader and dispatch** | ![95%](media/progress/95.svg) | x3 | Seven NSOs map and relocate; lock-free per-thread direct-mapped dispatch cache |
-| 🔧 | **Host import support** | ![90%](media/progress/90.svg) | x2 | Required runtime imports resolved and exercised across boot and gameplay |
+| 🔧 | **Host import support** | ![85%](media/progress/85.svg) | x2 | Required runtime imports resolved for boot/play; `rt_setjmp_slot` 256-slot cap, shifted `svc_name()` trace table, and `binder` `QUEUE_BUFFER` `DEAD_OBJECT` reply tracked |
 | ✅ | **Game-library boundary** | ![100%](media/progress/100.svg) | x2 | Generated library ABI validated across Linux, Windows, and macOS |
 
 ### Horizon services (20%)
 
 | | Work area | Progress | Weight | Evidence boundary |
 |---|---|---|---|---|
-| 🔧 | **File system** | ![90%](media/progress/90.svg) | x3 | Live `fsp-srv` serves RomFS, persistent saves, `Rename`, and NRBF save editing |
-| ✅ | **Input** | ![100%](media/progress/100.svg) | x2 | SDL3 keyboard/gamepad input, key remapping, controller detection, and Npad HLE |
-| 🔧 | **Audio** | ![95%](media/progress/95.svg) | x2 | SDL3 `audout:u` playback, device selection, and volume control |
-| 🔧 | **Display** | ![95%](media/progress/95.svg) | x2 | VI + Android Binder HLE + SDL3/Vulkan triple-buffered swapchain |
-| 🔧 | **Applet lifecycle** | ![85%](media/progress/85.svg) | x1 | Applet proxy and lifecycle events support full boot and play |
-| 🔧 | **Time and settings** | ![85%](media/progress/85.svg) | x1 | `set` service, `papercut.ini` persistence, and virtual-time test mode |
+| 🔧 | **File system** | ![85%](media/progress/85.svg) | x3 | Live `fsp-srv` serves RomFS, persistent saves, `Rename`, and NRBF save editing; lacks `IDirectory` cursor, `cmd 22`/recursive dir ops, patch/AOC layering, `FsSaveDataAttribute` routing, and Save Editor bounds/`version.bin` checks |
+| 🔧 | **Input** | ![85%](media/progress/85.svg) | x2 | SDL3 keyboard/gamepad, remapping, detection, and Npad HLE work for v1.0.0; `hid` shmem marks disconnected players connected, handheld `id 32` skips shmem sync, `SL`/`SR` & unplug fallback are incomplete, and style IPCs are hardcoded `JoyDual` |
+| 🔧 | **Audio** | ![85%](media/progress/85.svg) | x2 | SDL3 `audout:u` playback, device selection, and volume work; `audout_pump` releases while `STOPPED`, >64 buffers drop silently, `Flush` skips tag release, >8 instances leak, and negative/`NaN` volume or unknown cmds are unchecked |
+| 🔧 | **Display** | ![90%](media/progress/90.svg) | x2 | VI (`vi:m`) + Android Binder HLE + SDL3/Vulkan triple-buffered swapchain; `vi:u`/`vi:s` are silent stubs and `binder` `QUEUE_BUFFER` returns `DEAD_OBJECT` |
+| 🔧 | **Applet lifecycle** | ![80%](media/progress/80.svg) | x1 | Applet proxy supports full boot/play; `IStorageAccessor` offset underflow, `lm` `<0x18` OOB read, `ILibraryAppletCreator` stub, and hardcoded `"1.0.0"` version tracked |
+| 🔧 | **Time and settings** | ![80%](media/progress/80.svg) | x1 | `set` cmd 1, `papercut.ini` persistence, and virtual-time mode work; `time:u` is unimplemented and `set` has silent-0 unknown cmds and C-buffer size/count mismatch |
 
 ### Graphics (NVN → Vulkan) (15%)
 
 | | Work area | Progress | Weight | Evidence boundary |
 |---|---|---|---|---|
 | ✅ | **NVN startup** | ![100%](media/progress/100.svg) | x3 | NVN bootstrap, queues, pools, and sync primitives run live |
-| 🔧 | **Objects and command buffers** | ![95%](media/progress/95.svg) | x3 | Full command buffer execution, render scale (50%–200%), FSR 1/3.1, DLSS, dynamic icon atlas patching, 4K60 upload path |
-| 🔧 | **Shader translation** | ![95%](media/progress/95.svg) | x2 | Maxwell-to-SPIR-V translation with persistent Vulkan pipeline cache |
+| 🔧 | **Objects and command buffers** | ![90%](media/progress/90.svg) | x3 | Command buffers, render scale (50%–200%), FSR 1/3.1, DLSS, icon patching, and 4K60 uploads work; `tegra_level` shift UB, `nvn_format_info` unknown->bpb=4 fallback, hardcoded `0` getters, and negative `nvnWindowBuilderGetTexture` index tracked |
+| 🔧 | **Shader translation** | ![90%](media/progress/90.svg) | x2 | Maxwell-to-SPIR-V translation with persistent Vulkan pipeline cache; truncated `<0x80` shader blobs `SIGSEGV` in `maxwell_translate` |
 | ✅ | **First presented frame** | ![100%](media/progress/100.svg) | x2 | Verified 1920x1080 and 3840x2160 (4K60) frames presented on Vulkan |
 
 ### Boot and interaction (10%)
@@ -84,6 +84,7 @@ separate kinds of evidence; none is a substitute for another.
 
 | Date | Checkpoint | Evidence |
 |---|---|---|
+| 2026-12-18 | v1.0.0 audit & automated test suite | Added unified minimal-token runner (`./scripts/run_tests.sh`): `PASS 168/218 (4 skipped, 46 xfail)` ungated, `PASS 171/218 (0 skipped, 47 xfail)` with `SNIPPERCLIPS_V100_ROMFS`. Surfaced and cataloged 47 real runtime bugs, HLE stubs, and v1.1.0/Plus boundaries in [`tests/BUGS_AND_GAPS.md`](../tests/BUGS_AND_GAPS.md). |
 | 2026-12-09 | Save/FS & UI polish | Fixed 4-byte `version.bin`, NRBF order/W5 UI in Save Editor, `fs` `Rename` (`0ceae9c`), footer/tutorial controller icon patching (`de2b0a0`, `0754d2b`), and redundant atlas hash/barrier overhead (`b27d653`). |
 | 2026-12-02 | 4K60, upscaling, remapping & dynamic icons | Added Render Scale (`50%`–`200%`), FSR 1, FSR 3.1, DLSS, and RCAS (`4764732`), interactive key remapping and controller detection (`fcaf6ae`), dynamic paper-craft controller icons (`b67b8a9`), and 4K60 texture upload / swapchain fixes (`1ab0e40`, `a06be95`, `d5b280f`). Steady-state 4K (`render_scale=200`) measured at 59.8–60.0 fps on NVIDIA Quadro T1000 Mobile. |
 | 2026-12-02 | Cross-platform, saves, launcher & perfmon | Added Windows (MSYS2 UCRT64) and macOS (Homebrew + MoltenVK) platform backends (`5c0fcfd`), portable `-march=x86-64-v2` builds (`8e2b9d7`), persistent saves + Save Editor + `perfmon` HUD (`4de5452`), and modernized Launcher with in-launcher codegen (`568b7cd`). |
@@ -97,6 +98,7 @@ separate kinds of evidence; none is a substitute for another.
 
 ## Next evidence to collect
 
-1. Investigate Intel UHD 630 (Mesa ANV, `PAPERCUT_GPU=0`) `vkWaitSemaphores: -4 (device lost)` during startup.
-2. Measure and support Snipperclips 1.1.0 / Plus update (`01008E20047DC800`).
-3. Expand automated CI and cross-platform test coverage across Linux, Windows, and macOS.
+1. Fix the 47 verified runtime bugs, HLE stubs (`time:u`, `nifm:u`, `bsd:u`, `vi:u`/`vi:s`, `ILibraryAppletCreator`), and safety/bounds issues tracked as `XFAIL` in [`tests/BUGS_AND_GAPS.md`](../tests/BUGS_AND_GAPS.md).
+2. Investigate Intel UHD 630 (Mesa ANV, `PAPERCUT_GPU=0`) `vkWaitSemaphores: -4 (device lost)` during startup.
+3. Measure and support Snipperclips 1.1.0 / Plus update (`01008E20047DC800`) across RomFS patch/AOC layering, `g_program_id`, style transitions, and Save Editor schema validation.
+4. Expand automated CI and cross-platform test coverage across Linux, Windows, and macOS.

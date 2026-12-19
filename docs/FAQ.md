@@ -10,7 +10,7 @@ A native static recompilation port of *Snipperclips – Cut it out, together!* (
 
 ### Can I play it now?
 
-Yes. Snipperclips 1.0.0 is playable end-to-end on Linux, Windows, and macOS using your own legally obtained extracted game files (`exefs/` and `romfs/`). See [Status](STATUS.md) for the full milestone breakdown and known issues.
+Yes. Snipperclips 1.0.0 is playable end-to-end on Linux, Windows, and macOS using your own legally obtained extracted game files (`exefs/` and `romfs/`). See [Status](STATUS.md) and [Known Bugs & Gaps](../tests/BUGS_AND_GAPS.md) for the milestone breakdown, known runtime bugs, and unimplemented HLE stubs.
 
 ### What features are included?
 
@@ -59,7 +59,7 @@ make -j$(nproc) pcgame
 make launcher
 ```
 
-Use `PAPERCUT_NVN_UI=1 build/papercut --play` (or `make run`) to launch directly without the launcher, and `make test` to run the test suite. See [Linux](linux.md), [Windows](BUILD-windows.md), and [macOS](macos.md) for platform dependencies.
+Use `PAPERCUT_NVN_UI=1 build/papercut --play` (or `make run`) to launch directly without the launcher, and `./scripts/run_tests.sh` (or `make test`) to run the test suite. See [Linux](linux.md), [Windows](BUILD-windows.md), and [macOS](macos.md) for platform dependencies.
 
 ### What hardware is required?
 

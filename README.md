@@ -21,7 +21,7 @@ Snipperclips v1.0.0 (`01008E20047DC000`, `main` build id `93a98177f8bc854f`) is 
 - **NVN-to-Vulkan renderer**: Translates Maxwell shaders to SPIR-V with persistent Vulkan pipeline caching, ASTC/BCn texture decoding, triple-buffered swapchain, and 4K 60fps performance.
 - **Upscaling & resolution scaling**: Render Scale (`50%`–`200%` supersampling/downscaling), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, dynamic resolution, and temporal upscalers (FSR 3.1 / DLSS when motion vectors are available, falling back to FSR 1).
 - **Audio**: SDL3 `audout:u` playback with output device selection and volume control.
-- **Input & dynamic prompts**: SDL3 keyboard and gamepad support, interactive key remapping with conflict swapping, automatic controller detection, and live paper-craft button/keycap icon patching (Keyboard, Xbox, PlayStation, Switch Pro, Joy-Con).
+- **Input & dynamic prompts**: SDL3 keyboard and gamepad support, interactive key remapping with conflict swapping, automatic controller detection, and live paper-craft button/keycap icon patching (Keyboard, Xbox, PlayStation, Switch Pro, Joy-Con). Single Joy-Con `SL`/`SR` mapping and dynamic HLE controller style transitions are still incomplete (`JoyDual`-fixed on the shmem side).
 - **Launcher & in-game menu**: Snipperclips-themed Launcher (`--launcher`) with in-launcher code generation and a Save Editor tab, plus an F1 in-game settings menu (`papercut.ini`), persistent saves, GPU selector, and live performance HUD overlay (`perfmon`).
 
 ## Quick start
@@ -36,7 +36,7 @@ make -j$(nproc) pcgame
 make launcher
 ```
 
-You can also launch directly with `PAPERCUT_NVN_UI=1 build/papercut --play` (or `make run`) to skip the launcher, and run the test suite with `make test`.
+You can also launch directly with `PAPERCUT_NVN_UI=1 build/papercut --play` (or `make run`) to skip the launcher, and run the automated test suite with `./scripts/run_tests.sh` (or `make test` for the legacy Makefile targets). See [tests/README.md](tests/README.md) for runner options (`SNIPPERCLIPS_V100_ROMFS`, `--suite`, `--verbose`).
 
 See the platform guides for dependencies and setup:
 - [Linux build notes](docs/linux.md)
@@ -45,7 +45,9 @@ See the platform guides for dependencies and setup:
 
 ## Documentation & contributing
 
-- [Status](docs/STATUS.md) — milestone progress and evidence log
+- [Status](docs/STATUS.md) — milestone progress, known limitations, and evidence log
+- [Known Bugs & Gaps](tests/BUGS_AND_GAPS.md) — 47 verified runtime bugs, HLE stubs, and v1.1.0/Plus boundaries tracked as `XFAIL` tests
+- [Stubs](STUBS.md) — unimplemented services and placeholder HLE responses
 - [FAQ](docs/FAQ.md) — common questions, hardware notes, and known issues
 - [Architecture](docs/architecture.md) — how the recompiler, runtime, services, and renderer fit together
 - [Game files](docs/game-files.md) — expected `exefs/` / `romfs/` layout and data-safety rules
