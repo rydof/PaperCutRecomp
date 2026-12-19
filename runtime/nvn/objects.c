@@ -551,7 +551,11 @@ NVN(nvnTextureBuilderGetStride) { RET(TB(uint64_t, 0x30)); }
 NVN(nvnTextureBuilderGetMemoryPool) { RET(TB(uint64_t, 0x38)); }
 NVN(nvnTextureBuilderGetMemoryOffset) { RET(TB(uint64_t, 0x40)); }
 NVN(nvnTextureBuilderGetPackagedTextureData) { RET(TB(uint64_t, 0x48)); }
-NVN(nvnTextureBuilderGetPackagedTextureLayout) { RET(0); }
+NVN(nvnTextureBuilderGetPackagedTextureLayout) {
+    uint64_t layout = TB(uint64_t, 0x50);
+    if (A(1)) *(uint64_t *)AP(1) = layout;
+    RET(0);
+}
 NVN(nvnTextureBuilderGetGLTextureName) { RET(TB(uint32_t, 0x58)); }
 NVN(nvnTextureBuilderGetSparseTileLayout) { RET(0); }
 NVN(nvnTextureBuilderGetZCullStorageSize) { RET(0); }
@@ -1176,6 +1180,7 @@ NVN(nvnWindowInitialize) {
     memcpy(w->textures, (void *)(uintptr_t)G(uint64_t, A(1), 0x18), w->num * 8);
     w->interval = (int)G(uint32_t, A(1), 0x20);
     w->active = G(uint32_t, A(1), 0x24) ? (int)G(uint32_t, A(1), 0x24) : w->num;
+    w->native_window = G(uint64_t, A(1), 8);
     SET_HOST(A(0), w);
     LOG("[nvn] window with %d textures\n", w->num);
     RET(1);
@@ -1183,7 +1188,7 @@ NVN(nvnWindowInitialize) {
 NVN(nvnWindowFinalize) { (void)c; }
 NVN(nvnWindowSetDebugLabel) { (void)c; }
 #define WIN HOST(NvnWindow, A(0))
-NVN(nvnWindowGetNativeWindow) { RET(0); }
+NVN(nvnWindowGetNativeWindow) { RET(WIN->native_window); }
 NVN(nvnWindowGetNumTextures) { RET(WIN->num); }
 NVN(nvnWindowGetNumActiveTextures) { RET(WIN->active); }
 NVN(nvnWindowSetNumActiveTextures) { WIN->active = (int)A(1); }

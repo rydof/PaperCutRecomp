@@ -96,6 +96,7 @@ typedef struct NvnProgram {
 
 typedef struct NvnWindow {
     uint64_t textures[8];  // guest NVNtexture*
+    uint64_t native_window;
     int num, active, interval, next;
     int crop[4];
 } NvnWindow;

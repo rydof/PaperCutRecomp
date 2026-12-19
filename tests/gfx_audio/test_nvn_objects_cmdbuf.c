@@ -542,8 +542,7 @@ PC_TEST_FORK(gfx_audio, cmdbuf_record_overwrite_pool_gone_graveyard_oom) {
     munmap(gw, 0x200000);
 }
 
-PC_XFAIL(gfx_audio, nvn_window_native_and_packaged_layout_getters, "BUG-GFX-004",
-         "nvnWindowGetNativeWindow and nvnTextureBuilderGetPackagedTextureLayout hardcode return 0") {
+PC_TEST_FORK(gfx_audio, nvn_window_native_and_packaged_layout_getters) {
     uint8_t wb[128] = {0}, win[64] = {0}, tb[128] = {0};
     uint64_t tex[1] = {0};
     call_nvn1("nvnWindowBuilderSetDefaults", (uint64_t)(uintptr_t)wb);

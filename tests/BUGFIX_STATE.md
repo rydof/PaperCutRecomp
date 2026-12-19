@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-GFX-004
-LAST_RUN: 2026-12-19 BUG-GFX-002 fixed
+NEXT_BUG: BUG-AUDIO-001
+LAST_RUN: 2026-12-19 BUG-GFX-004 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -26,7 +26,7 @@ LAST_RUN: 2026-12-19 BUG-GFX-002 fixed
 - [x] BUG-GFX-001 tegra level shift clamp
 - [x] BUG-GFX-002 unknown format fallback bpb=0
 - [x] BUG-GFX-003 maxwell min blob size check
-- [ ] BUG-GFX-004
+- [x] BUG-GFX-004 window native handle/packaged layout getters
 - [x] BUG-GFX-005 negative texture index guard
 - [ ] BUG-AUDIO-001
 - [ ] BUG-AUDIO-002
