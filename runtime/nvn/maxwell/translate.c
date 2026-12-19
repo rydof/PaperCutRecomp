@@ -3083,6 +3083,11 @@ ShaderInfo *maxwell_translate(const uint8_t *blob, size_t max_size, int stage, c
     c->stage = stage;
     c->ipa_mode = -1;
     c->glsl = key && key->glsl;
+    if (stage != STAGE_COMPUTE && max_size < 0x80) {
+        snprintf(info->error, sizeof info->error, "shader blob too small (%zu < 0x80)", max_size);
+        free(c);
+        return info;
+    }
     // shared memory: the size the control section gives (1 KB if none), as a power of two up to 32 KB
     uint32_t sw = key && key->shared_size ? (key->shared_size + 3) / 4 : 256;
     for (c->smem_words = 1; c->smem_words < sw && c->smem_words < 8192; c->smem_words *= 2) {}

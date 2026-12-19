@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-GFX-003
-LAST_RUN: 2026-12-19 BUG-GFX-001 fixed
+NEXT_BUG: BUG-GFX-005
+LAST_RUN: 2026-12-19 BUG-GFX-003 fixed
 
 ## Checklist (47)
 - [ ] BUG-CORE-001
@@ -25,7 +25,7 @@ LAST_RUN: 2026-12-19 BUG-GFX-001 fixed
 - [ ] BUG-CORE-019
 - [x] BUG-GFX-001 tegra level shift clamp
 - [ ] BUG-GFX-002
-- [ ] BUG-GFX-003
+- [x] BUG-GFX-003 maxwell min blob size check
 - [ ] BUG-GFX-004
 - [ ] BUG-GFX-005
 - [ ] BUG-AUDIO-001

@@ -229,8 +229,7 @@ PC_TEST(gfx_audio, maxwell_malformed_opcode_and_small_size) {
     maxwell_free(cs0);
 }
 
-PC_XFAIL(gfx_audio, maxwell_translate_truncated_oob_crash, "BUG-GFX-003",
-         "maxwell_translate reads sph+0x48 and underflows size_t without max_size >= 0x80 check") {
+PC_TEST_FORK(gfx_audio, maxwell_translate_truncated_oob_crash) {
     long pg = sysconf(_SC_PAGESIZE);
     PC_ASSERT(pg > 0, "page size");
     uint8_t *mem = mmap(NULL, (size_t)pg * 2, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
