@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-CORE-010
-LAST_RUN: 2026-12-19 BUG-CORE-009 fixed
+NEXT_BUG: BUG-CORE-011
+LAST_RUN: 2026-12-19 BUG-CORE-010 fixed
 
 ## Checklist (47)
 - [ ] BUG-CORE-001
@@ -13,7 +13,7 @@ LAST_RUN: 2026-12-19 BUG-CORE-009 fixed
 - [x] BUG-CORE-007 reject bad SFCI magic
 - [x] BUG-CORE-008 desc/TLS bounds
 - [x] BUG-CORE-009 domain refcounts/lifecycle and safe tracing
-- [ ] BUG-CORE-010
+- [x] BUG-CORE-010 LRU reuse for setjmp slots
 - [ ] BUG-CORE-011
 - [ ] BUG-CORE-012
 - [ ] BUG-CORE-013

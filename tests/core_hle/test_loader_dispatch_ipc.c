@@ -905,8 +905,7 @@ PC_TEST_FORK(core_hle, ipc_domain_refcounts_and_lifecycle) {
     PC_EQ_INT(g_reg_svc_state.closed, 1, "service must be released exactly once after domain + sessions close");
 }
 
-PC_XFAIL(core_hle, setjmp_slot_reuse_over_256, "BUG-CORE-010",
-         "rt_setjmp_slot never retires/reuses slots and calls FATAL() at 257 distinct buffers") {
+PC_TEST_FORK(core_hle, setjmp_slot_reuse_over_256) {
     Cpu c = {0};
     for (int i = 0; i < 300; i++) {
         jmp_buf *jb = rt_setjmp_slot(&c, 0x7200001000ull + (uint64_t)i * 0x100ull);
