@@ -54,7 +54,7 @@ static const FormatInfo formats[] = {
 };
 
 const FormatInfo *nvn_format_info(uint32_t f) {
-    static const FormatInfo unknown = {4, 1, 1, FMT_COLOR, 0};
+    static const FormatInfo unknown = {0, 1, 1, FMT_COLOR, 0};
     if (f >= sizeof formats / sizeof *formats || !formats[f].bpb) return &unknown;
     return &formats[f];
 }

@@ -537,17 +537,16 @@ PC_TEST(gfx_audio, formats_table_coverage) {
         PC_EQ_INT(fi->kind, FMT_COLOR, "BGRA8 kind");
     }
 
-    // Format 0 / out-of-range currently return non-NULL 4-byte fallback
+    // Format 0 / out-of-range report unknown (bpb=0)
     const FormatInfo *f0 = nvn_format_info(0);
     const FormatInfo *foob = nvn_format_info(0xFFFFu);
     PC_ASSERT(f0 != NULL && foob != NULL, "fallback returns non-NULL");
     PC_EQ_INT(f0->bw, 1, "fallback bw=1");
     PC_EQ_INT(f0->bh, 1, "fallback bh=1");
-    PC_EQ_INT(foob->bpb, 4, "out-of-range current fallback bpb=4");
+    PC_EQ_INT(foob->bpb, 0, "out-of-range fallback bpb=0");
 }
 
-PC_XFAIL(gfx_audio, format_zero_unknown_nonzero_fallback, "BUG-GFX-002",
-         "nvn_format_info(0/unknown) masks invalid formats with bpb=4 instead of bpb=0") {
+PC_TEST_FORK(gfx_audio, format_zero_unknown_nonzero_fallback) {
     const FormatInfo *f0 = nvn_format_info(0);
     const FormatInfo *fbad = nvn_format_info(0xDEADu);
     PC_EQ_INT(f0->bpb, 0, "NVN_FORMAT_NONE (0) should have bpb=0");

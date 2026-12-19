@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-GFX-002
-LAST_RUN: 2026-12-19 BUG-CORE-019 fixed
+NEXT_BUG: BUG-GFX-004
+LAST_RUN: 2026-12-19 BUG-GFX-002 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -24,7 +24,7 @@ LAST_RUN: 2026-12-19 BUG-CORE-019 fixed
 - [x] BUG-CORE-018 vi:u/vi:s delegate to vi:m implementation
 - [x] BUG-CORE-019 binder QUEUE_BUFFER returns 0
 - [x] BUG-GFX-001 tegra level shift clamp
-- [ ] BUG-GFX-002
+- [x] BUG-GFX-002 unknown format fallback bpb=0
 - [x] BUG-GFX-003 maxwell min blob size check
 - [ ] BUG-GFX-004
 - [x] BUG-GFX-005 negative texture index guard
