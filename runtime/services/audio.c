@@ -510,9 +510,12 @@ static void audio_out_impl(Service *s, IpcReq *req, IpcResp *resp) {
                 .data_size = data_size,
                 .deadline = now + AUDOUT_RELEASE_DELAY_NS,
             };
+            pthread_cond_signal(&a->cond);
+        } else {
+            resp->result = MAKE_RESULT(128, 1);
         }
-        pthread_cond_signal(&a->cond);
         pthread_mutex_unlock(&a->lock);
+        if (resp->result) break;
         resp_size(resp, 0);
         break;
     }

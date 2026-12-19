@@ -319,8 +319,7 @@ PC_TEST_FORK(gfx_audio, audout_pump_while_stopped) {
     PC_EQ_U64(rd64(resp.data), 0, "stopped audio out must not advance played_samples");
 }
 
-PC_XFAIL(gfx_audio, append_buffer_overflow_silent_drop, "BUG-AUDIO-002",
-         "AppendAudioOutBuffer silently drops buffer #65 (> MAX_AUDIO_BUFFERS=64) while returning result=0") {
+PC_TEST_FORK(gfx_audio, append_buffer_overflow_silent_drop) {
     uint8_t *gw = alloc_guest_buf(0x10000);
     PC_ASSERT(gw != NULL, "mmap guest window");
     g_vtime_on = true;
