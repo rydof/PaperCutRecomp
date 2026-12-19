@@ -462,8 +462,7 @@ PC_TEST_FORK(integration, ipc_domain_churn) {
     kernel_reset();
 }
 
-PC_XFAIL(integration, ipc_close_root_domain_uaf, "BUG-INT-003",
-         "ipc.c leaves sess->svc dangling after domain root on_close frees Service") {
+PC_TEST_FORK(integration, ipc_close_root_domain_uaf) {
     kernel_reset();
     _Alignas(16) uint32_t msg[64];
     Cpu cpu = {0};
