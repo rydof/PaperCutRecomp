@@ -59,11 +59,40 @@ size_t ipc_format_nvdrv_stub_trace(char *out, size_t out_size, const IpcReq *req
 }
 
 // One IPC observation per completed request, with the service's stub bit and the guest caller's PC.
-static uint32_t finish_ipc(Service *s, uint32_t cmd, uint32_t result) {
+static uint32_t finish_ipc_info(const char *name, bool stub, uint32_t cmd, uint32_t result) {
     KThread *t = kernel_current_thread();
     trace_set_context(t ? t->id : 0, t ? t->cpu.pc : 0, NULL);
-    trace_ipc(s ? s->name : "?", cmd, result, s && s->stub);
+    trace_ipc(name ? name : "?", cmd, result, stub);
     return result;
+}
+
+static uint32_t finish_ipc(Service *s, uint32_t cmd, uint32_t result) {
+    return finish_ipc_info(s ? s->name : "?", s && s->stub, cmd, result);
+}
+
+static void session_trace_info(KSession *sess, const char **name, bool *stub) {
+    if (sess->domain && sess->domain->name[0]) {
+        *name = sess->domain->name;
+        *stub = sess->domain->stub;
+    } else if (sess->svc) {
+        *name = sess->svc->name;
+        *stub = sess->svc->stub;
+    } else {
+        *name = "?";
+        *stub = false;
+    }
+}
+
+static uint32_t finish_ipc_sess(KSession *sess, uint32_t cmd, uint32_t result) {
+    const char *name = "?";
+    bool stub = false;
+    session_trace_info(sess, &name, &stub);
+    return finish_ipc_info(name, stub, cmd, result);
+}
+
+static const char *session_name(KSession *sess) {
+    if (sess->domain && sess->domain->name[0]) return sess->domain->name;
+    return sess->svc ? sess->svc->name : "?";
 }
 
 static void stub_handler(Service *s, IpcReq *req, IpcResp *resp) {
@@ -119,6 +148,29 @@ static uint32_t session_new(Service *s) {
 // (caller holds g_domain_lock) -> the service to close once the lock is released (its last holder went), or NULL
 static Service *service_release(Service *s) {
     return s && --s->refs == 0 && s->on_close ? s : NULL;
+}
+
+// Release a domain session's share of the shared domain; the last session frees the table and its remaining objects.
+static void domain_session_release(KSession *sess) {
+    Service *lasts[256];
+    int nlasts = 0;
+    Domain *dead = NULL;
+    pthread_mutex_lock(&g_domain_lock);
+    Domain *d = sess->domain;
+    sess->domain = NULL;
+    if (d && --d->refs == 0) {
+        dead = d;
+        for (int i = 0; i < 256; i++) {
+            Service *o = d->objs[i];
+            if (!o) continue;
+            d->objs[i] = NULL;
+            Service *last = service_release(o);
+            if (last) lasts[nlasts++] = last;
+        }
+    }
+    pthread_mutex_unlock(&g_domain_lock);
+    for (int i = 0; i < nlasts; i++) lasts[i]->on_close(lasts[i]);
+    free(dead);
 }
 
 uint32_t ipc_connect_named_port(const char *name) {
@@ -185,8 +237,8 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
     req.type = msg[0] & 0xFFFF;
     int nx = (msg[0] >> 16) & 0xF, na = (msg[0] >> 20) & 0xF, nb = (msg[0] >> 24) & 0xF;
     if (nx > 8 || na > 8 || nb > 8) {
-        LOG("[ipc] too many descriptors x%d a%d b%d on %s\n", nx, na, nb, sess->svc->name);
-        return finish_ipc(sess->svc, 0, 0xE401u);
+        LOG("[ipc] too many descriptors x%d a%d b%d on %s\n", nx, na, nb, session_name(sess));
+        return finish_ipc_sess(sess, 0, 0xE401u);
     }
     uint32_t raw_words = msg[1] & 0x3FF;
     uint32_t cflags = (msg[1] >> 10) & 0xF;
@@ -197,8 +249,8 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
         req.ncopy = (hd >> 1) & 0xF;
         req.nmove = (hd >> 5) & 0xF;
         if (req.ncopy > 8 || req.nmove > 8) {
-            LOG("[ipc] too many handles copy%d move%d on %s\n", req.ncopy, req.nmove, sess->svc->name);
-            return finish_ipc(sess->svc, 0, 0xE401u);
+            LOG("[ipc] too many handles copy%d move%d on %s\n", req.ncopy, req.nmove, session_name(sess));
+            return finish_ipc_sess(sess, 0, 0xE401u);
         }
         for (int i = 0; i < req.ncopy; i++) req.copy_handles[i] = *p++;
         for (int i = 0; i < req.nmove; i++) req.move_handles[i] = *p++;
@@ -225,8 +277,8 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
         uint32_t *cdesc = raw + raw_words;
         int ncd = cflags == 2 ? 1 : (int)cflags - 2;
         if (ncd > 8) {
-            LOG("[ipc] too many c descriptors %d on %s\n", ncd, sess->svc->name);
-            return finish_ipc(sess->svc, 0, 0xE401u);
+            LOG("[ipc] too many c descriptors %d on %s\n", ncd, session_name(sess));
+            return finish_ipc_sess(sess, 0, 0xE401u);
         }
         for (int i = 0; i < ncd; i++) {
             req.c[i].addr = cdesc[2 * i] | ((uint64_t)(cdesc[2 * i + 1] & 0xFFFF) << 32);
@@ -236,23 +288,30 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
     }
 
     if (req.type == 2 || req.type == 15) {  // close (CMIF / TIPC)
-        LOG("[ipc] close session %s (handle %x)\n", sess->svc->name, handle);
-        if (!sess->domain) {  // (a domain's objects stay: closed one by one)
+        char name[64];
+        bool stub = false;
+        const char *nm = "?";
+        session_trace_info(sess, &nm, &stub);
+        snprintf(name, sizeof name, "%s", nm);
+        LOG("[ipc] close session %s (handle %x)\n", name, handle);
+        if (!sess->domain) {
             pthread_mutex_lock(&g_domain_lock);
             Service *last = service_release(sess->svc);
             pthread_mutex_unlock(&g_domain_lock);
             if (last) last->on_close(last);
+        } else {
+            domain_session_release(sess);
         }
-        return finish_ipc(sess->svc, req.cmd, 0);
+        return finish_ipc_info(name, stub, req.cmd, 0);
     }
     if (req.type >= 16) {  // TIPC: the command is in the type, the raw words are the arguments
         uint32_t r;
         req.cmd = req.type - 16;
         req.data = (const uint8_t *)raw;
         req.data_size = raw_words * 4;
-        sess->svc->handler(sess->svc, &req, &resp);
+        if (sess->svc) sess->svc->handler(sess->svc, &req, &resp);
         r = tipc_write_response(msg, req.type, &resp);
-        return finish_ipc(sess->svc, req.cmd, r);
+        return finish_ipc_sess(sess, req.cmd, r);
     }
     uint8_t *payload = (uint8_t *)aligned;
     bool dom = false;  // response is domain-wrapped
@@ -264,12 +323,15 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
             uint16_t dsize = *(uint16_t *)(payload + 2);
             req.domain_obj = *(uint32_t *)(payload + 4);
             if (dcmd == 2) {  // close object
-                if (req.domain_obj < 256) {
+                if (sess->domain && req.domain_obj < 256) {
+                    bool closes_root = false;
                     pthread_mutex_lock(&g_domain_lock);
                     Service *o = sess->domain->objs[req.domain_obj];
                     sess->domain->objs[req.domain_obj] = NULL;
                     Service *last = service_release(o);
+                    closes_root = last && o && o == sess->svc;
                     pthread_mutex_unlock(&g_domain_lock);
+                    if (closes_root) sess->svc = NULL;
                     if (last) last->on_close(last);
                 }
                 goto write_response;
@@ -279,10 +341,10 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
             payload += 16;
         }
         if (memcmp(payload, "SFCI", 4)) {
-            LOG("[ipc] bad SFCI magic on %s (domain=%d):", sess->svc->name, sess->domain != NULL);
+            LOG("[ipc] bad SFCI magic on %s (domain=%d):", session_name(sess), sess->domain != NULL);
             for (int i = 0; i < 24; i++) LOG(" %08x", msg[i]);
             LOG("\n");
-            return finish_ipc(sess->svc, 0, 0xE401u);
+            return finish_ipc_sess(sess, 0, 0xE401u);
         }
         req.cmd = *(uint32_t *)(payload + 8);
         req.data = payload + 16;
@@ -293,27 +355,47 @@ int ipc_handle_request(Cpu *c, uint32_t handle) {
             target = req.domain_obj < 256 ? sess->domain->objs[req.domain_obj] : NULL;
             pthread_mutex_unlock(&g_domain_lock);
             if (!target) {
-                LOG("[ipc] domain object %u missing on %s (cmd %u)\n", req.domain_obj, sess->svc->name, req.cmd);
-                return finish_ipc(sess->svc, req.cmd, 0xE401);
+                LOG("[ipc] domain object %u missing on %s (cmd %u)\n", req.domain_obj, session_name(sess), req.cmd);
+                return finish_ipc_sess(sess, req.cmd, 0xE401);
             }
         }
+        if (!target) {
+            LOG("[ipc] session %s has no target object (cmd %u)\n", session_name(sess), req.cmd);
+            return finish_ipc_sess(sess, req.cmd, 0xE401);
+        }
         target->handler(target, &req, &resp);
-        if (!strcmp(sess->svc->name, "nvdrv") && req.cmd == 4)
+        if (!strcmp(session_name(sess), "nvdrv") && req.cmd == 4)
             trace_note("nvdrv-query-event-reply", resp.ncopy ? resp.copy_handles[0] : resp.move_handles[0],
                        resp.data_size >= 4 ? *(const uint32_t *)resp.data : 0, NULL);
     } else if (req.type == 5 || req.type == 7) {  // control
         req.cmd = *(uint32_t *)(payload + 8);
-        LOG("[ipc] control %u on %s (handle %x)\n", req.cmd, sess->svc->name, handle);
+        LOG("[ipc] control %u on %s (handle %x)\n", req.cmd, session_name(sess), handle);
         switch (req.cmd) {
         case 0:  // ConvertCurrentObjectToDomain
-            sess->domain = calloc(1, sizeof(Domain));
-            sess->domain->objs[1] = sess->svc;
+            if (!sess->domain) {
+                Domain *d = calloc(1, sizeof *d);
+                d->refs = 1;
+                d->objs[1] = sess->svc;
+                d->stub = sess->svc && sess->svc->stub;
+                snprintf(d->name, sizeof d->name, "%s", sess->svc ? sess->svc->name : "?");
+                sess->domain = d;
+            }
             resp_size(&resp, 4);
             *(uint32_t *)resp.data = 1;
             break;
         case 2: case 4: {  // CloneCurrentObject(Ex)
-            uint32_t h = session_new(sess->svc);
-            ((KSession *)handle_get(h))->domain = sess->domain;
+            uint32_t h;
+            if (sess->domain) {
+                KSession *cl = calloc(1, sizeof *cl);
+                cl->obj.type = KOBJ_SESSION;
+                pthread_mutex_lock(&g_domain_lock);
+                sess->domain->refs++;
+                cl->domain = sess->domain;
+                pthread_mutex_unlock(&g_domain_lock);
+                h = kernel_new_handle(&cl->obj);
+            } else {
+                h = session_new(sess->svc);
+            }
             resp.move_handles[resp.nmove++] = h;
             break;
         }
@@ -337,7 +419,7 @@ write_response:;
             pthread_mutex_lock(&g_domain_lock);
             int id = 1;
             while (id < 256 && sess->domain->objs[id]) id++;
-            if (id == 256) FATAL("[ipc] domain of %s full (256 objects)\n", sess->svc->name);
+            if (id == 256) FATAL("[ipc] domain of %s full (256 objects)\n", session_name(sess));
             sess->domain->objs[id] = resp.objects[i];
             resp.objects[i]->refs++;
             pthread_mutex_unlock(&g_domain_lock);
@@ -377,5 +459,5 @@ write_response:;
     if (base < 0x100 && resp.data_size) memcpy(out + 4, resp.data, resp.data_size);
     if (dom)
         for (int i = 0; i < ndomain_out; i++) out[4 + (resp.data_size + 3) / 4 + i] = domain_out[i];
-    return finish_ipc(sess->svc, req.cmd, 0);
+    return finish_ipc_sess(sess, req.cmd, 0);
 }

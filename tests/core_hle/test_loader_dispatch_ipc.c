@@ -862,8 +862,7 @@ PC_TEST_FORK(core_hle, ipc_bounds_descriptors_and_tls_response) {
     PC_EQ_HEX(msg[0x100], 0xDEu, "ipc_handle_request must not overflow past 0x100-byte TLS buffer");
 }
 
-PC_XFAIL(core_hle, ipc_domain_refcounts_and_lifecycle, "BUG-CORE-009",
-         "ConvertCurrentObjectToDomain does not refcount objs[1], leaks Domain, and skips release on close") {
+PC_TEST_FORK(core_hle, ipc_domain_refcounts_and_lifecycle) {
     reset_test_handles();
     memset(&g_reg_svc_state, 0, sizeof g_reg_svc_state);
     Service *svc = service_new("tsvc", test_svc_handler, &g_reg_svc_state);

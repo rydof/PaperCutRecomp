@@ -46,6 +46,9 @@ struct Service {
 
 typedef struct {
     Service *objs[256];
+    int refs;       // domain session handles sharing this table
+    char name[64];  // service name for tracing after root object closes
+    bool stub;
 } Domain;
 
 typedef struct {

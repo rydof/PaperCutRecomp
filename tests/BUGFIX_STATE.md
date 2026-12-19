@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-CORE-009
-LAST_RUN: 2026-12-19 BUG-CORE-008 fixed
+NEXT_BUG: BUG-CORE-010
+LAST_RUN: 2026-12-19 BUG-CORE-009 fixed
 
 ## Checklist (47)
 - [ ] BUG-CORE-001
@@ -12,7 +12,7 @@ LAST_RUN: 2026-12-19 BUG-CORE-008 fixed
 - [ ] BUG-CORE-006
 - [x] BUG-CORE-007 reject bad SFCI magic
 - [x] BUG-CORE-008 desc/TLS bounds
-- [ ] BUG-CORE-009
+- [x] BUG-CORE-009 domain refcounts/lifecycle and safe tracing
 - [ ] BUG-CORE-010
 - [ ] BUG-CORE-011
 - [ ] BUG-CORE-012
