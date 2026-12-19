@@ -1180,9 +1180,9 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         uint64_t size = x[1];
         LOG("[kernel] SetHeapSize request %llu MB (limit %llu MB)\n",
             (unsigned long long)(size >> 20), (unsigned long long)(HEAP_MAX >> 20));
-        if (size > HEAP_MAX) {
+        if (size > HEAP_MAX || (size & 0x1FFFFFull)) {
             LOG("[kernel] SetHeapSize rejected\n");
-            x[0] = R_OUT_OF_RESOURCE;
+            x[0] = R_INVALID_ENUM;
             break;
         }
         heap_size = size;

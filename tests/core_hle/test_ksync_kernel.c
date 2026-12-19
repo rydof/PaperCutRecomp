@@ -872,8 +872,7 @@ PC_TEST_FORK(core_hle, kernel_get_info_all_ids_and_virtual_time) {
 
 /* ------------------------------------------------------------------ Bug Probes (PC_XFAIL) */
 
-PC_XFAIL(core_hle, set_heap_size_requires_2mb_alignment, "BUG-CORE-003",
-         "svcSetHeapSize accepts unaligned sizes like 0x1000 instead of 2 MiB alignment") {
+PC_TEST_FORK(core_hle, set_heap_size_requires_2mb_alignment) {
     kernel_reset();
     kernel_init();
     Cpu c = {0};
