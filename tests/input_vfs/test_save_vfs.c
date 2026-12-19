@@ -776,8 +776,7 @@ PC_XFAIL(input_vfs, bug_save_001_set_world_complete_0_marks_all_levels, "BUG-SAV
     PC_ASSERT(d.levels[25].complete == false, "world 1 level slot 25 should not be marked complete");
 }
 
-PC_XFAIL(input_vfs, bug_save_002_load_underflow_and_missing_bounds_checks, "BUG-SAVE-002",
-         "save_editor_load does raw+off-1 underflow when raw[0]!=0 and lacks bounds checks after find_bytes") {
+PC_TEST_FORK(input_vfs, bug_save_002_load_underflow_and_missing_bounds_checks) {
     char dir[256];
     make_tmp_dir(dir, sizeof dir, "pc-save-mal");
 

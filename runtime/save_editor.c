@@ -2,6 +2,7 @@
 #include "platform.h"
 
 #include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -257,6 +258,12 @@ static const uint8_t *find_bytes(const uint8_t *hay, size_t hay_len,
     return NULL;
 }
 
+static bool in_bounds(const uint8_t *s, size_t slen, const uint8_t *p, size_t n) {
+    uintptr_t base = (uintptr_t)s, end = base + slen, a = (uintptr_t)p;
+    if (a < base || a > end) return false;
+    return (size_t)(end - a) >= n;
+}
+
 bool save_editor_load(const char *dir, SnipperSaveData *data) {
     char path[SAVE_PATH_MAX];
     if (snprintf(path, sizeof path, "%s/save.bin", dir) >= (int)sizeof path) {
@@ -276,13 +283,13 @@ bool save_editor_load(const char *dir, SnipperSaveData *data) {
     // Skip any leading 0x00 bytes (e.g. from pre-allocated / O_APPEND files).
     size_t off = 0;
     while (off < nread && raw[off] == 0x00) off++;
-    if (nread - off < 5962) { free(raw); return false; }
+    if (off == 0 || nread - off < 5962) { free(raw); return false; }
 
     // Normalize so `s` starts at offset 0 of the MS-NRBF stream
     // (where s[0] == 0x00 is SerializedStreamHeader and s[1] == 0x01).
     const uint8_t *s = raw + off - 1;
     size_t slen = nread - off + 1;
-    if (s[1] != 0x01 || s[5] != 0xff) { free(raw); return false; }
+    if (slen < 6 || s[1] != 0x01 || s[5] != 0xff) { free(raw); return false; }
 
     memset(data, 0, sizeof *data);
 
@@ -292,7 +299,12 @@ bool save_editor_load(const char *dir, SnipperSaveData *data) {
     const uint8_t *lvl_hdr = find_bytes(s, slen, "\x0bLevelStatus\x03\x00\x00\x00\x05World", 22);
     const uint8_t *wu_hdr = find_bytes(s, slen, "\x0f\x05\x00\x00\x00\x0a\x00\x00\x00\x01", 10);
     const uint8_t *ps_end = find_bytes(s, slen, "\x07Options\x02\x00\x00\x00\x02\x00\x00\x00", 16);
-    if (!opt_hdr || !lvl_hdr || !wu_hdr || !ps_end) {
+    if (!opt_hdr || !lvl_hdr || !wu_hdr || !ps_end ||
+        !in_bounds(s, slen, opt_hdr, 46) ||
+        !in_bounds(s, slen, ps_end + 16 + 15, 3) ||
+        !in_bounds(s, slen, wu_hdr, 10 + SAVE_MAX_WORLDS) ||
+        !in_bounds(s, slen, lvl_hdr, 55 + 6) ||
+        !in_bounds(s, slen, lvl_hdr + 55 + 6, (size_t)(SAVE_MAX_LEVELS - 1) * 15)) {
         free(raw);
         return false;
     }
@@ -307,7 +319,9 @@ bool save_editor_load(const char *dir, SnipperSaveData *data) {
     // 2. Options: "\x07Options\x03\x00\x00\x00\x05music\x03sfx\x0dcontrolScheme" (36 bytes)
     //    + 3 type codes + 3 additional infos + libId(4) = +46 bytes.
     const uint8_t *opt_vals = opt_hdr + 46;
-    if (opt_hdr[39] == 0x01 && opt_hdr[40] == 0x01) {
+    bool bool_opts = opt_hdr[39] == 0x01 && opt_hdr[40] == 0x01;
+    if (!in_bounds(s, slen, opt_vals, bool_opts ? 6 : 12)) { free(raw); return false; }
+    if (bool_opts) {
         data->music = (opt_vals[0] != 0) ? 1 : 0;
         data->sfx = (opt_vals[1] != 0) ? 1 : 0;
         data->control_scheme = rd_i32(opt_vals + 2);
@@ -344,7 +358,7 @@ bool save_editor_load(const char *dir, SnipperSaveData *data) {
     const uint8_t *scan = lvl_rest + (size_t)(SAVE_MAX_LEVELS - 1) * 15;
     static const int ss_slots[9] = {0, 1, 2, 3, 4, 5, 7, 8, 9};
     int ss_found = 0;
-    while (scan + 35 <= s + slen && ss_found < 9) {
+    while (in_bounds(s, slen, scan, 35) && ss_found < 9) {
         if (scan[0] == 0x0f && rd_i32(scan + 5) == SAVE_LEVELS_PER_WORLD && scan[9] == 0x01) {
             int w = ss_slots[ss_found++];
             for (int l = 0; l < SAVE_LEVELS_PER_WORLD; l++) {

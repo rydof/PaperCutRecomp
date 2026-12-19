@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-SAVE-002
-LAST_RUN: 2026-12-19 BUG-GFX-005 fixed
+NEXT_BUG: BUG-CORE-001
+LAST_RUN: 2026-12-19 BUG-SAVE-002 fixed
 
 ## Checklist (47)
 - [ ] BUG-CORE-001
@@ -39,7 +39,7 @@ LAST_RUN: 2026-12-19 BUG-GFX-005 fixed
 - [ ] BUG-HID-003
 - [ ] BUG-HID-004
 - [ ] BUG-SAVE-001
-- [ ] BUG-SAVE-002
+- [x] BUG-SAVE-002 save_editor load bounds
 - [ ] BUG-FS-001
 - [ ] BUG-FS-002
 - [ ] BUG-FS-003
