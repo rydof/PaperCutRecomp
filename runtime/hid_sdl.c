@@ -164,8 +164,19 @@ static void close_gamepad(SDL_JoystickID id) {
     if (slot < 0) return;
     SDL_CloseGamepad(g_pads[slot].pad);
     memset(&g_pads[slot], 0, sizeof g_pads[slot]);
-    if (slot > 0) hid_host_set_connected((uint32_t)slot, 0);
-    else push_player_state(0);
+    if (slot > 0) {
+        hid_host_set_connected((uint32_t)slot, 0);
+    } else {
+        push_player_state(0);
+        int next = -1;
+        for (int i = 0; i < MAX_GAMEPADS; i++) {
+            if (g_pads[i].pad) {
+                next = i;
+                break;
+            }
+        }
+        set_active_controller_type(next >= 0 ? classify_gamepad(g_pads[next].pad) : CTRL_KEYBOARD);
+    }
 }
 
 static void clear_keyboard(void) {

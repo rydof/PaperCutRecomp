@@ -968,8 +968,7 @@ PC_TEST_FORK(input_vfs, bug_hid_003_sl_sr_incomplete_mapping) {
               "KA_SL/KA_SR must set both LEFT and RIGHT SL/SR like hid.c");
 }
 
-PC_XFAIL(input_vfs, bug_hid_004_unplug_p0_keeps_gamepad_controller_type, "BUG-HID-004",
-         "unplugging player 0 gamepad leaves active controller type stuck on gamepad") {
+PC_TEST_FORK(input_vfs, bug_hid_004_unplug_p0_keeps_gamepad_controller_type) {
     settings_set_defaults();
     g_settings.button_icons = ICONS_AUTO;
     PC_ASSERT(SDL_Init(SDL_INIT_GAMEPAD), "SDL_Init(SDL_INIT_GAMEPAD)");
