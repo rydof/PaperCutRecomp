@@ -38,6 +38,11 @@ static uint64_t g_hid_shmem_sample;
 static uint64_t g_hid_frame;
 static int g_hid_explicit_frame;
 static uint64_t g_hid_last_buttons;
+static uint32_t g_hid_supported_styles;
+static uint64_t g_hid_joy_hold_type;
+static int g_hid_joy_assign_single;
+static KEvent *g_hid_style_event;
+static uint32_t g_hid_style_event_r;
 
 typedef struct {
     int connected;
@@ -57,6 +62,11 @@ RT_ON_RESET(hid_reset) {
     g_hid_frame = 0;
     g_hid_explicit_frame = 0;
     g_hid_last_buttons = 0;
+    g_hid_supported_styles = 0;
+    g_hid_joy_hold_type = 0;
+    g_hid_joy_assign_single = 0;
+    g_hid_style_event = NULL;
+    g_hid_style_event_r = 0;
     pthread_mutex_lock(&g_host_npad_mu);
     memset(g_host_npad, 0, sizeof g_host_npad);
     g_host_npad[0].connected = 1;
@@ -373,7 +383,28 @@ static void hid_shmem_update_locked(uint64_t frame, uint64_t now_ms) {
         int32_t nlx = 0, nly = 0, nrx = 0, nry = 0;
         if (id == 0) {
             const char *se = getenv("PAPERCUT_HID_STYLE");
-            style = (se && *se) ? (uint32_t)strtoul(se, NULL, 0) : HID_STYLE_JOYDUAL;
+            if (se && *se) {
+                style = (uint32_t)strtoul(se, NULL, 0);
+            } else {
+                uint32_t supported = g_hid_supported_styles & 0x1fu;
+                if (!supported) {
+                    style = HID_STYLE_JOYDUAL;
+                } else if (g_hid_joy_assign_single && (supported & HID_STYLE_JOYLEFT)) {
+                    style = HID_STYLE_JOYLEFT;
+                } else if (g_hid_joy_assign_single && (supported & HID_STYLE_JOYRIGHT)) {
+                    style = HID_STYLE_JOYRIGHT;
+                } else if ((supported & (supported - 1)) == 0) {
+                    style = supported;
+                } else if (supported & HID_STYLE_JOYDUAL) {
+                    style = HID_STYLE_JOYDUAL;
+                } else if (supported & HID_STYLE_FULLKEY) {
+                    style = HID_STYLE_FULLKEY;
+                } else if (supported & HID_STYLE_HANDHELD) {
+                    style = HID_STYLE_HANDHELD;
+                } else {
+                    style = supported & (~supported + 1u);
+                }
+            }
             b = p0_btns; nlx = p0_lx; nly = p0_ly; nrx = p0_rx; nry = p0_ry;
         } else if (id == 8) {
             style = HID_STYLE_HANDHELD;
@@ -484,15 +515,31 @@ static void hid_impl(Service *s, IpcReq *req, IpcResp *resp) {
     if (req->cmd == 1) {  // ActivateDebugPad; no debug-pad input backend is exposed.
         return;
     }
-    if (req->cmd == 100 || req->cmd == 102) {  // Set Npad style/id types; host input remains disabled.
-        LOG("[hid] cmd %u (style/id types) accepted\n", req->cmd);
+    if (req->cmd == 100) {  // SetSupportedNpadStyleSet
+        uint32_t styles = 0;
+        if (req->data && req->data_size >= 4) {
+            memcpy(&styles, req->data, 4);
+            g_hid_supported_styles = styles & 0x1fu;
+            if (g_hid_style_event) kernel_signal(g_hid_style_event);
+        }
+        LOG("[hid] cmd 100 supported styles -> 0x%x\n", g_hid_supported_styles);
+        return;
+    }
+    if (req->cmd == 102) {  // SetSupportedNpadIdType
         return;
     }
     if (req->cmd == 103) {  // ActivateNpad: initialization succeeds; input state remains empty.
         LOG("[hid] ActivateNpad accepted (no host input backend)\n");
         return;
     }
-    if (req->cmd == 120) {  // SetNpadJoyHoldType: accept the host's default; there is no controller backend.
+    if (req->cmd == 120) {  // SetNpadJoyHoldType
+        if (req->data && req->data_size >= 8) memcpy(&g_hid_joy_hold_type, req->data, 8);
+        if (g_hid_style_event) kernel_signal(g_hid_style_event);
+        return;
+    }
+    if (req->cmd == 122 || req->cmd == 123 || req->cmd == 124) {
+        g_hid_joy_assign_single = (req->cmd != 124);
+        if (g_hid_style_event) kernel_signal(g_hid_style_event);
         return;
     }
     switch (req->cmd) {
@@ -507,18 +554,25 @@ static void hid_impl(Service *s, IpcReq *req, IpcResp *resp) {
         resp_size(resp, 4);
         return;
     case 106: {  // AcquireNpadStyleSetUpdateEventHandle
-        uint32_t w = 0, r = 0;
-        kernel_create_event_pair(&w, &r);
-        resp->copy_handles[resp->ncopy++] = r;
+        if (!g_hid_style_event) {
+            uint32_t w = 0, r = 0;
+            g_hid_style_event = kernel_create_event_pair(&w, &r);
+            g_hid_style_event_r = r;
+        }
+        resp->copy_handles[resp->ncopy++] = g_hid_style_event_r;
         return;
     }
-    case 107: case 122: case 123: case 124: case 125: case 126: case 127: case 128: case 130: case 1000:
+    case 107: case 125: case 126: case 127: case 128: case 130: case 1000:
         return;
     case 108:
         OUT(uint64_t, 0) = 1;
         resp_size(resp, 8);
         return;
-    case 121: case 129: case 1001:
+    case 121:  // GetNpadJoyHoldType
+        OUT(uint64_t, 0) = g_hid_joy_hold_type;
+        resp_size(resp, 8);
+        return;
+    case 129: case 1001:
         OUT(int64_t, 0) = 0;
         resp_size(resp, 8);
         return;

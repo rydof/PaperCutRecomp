@@ -290,8 +290,7 @@ PC_TEST_FORK(input_vfs, bug_dlc_003_save_open_ignores_attribute) {
     PC_ASSERT(resp.result != 0, "distinct FsSaveDataAttribute users must isolate save directories");
 }
 
-PC_XFAIL(input_vfs, bug_dlc_004_hid_style_set_hardcoded_joydual, "BUG-DLC-004",
-         "hid.c cmds 100/120/122/123/124 ignore requested style/hold mode and hardcode HID_STYLE_JOYDUAL in shmem") {
+PC_TEST_FORK(input_vfs, bug_dlc_004_hid_style_set_hardcoded_joydual) {
     unsetenv("PAPERCUT_HID_STYLE");
     Service *hid = hid_service_new();
 

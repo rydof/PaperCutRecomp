@@ -84,6 +84,10 @@ uint32_t kernel_new_handle(KObject *object) {
     return g_next_handle++;
 }
 
+void kernel_signal(KObject *o) {
+    if (o) o->signaled = true;
+}
+
 void rt_fatal_trace(void) {
     abort();
 }
