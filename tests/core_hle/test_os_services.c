@@ -261,7 +261,7 @@ PC_TEST(core_hle, os_set_language_codes) {
 
     uint8_t codes[15 * 8];
     memset(codes, 0xA5, sizeof codes);
-    IpcReq req = {.cmd = 1, .c = {{(uint64_t)(uintptr_t)codes, 15}}, .nc = 1};
+    IpcReq req = {.cmd = 1, .c = {{(uint64_t)(uintptr_t)codes, 15 * 8}}, .nc = 1};
     IpcResp resp = {0};
     svc.handler(&svc, &req, &resp);
 
@@ -273,14 +273,14 @@ PC_TEST(core_hle, os_set_language_codes) {
 
     /* Clamped to 15 when > 15 requested */
     memset(codes, 0, sizeof codes);
-    req = (IpcReq){.cmd = 1, .c = {{(uint64_t)(uintptr_t)codes, 32}}, .nc = 1};
+    req = (IpcReq){.cmd = 1, .c = {{(uint64_t)(uintptr_t)codes, 32 * 8}}, .nc = 1};
     resp = (IpcResp){0};
     svc.handler(&svc, &req, &resp);
     PC_EQ_U64(get32(resp.data), 15, "clamped to AVAILABLE_CODE_COUNT=15");
 
     /* Smaller count 2 */
     memset(codes, 0x55, sizeof codes);
-    req = (IpcReq){.cmd = 1, .c = {{(uint64_t)(uintptr_t)codes, 2}}, .nc = 1};
+    req = (IpcReq){.cmd = 1, .c = {{(uint64_t)(uintptr_t)codes, 2 * 8}}, .nc = 1};
     resp = (IpcResp){0};
     svc.handler(&svc, &req, &resp);
     PC_EQ_U64(get32(resp.data), 2, "count=2");

@@ -20,8 +20,8 @@ int main(void) {
     // eight-byte language codes. MakeLanguageCode indexes this list; a zeroed list makes the SDK abort.
     uint8_t codes[15 * 8];
     memset(codes, 0xA5, sizeof codes);
-    // IPC C descriptors carry an element count; LanguageCode is eight bytes, but size is 15 elements.
-    IpcBuf out = {.addr = (uint64_t)(uintptr_t)codes, .size = 15};
+    // IPC C descriptors carry a byte size; each LanguageCode is eight bytes.
+    IpcBuf out = {.addr = (uint64_t)(uintptr_t)codes, .size = 15 * 8};
     IpcReq req = {.cmd = 1, .c = {out}, .nc = 1};
     IpcResp resp = {0};
     svc.handler(&svc, &req, &resp);
