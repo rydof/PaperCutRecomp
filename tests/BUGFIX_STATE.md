@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-SAVE-001
-LAST_RUN: 2026-12-20 BUG-HID-004 fixed
+NEXT_BUG: BUG-FS-001
+LAST_RUN: 2026-12-20 BUG-SAVE-001 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -38,7 +38,7 @@ LAST_RUN: 2026-12-20 BUG-HID-004 fixed
 - [x] BUG-HID-002 handheld inject syncs shmem
 - [x] BUG-HID-003 SL/SR map both sides and paddles
 - [x] BUG-HID-004 unplug P0 restores controller type
-- [ ] BUG-SAVE-001
+- [x] BUG-SAVE-001 world complete uses metadata
 - [x] BUG-SAVE-002 save_editor load bounds
 - [ ] BUG-FS-001
 - [ ] BUG-FS-002

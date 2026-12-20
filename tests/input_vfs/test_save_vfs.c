@@ -766,8 +766,7 @@ PC_TEST_FORK(input_vfs, fs_fsp_srv_crud_traversal_and_cleanup) {
  * 4. Known Save/VFS bugs captured as PC_XFAIL
  * ============================================================================ */
 
-PC_XFAIL(input_vfs, bug_save_001_set_world_complete_0_marks_all_levels, "BUG-SAVE-001",
-         "save_editor_set_world_complete(&d, 0, ...) marks all 100 levels complete because default levels[slot].world==0") {
+PC_TEST_FORK(input_vfs, bug_save_001_set_world_complete_0_marks_all_levels) {
     SnipperSaveData d;
     save_editor_init_default(&d);
     save_editor_set_world_complete(&d, 0, true, false);

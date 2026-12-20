@@ -560,8 +560,7 @@ void save_editor_unlock_all_worlds(SnipperSaveData *data) {
 void save_editor_set_world_complete(SnipperSaveData *data, int world_idx,
                                     bool complete, bool bonus) {
     for (int i = 0; i < NUM_LEVELS; i++) {
-        if (data->levels[k_levels[i].slot_index].world == world_idx ||
-            k_levels[i].world_idx == world_idx) {
+        if (k_levels[i].world_idx == world_idx) {
             int slot = k_levels[i].slot_index;
             data->levels[slot].complete = complete;
             data->levels[slot].bonus_complete = bonus;
