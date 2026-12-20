@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
 NEXT_BUG: BUG-HID-001
-LAST_RUN: 2026-12-19 BUG-AUDIO-006 fixed
+LAST_RUN: 2026-12-20 BUG-INT-001 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -48,6 +48,6 @@ LAST_RUN: 2026-12-19 BUG-AUDIO-006 fixed
 - [ ] BUG-DLC-003
 - [ ] BUG-DLC-004
 - [ ] BUG-DLC-005
-- [ ] BUG-INT-001
+- [x] BUG-INT-001 parse ACI0 program id from npdm
 - [ ] BUG-INT-002
 - [x] BUG-INT-003 domain root close no UAF

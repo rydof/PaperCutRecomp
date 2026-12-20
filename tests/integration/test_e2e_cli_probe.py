@@ -154,10 +154,6 @@ class TestPapercutCLI(unittest.TestCase):
         self.assertIn("cannot load", combined)
         self.assertIn("/nonexistent_papercut_gamelib_e2e.so", combined)
 
-    @pc_xfail(
-        "BUG-INT-001",
-        "main.c parses prio/stack_size from main.npdm but never populates g_program_id (svcGetInfo 18 stays 0)",
-    )
     def test_main_populates_program_id_from_npdm(self) -> None:
         main_src = (REPO_ROOT / "runtime" / "main.c").read_text(encoding="utf-8")
         kernel_src = (REPO_ROOT / "runtime" / "kernel.c").read_text(encoding="utf-8")

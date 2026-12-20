@@ -200,6 +200,13 @@ int main(int argc, char **argv) {
         if (n >= 0x80 && !memcmp(npdm, "META", 4)) {
             prio = npdm[0xE];
             stack_size = *(uint32_t *)(npdm + 0x1C);
+            // ACI0 header at main.npdm+0x50 holds the title program ID at +8.
+            uint32_t aci_off = *(uint32_t *)(npdm + 0x50);
+            uint32_t aci_size = *(uint32_t *)(npdm + 0x54);
+            if (aci_off && aci_size >= 0x10 && (uint64_t)aci_off + 0x10 <= n &&
+                !memcmp(npdm + aci_off, "ACI0", 4)) {
+                memcpy(&g_program_id, npdm + aci_off + 8, sizeof g_program_id);
+            }
         }
         fclose(f);
     }
