@@ -52,6 +52,10 @@ uint32_t kernel_new_handle(KObject *object) {
     return next_handle++;
 }
 
+void kernel_signal(KObject *o) {
+    if (o) o->signaled = true;
+}
+
 void rt_fatal_trace(void) { abort(); }
 uint64_t plat_now_ns(void) { return 123456789ull; }
 uint64_t loader_find_symbol_in(const char *module, const char *name) { (void)module; (void)name; return 0; }
