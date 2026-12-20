@@ -803,8 +803,7 @@ PC_TEST_FORK(input_vfs, bug_save_002_load_underflow_and_missing_bounds_checks) {
     PC_ASSERT(!ok, "truncated/corrupted LevelStatus stream must be rejected instead of reading OOB");
 }
 
-PC_XFAIL(input_vfs, bug_fs_001_idirectory_read_no_cursor_and_wrong_count, "BUG-FS-001",
-         "IDirectory::Read has no read cursor and returns dir->count instead of entries copied") {
+PC_TEST_FORK(input_vfs, bug_fs_001_idirectory_read_no_cursor_and_wrong_count) {
     char tmp_root[256];
     make_tmp_dir(tmp_root, sizeof tmp_root, "pc-fs-dir");
     setenv("TMPDIR", tmp_root, 1);

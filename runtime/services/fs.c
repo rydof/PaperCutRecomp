@@ -176,19 +176,23 @@ static void save_file_on_close(Service *s) {
 }
 
 // ------------------------------------------------------------------ IDirectory
-typedef struct { FsDirectoryEntry *entries; size_t count; } SaveDir;
+typedef struct { FsDirectoryEntry *entries; size_t count; size_t cursor; } SaveDir;
 
 static void save_dir_handler(Service *s, IpcReq *req, IpcResp *resp) {
     SaveDir *dir = s->state;
     switch (req->cmd) {
-    case 0: {  // Read -> s64 total_entries + B buffer FsDirectoryEntry[]
+    case 0: {  // Read -> s64 entries_read + B buffer FsDirectoryEntry[]
         IpcBuf *out = out_buf(req, 0);
-        uint64_t max_entries = 0;
-        if (out) max_entries = out->size / FS_DIR_ENTRY_SIZE;
-        uint64_t n = dir->count;
-        if (out && n > max_entries) n = max_entries;
-        if (out && n) memcpy((void *)(uintptr_t)out->addr, dir->entries, n * FS_DIR_ENTRY_SIZE);
-        OUT(int64_t, 0) = (int64_t)dir->count;  // total entries available
+        uint64_t n = 0;
+        if (out) {
+            uint64_t max_entries = out->size / FS_DIR_ENTRY_SIZE;
+            n = dir->count - dir->cursor;
+            if (n > max_entries) n = max_entries;
+            if (n) memcpy((void *)(uintptr_t)out->addr, dir->entries + dir->cursor,
+                          (size_t)n * FS_DIR_ENTRY_SIZE);
+            dir->cursor += (size_t)n;
+        }
+        OUT(int64_t, 0) = (int64_t)n;
         resp_size(resp, sizeof(int64_t));
         break;
     }
