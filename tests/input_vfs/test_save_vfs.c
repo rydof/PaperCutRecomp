@@ -876,8 +876,7 @@ PC_TEST_FORK(input_vfs, bug_fs_002_create_save_cmd22_is_noop) {
     PC_EQ_HEX(resp.result, FS_ENTRY_EXISTS, "duplicate CreateSaveDataFileSystem must return FS_ENTRY_EXISTS");
 }
 
-PC_XFAIL(input_vfs, bug_fs_003_recursive_dir_ops_unimplemented, "BUG-FS-003",
-         "IFileSystem cmd 4 (DeleteDirectoryRecursively) and cmd 13 (CleanDirectoryRecursively) are unimplemented") {
+PC_TEST_FORK(input_vfs, bug_fs_003_recursive_dir_ops_unimplemented) {
     char tmp_root[256];
     make_tmp_dir(tmp_root, sizeof tmp_root, "pc-fs-rec");
     setenv("TMPDIR", tmp_root, 1);

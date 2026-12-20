@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-FS-003
-LAST_RUN: 2026-12-20 BUG-FS-002 fixed
+NEXT_BUG: BUG-DLC-001
+LAST_RUN: 2026-12-20 BUG-FS-003 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -42,7 +42,7 @@ LAST_RUN: 2026-12-20 BUG-FS-002 fixed
 - [x] BUG-SAVE-002 save_editor load bounds
 - [x] BUG-FS-001 IDirectory read cursor and copied count
 - [x] BUG-FS-002 CreateSaveData creates root and reports duplicate
-- [ ] BUG-FS-003
+- [x] BUG-FS-003 recursive dir delete/clean implemented
 - [ ] BUG-DLC-001
 - [ ] BUG-DLC-002
 - [ ] BUG-DLC-003

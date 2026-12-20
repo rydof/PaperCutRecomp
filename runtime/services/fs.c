@@ -265,6 +265,42 @@ static bool map_path(SaveFs *fs, const char *guest, char *out, size_t out_size) 
 
 static int host_open_path(const char *host, int flags) { return open(host, flags, 0644); }
 
+static bool remove_tree_host(const char *path) {
+    struct stat st;
+    if (lstat(path, &st) != 0) return errno == ENOENT;
+    if (S_ISDIR(st.st_mode)) {
+        DIR *d = opendir(path);
+        if (!d) return false;
+        bool ok = true;
+        struct dirent *de;
+        while ((de = readdir(d)) != NULL) {
+            if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+            char child[SAVEFS_PATH_MAX];
+            int n = snprintf(child, sizeof child, "%s/%s", path, de->d_name);
+            if (n <= 0 || (size_t)n >= sizeof child || !remove_tree_host(child)) ok = false;
+        }
+        closedir(d);
+        if (rmdir(path) != 0 && errno != ENOENT) ok = false;
+        return ok;
+    }
+    return unlink(path) == 0 || errno == ENOENT;
+}
+
+static bool clean_dir_host(const char *path) {
+    DIR *d = opendir(path);
+    if (!d) return false;
+    bool ok = true;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+        char child[SAVEFS_PATH_MAX];
+        int n = snprintf(child, sizeof child, "%s/%s", path, de->d_name);
+        if (n <= 0 || (size_t)n >= sizeof child || !remove_tree_host(child)) ok = false;
+    }
+    closedir(d);
+    return ok;
+}
+
 // ------------------------------------------------------------------ IFileSystem
 static void save_fs_handler(Service *s, IpcReq *req, IpcResp *resp) {
     SaveFs *fs = s->state;
@@ -297,10 +333,13 @@ static void save_fs_handler(Service *s, IpcReq *req, IpcResp *resp) {
         if (!have_path || !map_path(fs, guest, host, sizeof host)) { resp->result = FS_INVALID_ARGUMENT; break; }
         if (rmdir(host) != 0) resp->result = errno == ENOENT ? FS_PATH_NOT_FOUND : FS_INVALID_ARGUMENT;
         break;
-    case 4:  // DeleteDirectoryRecursively + x path
-        LOG("[fs] IFileSystem cmd 4 DeleteDirectoryRecursively (unsupported, %u bytes)\n", req->data_size);
-        resp->result = FS_INVALID_ARGUMENT;
+    case 4: {  // DeleteDirectoryRecursively + x path
+        if (!have_path || !map_path(fs, guest, host, sizeof host)) { resp->result = FS_INVALID_ARGUMENT; break; }
+        struct stat st;
+        if (stat(host, &st) != 0) { resp->result = FS_PATH_NOT_FOUND; break; }
+        if (!remove_tree_host(host)) resp->result = FS_INVALID_ARGUMENT;
         break;
+    }
     case 5: case 6: {  // RenameFile/RenameDirectory + two x paths
         char guest_dst[SAVEFS_PATH_MAX];
         char host_dst[SAVEFS_PATH_MAX];
@@ -391,10 +430,13 @@ static void save_fs_handler(Service *s, IpcReq *req, IpcResp *resp) {
         resp_size(resp, sizeof(int64_t));
         break;
     }
-    case 13:  // CleanDirectoryRecursively + x path
-        LOG("[fs] IFileSystem cmd 13 CleanDirectoryRecursively (unsupported, %u bytes)\n", req->data_size);
-        resp->result = FS_INVALID_ARGUMENT;
+    case 13: {  // CleanDirectoryRecursively + x path
+        if (!have_path || !map_path(fs, guest, host, sizeof host)) { resp->result = FS_INVALID_ARGUMENT; break; }
+        struct stat st;
+        if (stat(host, &st) != 0) { resp->result = FS_PATH_NOT_FOUND; break; }
+        if (!clean_dir_host(host)) resp->result = FS_INVALID_ARGUMENT;
         break;
+    }
     case 14: {  // GetFileTimeStampRaw + x path -> FsTimeStampRaw (0x20)
         memset(resp->data, 0, 0x20);
         resp_size(resp, 0x20);
