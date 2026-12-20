@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-HID-001
-LAST_RUN: 2026-12-20 BUG-INT-002 fixed
+NEXT_BUG: BUG-HID-002
+LAST_RUN: 2026-12-20 BUG-HID-001 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -34,7 +34,7 @@ LAST_RUN: 2026-12-20 BUG-INT-002 fixed
 - [x] BUG-AUDIO-004 close frees outputs over 8
 - [x] BUG-AUDIO-005 volume rejects NaN and clamps range
 - [x] BUG-AUDIO-006 unknown audio commands return error
-- [ ] BUG-HID-001
+- [x] BUG-HID-001 disconnected players attr/battery zero
 - [ ] BUG-HID-002
 - [ ] BUG-HID-003
 - [ ] BUG-HID-004

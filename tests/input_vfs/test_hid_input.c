@@ -909,8 +909,7 @@ PC_TEST_FORK(input_vfs, settings_roundtrip_keybind_swap_and_clamping) {
  * 7. Known HID bugs captured as PC_XFAIL
  * ============================================================================ */
 
-PC_XFAIL(input_vfs, bug_hid_001_disconnected_player_attr_and_battery, "BUG-HID-001",
-         "hid_shmem_write_npad writes HID_ATTR_CONNECTED=1 and battery=4 for disconnected players") {
+PC_TEST_FORK(input_vfs, bug_hid_001_disconnected_player_attr_and_battery) {
     uint8_t *shmem = alloc_and_map_shmem();
     hid_host_set_connected(1, 0);
     input_frame(1);

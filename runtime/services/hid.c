@@ -323,13 +323,14 @@ static void hid_shmem_write_npad(uint8_t *npad, uint32_t style, uint64_t sample,
     if (rx >  16384) buttons |= (1ull << 22);
     if (ry < -16384) buttons |= (1ull << 23);
     memcpy(npad + 0x00, &style, sizeof style);
+    uint32_t connected = style ? HID_ATTR_CONNECTED : 0;
     for (unsigned li = 0; li < 5; li++) {
         uint8_t *lifo = npad + g_hid_npad_lifo_off[li];
-        uint32_t attr = HID_ATTR_CONNECTED;
-        if (li == 2) attr |= (1u << 2) | (1u << 4); // JoyDual: left+right connected
+        uint32_t attr = connected;
+        if (style && li == 2) attr |= (1u << 2) | (1u << 4); // JoyDual: left+right connected
         hid_shmem_write_lifo(lifo, sample, buttons, lx, ly, rx, ry, attr);
     }
-    uint32_t batt = 4;
+    uint32_t batt = style ? 4 : 0;
     memcpy(npad + 0x420cu, &batt, sizeof batt);
     memcpy(npad + 0x4210u, &batt, sizeof batt);
     memcpy(npad + 0x4214u, &batt, sizeof batt);
