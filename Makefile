@@ -62,7 +62,7 @@ RUNTIME_SOURCES = runtime/main.c runtime/loader.c runtime/dispatch.c runtime/gam
 	runtime/services/hid.c runtime/hid_sdl.c runtime/services/nvdrv.c runtime/services/audio.c runtime/services/set.c \
 	runtime/frame.c runtime/real_frame.c runtime/ui_synthetic.c runtime/ui_backend.c runtime/romfs_image.c runtime/platform/$(PLATFORM).c \
 	runtime/hle/binder.c runtime/trace.c runtime/compat/stubs.c runtime/settings.c runtime/window_size.c \
-	runtime/save_editor.c runtime/perfmon.c
+	runtime/save_editor.c runtime/perfmon.c runtime/build_progress.c
 # NVN HLE + Vulkan backend, ported from PaperCutsRecomp. BOTW-only features are stubbed in runtime/compat.
 NVN_SOURCES = runtime/nvn/nvn_boot.c runtime/nvn/astc.c runtime/nvn/cmdbuf.c runtime/nvn/controller_icons.c runtime/nvn/formats.c \
 	runtime/nvn/objects.c runtime/nvn/output_scale.c runtime/nvn/program_bind.c runtime/nvn/tegra.c runtime/nvn/maxwell/translate.c \
