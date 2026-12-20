@@ -4,6 +4,19 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## Unreleased
 
+## v0.2.0 - 2026-12-21
+
+### Added
+- Expanded the gated regression suite to 227 passing tests, covering malformed save streams, legacy option decoding, atomic save failure cleanup, FS storage/node errors, recursive directory trees, save-root limits, and runtime error/stub dispatch paths across AM, set, VI, and FS.
+
+### Fixed
+- Hardened the runtime for update/DLC edge cases by fixing all 47 tracked bugs in `tests/BUGS_AND_GAPS.md`:
+  - **CPU, kernel & IPC**: atomic 128/64-bit exclusive pairs (`ldxp`/`stxp`), `SetHeapSize` 2 MiB alignment and `OutOfResource` propagation, handle-type and invalid-close validation, `setjmp` slot reuse, IPC descriptor/TLS bounds, `SFCI` validation, domain refcounting and root-close lifecycle, boot-time service registration, and NPDM `ACI0` program ID parsing.
+  - **Horizon services**: unknown-command and bounds validation for `set`, `nvdrv`, `vi`, `am`, and `audout`; `vi:u`/`vi:s` dispatch; binder `QUEUE_BUFFER` replies; applet creator/accessor and `lm` packet validation; audio queue/flush/volume/close fixes; HID disconnect, handheld, SL/SR, and style/assignment reporting; FS directory cursor, save-root creation, recursive cleanup, patch/AOC storage, and save-attribute routing; Save Editor metadata, bounds, and `version.bin` validation.
+  - **Graphics**: NVN level-shift and unknown-format guards, truncated shader-blob rejection, native-window/layout getters, and negative texture-index rejection.
+
+## v0.1.0 - 2026-12-10
+
 ### Added
 - **Full Snipperclips 1.0.0 recompilation pipeline**: Lifts all seven Switch NSO modules (`main`, `sdk`, `subsdk0`–`subsdk4`) into a local native library (`pcgame.so` / `pcgame.dll` / `pcgame.dylib`).
 - **NVN-to-Vulkan renderer**: Maxwell-to-SPIR-V shader translation, ASTC/BCn texture decoding, triple-buffered swapchain, and persistent Vulkan pipeline cache.
