@@ -564,7 +564,9 @@ static void fsp_srv_impl(Service *s, IpcReq *req, IpcResp *resp) {
         ipc_return_object(resp, object);
         break;
     }
-    case 200: {  // OpenDataStorageByCurrentProcess
+    case 200:  // OpenDataStorageByCurrentProcess
+    case 201:  // OpenDataStorageByDataId (AOC; serve from mounted content)
+    case 202: {  // OpenPatchDataStorageByCurrentProcess (v1.1.0+ update patch layer)
         if (!g_romfs) { resp->result = FS_INVALID_ARGUMENT; break; }
         RomfsStorage *storage = calloc(1, sizeof *storage);
         if (!storage) { resp->result = MAKE_RESULT(2, 2); break; }

@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-DLC-002
-LAST_RUN: 2026-12-20 BUG-DLC-001 fixed
+NEXT_BUG: BUG-DLC-003
+LAST_RUN: 2026-12-20 BUG-DLC-002 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -44,7 +44,7 @@ LAST_RUN: 2026-12-20 BUG-DLC-001 fixed
 - [x] BUG-FS-002 CreateSaveData creates root and reports duplicate
 - [x] BUG-FS-003 recursive dir delete/clean implemented
 - [x] BUG-DLC-001 am display version from gamelib
-- [ ] BUG-DLC-002
+- [x] BUG-DLC-002 expose patch and AOC storage
 - [ ] BUG-DLC-003
 - [ ] BUG-DLC-004
 - [ ] BUG-DLC-005

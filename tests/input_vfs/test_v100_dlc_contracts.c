@@ -207,8 +207,7 @@ PC_TEST_FORK(input_vfs, bug_dlc_001_am_hardcodes_display_version) {
     PC_EQ_STR((const char *)resp.data, "1.1.0", "GetDisplayVersion should reflect loaded v1.1.0/Plus version");
 }
 
-PC_XFAIL(input_vfs, bug_dlc_002_fsp_lacks_patch_and_aoc_storage, "BUG-DLC-002",
-         "fsp-srv lacks RomFS patch layering / AOC mounting (cmds 201 and 202 return FS_INVALID_ARGUMENT)") {
+PC_TEST_FORK(input_vfs, bug_dlc_002_fsp_lacks_patch_and_aoc_storage) {
     char romfs_dir[256] = "/tmp/pc-dlc-romfs-XXXXXX";
     PC_ASSERT(mkdtemp(romfs_dir) != NULL, "mkdtemp");
     char fpath[512];
