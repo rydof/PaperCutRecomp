@@ -267,7 +267,11 @@ static int host_open_path(const char *host, int flags) { return open(host, flags
 
 static bool remove_tree_host(const char *path) {
     struct stat st;
+#ifdef _WIN32
+    if (stat(path, &st) != 0) return errno == ENOENT;
+#else
     if (lstat(path, &st) != 0) return errno == ENOENT;
+#endif
     if (S_ISDIR(st.st_mode)) {
         DIR *d = opendir(path);
         if (!d) return false;
