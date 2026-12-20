@@ -349,7 +349,15 @@ void hle_binder_transact(Cpu *c) {
             present_reached = 1;
         }
         publish_queued_frame();
-        err = write_reply_int(c, reply, 0);                 // status (NO_ERROR)
+        // BpGraphicBufferProducer::queueBuffer reads a 16-byte QueueBufferOutput (width, height,
+        // transformHint, numPendingBuffers) before the status word.
+        uint32_t width = g_buffer_request.have ? g_buffer_request.width : 1280;
+        uint32_t height = g_buffer_request.have ? g_buffer_request.height : 720;
+        err = write_reply_int(c, reply, (int32_t)width);
+        if (!err) err = write_reply_int(c, reply, (int32_t)height);
+        if (!err) err = write_reply_int(c, reply, 0);       // transformHint
+        if (!err) err = write_reply_int(c, reply, 1);       // numPendingBuffers
+        if (!err) err = write_reply_int(c, reply, 0);       // status (NO_ERROR)
     } else if (code == REQUEST_BUFFER) {
         err = write_reply_int(c, reply, 1);                 // hasGraphicBuffer
         if (getenv("PAPERCUT_BINDER_TRACE")) LOG("[binder] request stage hasGB err=%d\n", err);

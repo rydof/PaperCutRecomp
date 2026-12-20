@@ -718,6 +718,12 @@ PC_TEST_FORK(core_hle, binder_queue_buffer_returns_zero) {
     c.x[3] = 0x7241002000ull;
     dispatch_lookup(BINDER_TRANSACT_ADDR)(&c);
     PC_EQ_HEX((uint32_t)c.x[0], 0u, "QUEUE_BUFFER must return NO_ERROR (0), not DEAD_OBJECT");
+    PC_EQ_U64(g_b_wcount, 5, "QUEUE_BUFFER writes QueueBufferOutput (16 bytes) + status");
+    PC_EQ_INT(g_b_written[0], 1280, "output width");
+    PC_EQ_INT(g_b_written[1], 720, "output height");
+    PC_EQ_INT(g_b_written[2], 0, "output transformHint");
+    PC_EQ_INT(g_b_written[3], 1, "output numPendingBuffers");
+    PC_EQ_INT(g_b_written[4], 0, "status NO_ERROR");
 }
 
 PC_MAIN()
