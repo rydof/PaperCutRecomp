@@ -377,6 +377,12 @@ PC_TEST(input_vfs, save_editor_load_validates_version_bin_and_stream_markers) {
     PC_ASSERT(save_editor_load(dir, &out), "baseline loads after restoring valid files");
     PC_EQ_MEM(&out, &d, sizeof d, "baseline data unchanged");
 
+    /* Path whose version.bin suffix would overflow SAVE_PATH_MAX is rejected. */
+    char longdir[4090];
+    memset(longdir, 'a', sizeof longdir - 1);
+    longdir[sizeof longdir - 1] = '\0';
+    PC_ASSERT(!save_editor_load(longdir, &out), "overlong save dir rejected");
+
     rm_rf(dir);
 }
 
@@ -468,6 +474,19 @@ PC_TEST(input_vfs, save_editor_save_failure_cleanup) {
     PC_ASSERT(!save_editor_save(rdir, &d), "save fails when rename target is a directory");
     PC_ASSERT(stat(rtmp, &st) != 0, "failed rename removes version.bin.tmp");
     PC_EQ_INT(stat(rfile, &st), 0, "rename target directory preserved");
+
+    /* Write failure (via /dev/full symlink) must also remove the temp file. */
+    if (access("/dev/full", W_OK) == 0) {
+        char fdir[512], ffile[512], ftmp[512];
+        snprintf(fdir, sizeof fdir, "%s/ffail", dir);
+        PC_EQ_INT(mkdir(fdir, 0755), 0, "mkdir ffail");
+        snprintf(ffile, sizeof ffile, "%s/version.bin", fdir);
+        snprintf(ftmp, sizeof ftmp, "%s/version.bin.tmp", fdir);
+        PC_EQ_INT(symlink("/dev/full", ftmp), 0, "symlink version.bin.tmp -> /dev/full");
+        PC_ASSERT(!save_editor_save(fdir, &d), "save fails when temp write returns ENOSPC");
+        PC_ASSERT(lstat(ftmp, &st) != 0, "failed temp write removes symlink temp file");
+        PC_ASSERT(lstat(ffile, &st) != 0, "version.bin target never renamed");
+    }
 
     /* Second write_atomic failure (save.bin target is a directory) also cleans temp file. */
     char sdir[512], sfile[512], stmp[512];
