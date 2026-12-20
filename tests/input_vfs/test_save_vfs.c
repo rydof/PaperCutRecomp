@@ -306,6 +306,184 @@ PC_TEST_FORK(input_vfs, save_editor_resolve_dir_precedence) {
     PC_EQ_STR(out, "/tmp/env_save", "PAPERCUT_SAVE_DIR overrides settings");
 }
 
+PC_TEST(input_vfs, save_editor_load_validates_version_bin_and_stream_markers) {
+    char dir[256];
+    make_tmp_dir(dir, sizeof dir, "pc-save-invalid");
+
+    SnipperSaveData d;
+    save_editor_init_default(&d);
+    PC_ASSERT(save_editor_save(dir, &d), "save baseline");
+
+    char save_path[512], ver_path[512];
+    snprintf(save_path, sizeof save_path, "%s/save.bin", dir);
+    snprintf(ver_path, sizeof ver_path, "%s/version.bin", dir);
+
+    uint8_t good[5963];
+    FILE *f = fopen(save_path, "rb");
+    PC_ASSERT(f != NULL, "open baseline save.bin");
+    PC_EQ_U64(fread(good, 1, sizeof good, f), sizeof good, "read baseline save.bin");
+    fclose(f);
+
+    const uint8_t good_ver[4] = {0, 0, 0, 14};
+    SnipperSaveData out;
+
+    /* Missing or invalid version.bin rejects before parsing save.bin */
+    PC_EQ_INT(unlink(ver_path), 0, "remove version.bin");
+    PC_ASSERT(!save_editor_load(dir, &out), "missing version.bin rejected");
+    write_file_bytes(ver_path, good_ver, 3);
+    PC_ASSERT(!save_editor_load(dir, &out), "short version.bin rejected");
+    uint8_t bad_ver[4] = {0, 0, 0, 13};
+    write_file_bytes(ver_path, bad_ver, sizeof bad_ver);
+    PC_ASSERT(!save_editor_load(dir, &out), "wrong schema version rejected");
+    write_file_bytes(ver_path, good_ver, sizeof good_ver);
+
+    /* Missing, truncated, zero-prefixed, and malformed streams */
+    PC_EQ_INT(unlink(save_path), 0, "remove save.bin");
+    PC_ASSERT(!save_editor_load(dir, &out), "missing save.bin rejected");
+
+    write_file_bytes(save_path, good, 5961);
+    PC_ASSERT(!save_editor_load(dir, &out), "truncated save.bin rejected");
+
+    uint8_t zeros[5963] = {0};
+    write_file_bytes(save_path, zeros, sizeof zeros);
+    PC_ASSERT(!save_editor_load(dir, &out), "all-zero save.bin rejected");
+
+    uint8_t bad[5963];
+    memcpy(bad, good, sizeof bad);
+    bad[1] = 0x02;
+    write_file_bytes(save_path, bad, sizeof bad);
+    PC_ASSERT(!save_editor_load(dir, &out), "bad MS-NRBF stream header rejected");
+
+    static const uint8_t opt_marker[] = "\x07Options\x03\x00\x00\x00\x05music";
+    static const uint8_t lvl_marker[] = "\x0bLevelStatus\x03\x00\x00\x00\x05World";
+    static const uint8_t wu_marker[]  = "\x0f\x05\x00\x00\x00\x0a\x00\x00\x00\x01";
+    static const uint8_t ps_marker[]  = "\x07Options\x02\x00\x00\x00\x02\x00\x00\x00";
+    const uint8_t *markers[] = {opt_marker, lvl_marker, wu_marker, ps_marker};
+    const size_t marker_lens[] = {
+        sizeof opt_marker - 1, sizeof lvl_marker - 1,
+        sizeof wu_marker - 1, sizeof ps_marker - 1,
+    };
+    for (size_t i = 0; i < sizeof markers / sizeof markers[0]; i++) {
+        memcpy(bad, good, sizeof bad);
+        uint8_t *hit = memmem(bad, sizeof bad, markers[i], marker_lens[i]);
+        PC_ASSERT(hit != NULL, "save stream contains expected marker");
+        memset(hit, 0, marker_lens[i]);
+        write_file_bytes(save_path, bad, sizeof bad);
+        PC_ASSERT(!save_editor_load(dir, &out), "missing save marker rejected");
+    }
+
+    write_file_bytes(save_path, good, sizeof good);
+    PC_ASSERT(save_editor_load(dir, &out), "baseline loads after restoring valid files");
+    PC_EQ_MEM(&out, &d, sizeof d, "baseline data unchanged");
+
+    rm_rf(dir);
+}
+
+PC_TEST(input_vfs, save_editor_load_parses_legacy_int32_options) {
+    char dir[256];
+    make_tmp_dir(dir, sizeof dir, "pc-save-legacy-opts");
+
+    SnipperSaveData d;
+    save_editor_init_default(&d);
+    d.played_tutorial = true;
+    d.unlocked_random_shape = true;
+    d.shown_unlocked_random_shape = true;
+    PC_ASSERT(save_editor_save(dir, &d), "save baseline");
+
+    char save_path[512];
+    snprintf(save_path, sizeof save_path, "%s/save.bin", dir);
+    FILE *f = fopen(save_path, "rb");
+    PC_ASSERT(f != NULL, "open baseline save.bin");
+    uint8_t good[5963];
+    PC_EQ_U64(fread(good, 1, sizeof good, f), sizeof good, "read baseline save.bin");
+    fclose(f);
+
+    static const uint8_t opt_marker[] = "\x07Options\x03\x00\x00\x00\x05music";
+    uint8_t *opt_hdr = memmem(good, sizeof good, opt_marker, sizeof opt_marker - 1);
+    PC_ASSERT(opt_hdr != NULL, "find Options header");
+    size_t opt_off = (size_t)(opt_hdr - good);
+    PC_ASSERT(opt_hdr[39] == 0x01 && opt_hdr[40] == 0x01 && opt_hdr[41] == 0x08,
+              "baseline options use bool/bool/int32");
+
+    /* Switch music and sfx type info from Boolean to Int32 and grow values 6 -> 12 bytes. */
+    opt_hdr[39] = 0x08;
+    opt_hdr[40] = 0x08;
+    const uint8_t legacy_vals[12] = {
+        7, 0, 0, 0,
+        0xFE, 0xFF, 0xFF, 0xFF,  /* -2 */
+        3, 0, 0, 0,
+    };
+    const size_t vals_off = opt_off + 46;
+    uint8_t legacy[5963 + 6];
+    memcpy(legacy, good, vals_off);
+    memcpy(legacy + vals_off, legacy_vals, sizeof legacy_vals);
+    memcpy(legacy + vals_off + sizeof legacy_vals, good + vals_off + 6,
+           sizeof good - vals_off - 6);
+    write_file_bytes(save_path, legacy, sizeof legacy);
+
+    SnipperSaveData loaded;
+    PC_ASSERT(save_editor_load(dir, &loaded), "legacy int32 options load");
+    PC_EQ_INT(loaded.music, 7, "legacy music");
+    PC_EQ_INT(loaded.sfx, -2, "legacy sfx");
+    PC_EQ_INT(loaded.control_scheme, 3, "legacy control_scheme");
+    PC_EQ_INT(loaded.played_tutorial, 1, "progress bool preserved");
+    PC_EQ_INT(loaded.unlocked_random_shape, 1, "unlocked bool preserved");
+    PC_EQ_INT(loaded.shown_unlocked_random_shape, 1, "shown bool preserved");
+    PC_EQ_INT(loaded.world_unlocks[0], 1, "world unlock preserved");
+
+    rm_rf(dir);
+}
+
+PC_TEST(input_vfs, save_editor_save_failure_cleanup) {
+    char dir[256];
+    make_tmp_dir(dir, sizeof dir, "pc-save-fail");
+    SnipperSaveData d;
+    save_editor_init_default(&d);
+
+    /* Parent component is a regular file -> mkdir_recursive fails. */
+    char blocker[512], nested[512];
+    snprintf(blocker, sizeof blocker, "%s/blocker", dir);
+    write_file_bytes(blocker, "x", 1);
+    snprintf(nested, sizeof nested, "%s/blocker/child", dir);
+    PC_ASSERT(!save_editor_save(nested, &d), "save under regular file rejected");
+
+    /* version.bin.tmp is a directory -> opening temp file fails. */
+    char tdir[512], tfile[512];
+    snprintf(tdir, sizeof tdir, "%s/vtmp", dir);
+    PC_EQ_INT(mkdir(tdir, 0755), 0, "mkdir vtmp");
+    snprintf(tfile, sizeof tfile, "%s/version.bin.tmp", tdir);
+    PC_EQ_INT(mkdir(tfile, 0755), 0, "mkdir version.bin.tmp");
+    PC_ASSERT(!save_editor_save(tdir, &d), "save fails when version temp path is a directory");
+    struct stat st;
+    PC_EQ_INT(stat(tfile, &st), 0, "pre-existing version.bin.tmp directory untouched");
+
+    /* Rename fails because version.bin is a directory; temp file must be removed. */
+    char rdir[512], rfile[512], rtmp[512];
+    snprintf(rdir, sizeof rdir, "%s/rfail", dir);
+    PC_EQ_INT(mkdir(rdir, 0755), 0, "mkdir rfail");
+    snprintf(rfile, sizeof rfile, "%s/version.bin", rdir);
+    PC_EQ_INT(mkdir(rfile, 0755), 0, "mkdir version.bin");
+    snprintf(rtmp, sizeof rtmp, "%s/version.bin.tmp", rdir);
+    PC_ASSERT(!save_editor_save(rdir, &d), "save fails when rename target is a directory");
+    PC_ASSERT(stat(rtmp, &st) != 0, "failed rename removes version.bin.tmp");
+    PC_EQ_INT(stat(rfile, &st), 0, "rename target directory preserved");
+
+    /* Second write_atomic failure (save.bin target is a directory) also cleans temp file. */
+    char sdir[512], sfile[512], stmp[512];
+    snprintf(sdir, sizeof sdir, "%s/sfail", dir);
+    PC_EQ_INT(mkdir(sdir, 0755), 0, "mkdir sfail");
+    snprintf(sfile, sizeof sfile, "%s/save.bin", sdir);
+    PC_EQ_INT(mkdir(sfile, 0755), 0, "mkdir save.bin");
+    snprintf(stmp, sizeof stmp, "%s/save.bin.tmp", sdir);
+    PC_ASSERT(!save_editor_save(sdir, &d), "save fails when save.bin target is a directory");
+    PC_ASSERT(stat(stmp, &st) != 0, "failed save.bin rename removes save.bin.tmp");
+    char ver[512];
+    snprintf(ver, sizeof ver, "%s/version.bin", sdir);
+    PC_EQ_INT(stat(ver, &st), 0, "version.bin written before save.bin failure");
+
+    rm_rf(dir);
+}
+
 /* ============================================================================
  * 2. romfs_image.c tests
  * ============================================================================ */
