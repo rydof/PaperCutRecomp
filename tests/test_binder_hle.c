@@ -237,17 +237,29 @@ int main(void) {
     // CODE 7 (QUEUE_BUFFER) is first_present even when pixels are uniform; real_frame needs a rendered image.
     assert(!trace_stage_reached("first_present"));
     assert(!trace_stage_reached("real_frame"));
+    g_count = 0;
+    g_rewind_count = 0;
     Cpu queued = {0};
     queued.x[1] = 7;
     queued.x[2] = 0x7240001000;
     queued.x[3] = 0x7240002000;
     queued.x[30] = 0x7002442c9c;
     dispatch_lookup(BINDER_TRANSACT_ADDR)(&queued);
+    assert(queued.x[0] == 0);
+    assert(g_count == 5);  // QueueBufferOutput (4 words) + status
+    assert(g_written[0] == 1280);  // width
+    assert(g_written[1] == 720);   // height
+    assert(g_written[2] == 0);     // transformHint
+    assert(g_written[3] == 1);     // numPendingBuffers
+    assert(g_written[4] == 0);     // status (NO_ERROR)
+    assert(g_rewind_count == 1);
     assert(trace_stage_reached("first_present"));
     assert(!trace_stage_reached("real_frame"));
 
     ((uint8_t *)(uintptr_t)FAKE_PIXEL_ADDR)[4096] = 0x5a;
+    g_count = 0;
     dispatch_lookup(BINDER_TRANSACT_ADDR)(&queued);
+    assert(g_count == 5);
     // Guest memory written by the CPU is still not a GPU-rendered frame.
     assert(!trace_stage_reached("real_frame"));
 
