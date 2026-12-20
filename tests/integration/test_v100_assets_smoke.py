@@ -214,10 +214,6 @@ class TestV100AssetsSmoke(unittest.TestCase):
             f"unexpected unimplemented IPC stubs beyond baseline: {sorted(new_regressions)}",
         )
 
-    @pc_xfail(
-        "BUG-INT-002",
-        "v1.0.0 boot still hits unimplemented IPC stubs time:u, nifm:u, bsd:u",
-    )
     def test_v100_no_unimplemented_ipc_stubs(self) -> None:
         report = self._get_boot_report()
         self.assertEqual(report["progress"]["distinct_unimplemented"], [])

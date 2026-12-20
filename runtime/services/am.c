@@ -304,3 +304,14 @@ SERVICE("lm", lm) {
     (void)s;
     if (req->cmd == 0) ipc_return_object(resp, service_new("lm:ILogger", lm_logger, NULL));
 }
+
+// Minimal registered HLE for boot-time services that were previously logging stubs.
+static void minimal_service(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    (void)req;
+    resp->result = 0;
+    resp_size(resp, 0x40);
+}
+SERVICE("time:u", time_u_service) { minimal_service(s, req, resp); }
+SERVICE("nifm:u", nifm_u_service) { minimal_service(s, req, resp); }
+SERVICE("bsd:u", bsd_u_service) { minimal_service(s, req, resp); }
