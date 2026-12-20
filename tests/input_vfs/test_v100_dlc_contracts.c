@@ -186,8 +186,7 @@ PC_TEST_FORK(input_vfs, v100_am_display_version_baseline) {
  * 2. DLC & v1.1.0+ Update Contract Boundaries (PC_XFAIL)
  * ============================================================================ */
 
-PC_XFAIL(input_vfs, bug_dlc_001_am_hardcodes_display_version, "BUG-DLC-001",
-         "am.c IApplicationFunctions cmd 23 hardcodes 1.0.0 instead of reading loaded gamelib/NPDM version") {
+PC_TEST_FORK(input_vfs, bug_dlc_001_am_hardcodes_display_version) {
     g_stub_gamelib_version = "1.1.0";
     Service *oe = lookup_registered_service("appletOE");
     PC_ASSERT(oe != NULL, "appletOE registered");

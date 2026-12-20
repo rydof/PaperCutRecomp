@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-DLC-001
-LAST_RUN: 2026-12-20 BUG-FS-003 fixed
+NEXT_BUG: BUG-DLC-002
+LAST_RUN: 2026-12-20 BUG-DLC-001 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -43,7 +43,7 @@ LAST_RUN: 2026-12-20 BUG-FS-003 fixed
 - [x] BUG-FS-001 IDirectory read cursor and copied count
 - [x] BUG-FS-002 CreateSaveData creates root and reports duplicate
 - [x] BUG-FS-003 recursive dir delete/clean implemented
-- [ ] BUG-DLC-001
+- [x] BUG-DLC-001 am display version from gamelib
 - [ ] BUG-DLC-002
 - [ ] BUG-DLC-003
 - [ ] BUG-DLC-004

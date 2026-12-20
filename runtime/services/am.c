@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../gamelib.h"
 #include "../hle.h"
 #include "../ipc.h"
 
@@ -200,7 +201,17 @@ static void application_functions(Service *s, IpcReq *req, IpcResp *resp) {
         LOG("[am] GetDesiredLanguage -> %s\n", code);
         break;
     }
-    case 23: memcpy(resp->data, "1.0.0", 6); resp_size(resp, 0x10); break;
+    case 23: {  // GetDisplayVersion
+        memset(resp->data, 0, 0x10);
+        const PcGameTables *tables = gamelib_tables();
+        const char *version = (tables && tables->version && tables->version[0])
+                                  ? tables->version : "1.0.0";
+        size_t n = strlen(version);
+        if (n > 0x10) n = 0x10;
+        memcpy(resp->data, version, n);
+        resp_size(resp, 0x10);
+        break;
+    }
     case 40: OUT(uint8_t, 0) = 0; resp_size(resp, 1); break;  // NotifyRunning
     case 130: case 140: resp->copy_handles[resp->ncopy++] = new_event(); break;
     // GetHealthWarningDisappearedSystemEvent: BOTW 1.8.2 waits on it before its first frame; there is no
