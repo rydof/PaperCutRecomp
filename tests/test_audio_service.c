@@ -98,6 +98,12 @@ int main(void) {
     assert(resp.result == 0 && resp.ncopy == 1 && resp.copy_handles[0] != 0);
     assert(!dummy_event.signaled);
 
+    // StartAudioOut (cmd 1) transitions the output to Started; the pump must not release buffers while stopped.
+    req = (IpcReq){.cmd = 1};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0);
+
     // AppendAudioOutBuffer (cmd 3) submits a buffer but must not signal the event synchronously: the SDK
     // clears the event just before it waits, so a signal raised inside the IPC reply is lost forever.
     uint8_t buffer_args[8];
@@ -165,7 +171,12 @@ int main(void) {
     assert(resp.result == 0 && resp.data_size >= 4 && read_u32(resp.data) == 1);
 
     // AppendAudioOutBuffer with a real AudioOutBuffer descriptor {next, samples, capacity, size, offset}
-    // 480 frames of stereo 16-bit PCM = 1920 bytes
+    // 480 frames of stereo 16-bit PCM = 1920 bytes. Restart the output first: the pump ignores stopped outputs.
+    req = (IpcReq){.cmd = 1};
+    resp = (IpcResp){0};
+    audio_out->handler(audio_out, &req, &resp);
+    assert(resp.result == 0);
+
     uint8_t pcm_buf[2048];
     memset(pcm_buf, 0x11, sizeof pcm_buf);
     uint64_t desc[5] = {
