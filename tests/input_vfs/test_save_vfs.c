@@ -849,8 +849,7 @@ PC_TEST_FORK(input_vfs, bug_fs_001_idirectory_read_no_cursor_and_wrong_count) {
     PC_EQ_INT(nread, 1, "1-entry buffer Read must return 1 entry read, not total dir->count");
 }
 
-PC_XFAIL(input_vfs, bug_fs_002_create_save_cmd22_is_noop, "BUG-FS-002",
-         "fsp-srv cmd 22 (CreateSaveDataFileSystem) is a silent no-op and never returns FS_ENTRY_EXISTS") {
+PC_TEST_FORK(input_vfs, bug_fs_002_create_save_cmd22_is_noop) {
     char tmp_root[256];
     make_tmp_dir(tmp_root, sizeof tmp_root, "pc-fs-22");
     setenv("PAPERCUT_SAVE_DIR", tmp_root, 1);

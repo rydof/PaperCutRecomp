@@ -442,6 +442,18 @@ static bool env_is_one(const char *name) {
     return v && strcmp(v, "1") == 0;
 }
 
+#define MAX_CREATED_SAVE_ROOTS 16
+static char g_created_save_roots[MAX_CREATED_SAVE_ROOTS][SAVEFS_PATH_MAX];
+static size_t g_created_save_root_count;
+
+static bool persistent_save_root(char *out, size_t out_size) {
+    const char *dir = getenv("PAPERCUT_SAVE_DIR");
+    if (!dir || !*dir) dir = g_settings.save_dir;
+    if (!dir || !*dir) dir = "save";
+    int n = snprintf(out, out_size, "%s", dir);
+    return n > 0 && (size_t)n < out_size;
+}
+
 // fsp-srv cmd 51 OpenSaveDataFileSystem:
 //   in: { u8 save_data_space_id; u8 pad[7]; FsSaveDataAttribute attr (0x40); ... }
 //   out: Result + one IFileSystem object.
@@ -479,8 +491,31 @@ static void fsp_srv_impl(Service *s, IpcReq *req, IpcResp *resp) {
     switch (req->cmd) {
     case 1:  // SetCurrentProcess
         break;
-    case 22:  // CreateSaveDataFileSystem(attr, creation_info, meta) -> Result only
+    case 22: {  // CreateSaveDataFileSystem(attr, creation_info, meta) -> Result only
+        if (env_is_one("PAPERCUT_VIRTUAL_TIME") || env_is_one("PAPERCUT_PROBE") ||
+            env_is_one("PAPERCUT_EPHEMERAL_SAVE")) {
+            break;  // ephemeral save data is created fresh per process
+        }
+        char root[SAVEFS_PATH_MAX];
+        if (!persistent_save_root(root, sizeof root)) {
+            resp->result = FS_INVALID_ARGUMENT;
+            break;
+        }
+        for (size_t i = 0; i < g_created_save_root_count; i++) {
+            if (!strcmp(g_created_save_roots[i], root)) {
+                resp->result = FS_ENTRY_EXISTS;
+                break;
+            }
+        }
+        if (resp->result == FS_ENTRY_EXISTS) break;
+        if (g_created_save_root_count >= MAX_CREATED_SAVE_ROOTS) {
+            resp->result = FS_OUT_OF_RESOURCES;
+            break;
+        }
+        if (!mkdir_recursive(root)) { resp->result = FS_INVALID_ARGUMENT; break; }
+        snprintf(g_created_save_roots[g_created_save_root_count++], SAVEFS_PATH_MAX, "%s", root);
         break;
+    }
     case 51: {  // OpenSaveDataFileSystem(space_id, attr) -> IFileSystem
         Service *object = open_save_data_file_system();
         if (!object) { resp->result = FS_OUT_OF_RESOURCES; break; }

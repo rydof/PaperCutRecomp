@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-FS-002
-LAST_RUN: 2026-12-20 BUG-FS-001 fixed
+NEXT_BUG: BUG-FS-003
+LAST_RUN: 2026-12-20 BUG-FS-002 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -41,7 +41,7 @@ LAST_RUN: 2026-12-20 BUG-FS-001 fixed
 - [x] BUG-SAVE-001 world complete uses metadata
 - [x] BUG-SAVE-002 save_editor load bounds
 - [x] BUG-FS-001 IDirectory read cursor and copied count
-- [ ] BUG-FS-002
+- [x] BUG-FS-002 CreateSaveData creates root and reports duplicate
 - [ ] BUG-FS-003
 - [ ] BUG-DLC-001
 - [ ] BUG-DLC-002
