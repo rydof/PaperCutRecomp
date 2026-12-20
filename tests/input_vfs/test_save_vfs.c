@@ -21,6 +21,7 @@
 #define FS_INVALID_ARGUMENT MAKE_RESULT(2, 6001)
 #define FS_PATH_NOT_FOUND   MAKE_RESULT(2, 1)
 #define FS_ENTRY_EXISTS     MAKE_RESULT(2, 2)
+#define FS_OUT_OF_RESOURCES MAKE_RESULT(2, 3200)
 #define FS_MAX_PATH         0x301
 #define FS_DIR_ENTRY_SIZE   0x310
 
@@ -935,6 +936,437 @@ PC_TEST_FORK(input_vfs, fs_fsp_srv_crud_traversal_and_cleanup) {
     free(stor->state);
     free((void *)stor->name);
     free(stor);
+    free((void *)fsp->name);
+    free(fsp);
+    rm_rf(tmp_root);
+}
+
+PC_TEST_FORK(input_vfs, fs_storage_and_node_error_paths) {
+    char tmp_root[256], romfs_dir[256], err[256];
+    make_tmp_dir(tmp_root, sizeof tmp_root, "pc-fs-errors");
+    snprintf(romfs_dir, sizeof romfs_dir, "%s/romfs", tmp_root);
+    PC_EQ_INT(mkdir(romfs_dir, 0755), 0, "mkdir romfs");
+    char romfile[512];
+    snprintf(romfile, sizeof romfile, "%s/sample.bin", romfs_dir);
+    write_file_bytes(romfile, "abcdef", 6);
+    PC_ASSERT(fs_service_init(romfs_dir, err, sizeof err), err);
+
+    Service *fsp = fs_service_new();
+    IpcReq req = {.cmd = 200};
+    IpcResp resp = {0};
+    fsp->handler(fsp, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "OpenDataStorageByCurrentProcess");
+    Service *stor = resp.objects[0];
+
+    /* IStorage Read argument and RomFS read failures */
+    uint8_t rargs[16] = {0};
+    req = (IpcReq){.cmd = 0, .data = rargs, .data_size = 8};
+    resp = (IpcResp){0};
+    stor->handler(stor, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IStorage short Read args rejected");
+
+    req = (IpcReq){.cmd = 0, .data = rargs, .data_size = sizeof rargs};
+    resp = (IpcResp){0};
+    stor->handler(stor, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IStorage Read without B buffer rejected");
+
+    uint64_t bad_read[2] = {UINT64_MAX, 16};
+    uint8_t rbuf[16] = {0};
+    IpcBuf rb = {.addr = (uint64_t)(uintptr_t)rbuf, .size = sizeof rbuf};
+    req = (IpcReq){.cmd = 0, .data = (const uint8_t *)bad_read, .data_size = sizeof bad_read,
+                   .b = {rb}, .nb = 1};
+    resp = (IpcResp){0};
+    stor->handler(stor, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IStorage overflowing Read offset rejected");
+
+    req = (IpcReq){.cmd = 9};
+    resp = (IpcResp){0};
+    stor->handler(stor, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IStorage unknown cmd rejected");
+
+    free(stor->state);
+    free((void *)stor->name);
+    free(stor);
+
+    /* Ephemeral IFileSystem for node error testing */
+    setenv("TMPDIR", tmp_root, 1);
+    setenv("PAPERCUT_EPHEMERAL_SAVE", "1", 1);
+    req = (IpcReq){.cmd = 51};
+    resp = (IpcResp){0};
+    fsp->handler(fsp, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "OpenSaveDataFileSystem ephemeral");
+    Service *ifs = resp.objects[0];
+
+    const char *dir_p = "/dir";
+    IpcBuf xdir = {.addr = (uint64_t)(uintptr_t)dir_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 2, .x = {xdir}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateDirectory /dir");
+
+    /* 12-byte CreateFile payload places size at +4 (line with 12B compatibility). */
+    const char *short_p = "/dir/short.bin";
+    IpcBuf xshort = {.addr = (uint64_t)(uintptr_t)short_p, .size = FS_MAX_PATH};
+    uint8_t cf12[12] = {0};
+    int64_t short_size = 5;
+    memcpy(cf12 + 4, &short_size, sizeof short_size);
+    req = (IpcReq){.cmd = 0, .data = cf12, .data_size = sizeof cf12, .x = {xshort}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateFile 12-byte payload");
+
+    uint32_t ro_mode = 1;
+    req = (IpcReq){.cmd = 8, .data = (const uint8_t *)&ro_mode, .data_size = 4,
+                   .x = {xshort}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    Service *short_file = resp.objects[0];
+    req = (IpcReq){.cmd = 4};
+    resp = (IpcResp){0};
+    short_file->handler(short_file, &req, &resp);
+    int64_t short_got = 0;
+    memcpy(&short_got, resp.data, 8);
+    PC_EQ_INT(short_got, 5, "12-byte CreateFile size applied");
+    short_file->on_close(short_file);
+
+    /* Create a regular file and exercise IFile error branches */
+    const char *file_p = "/file.bin";
+    IpcBuf xfile = {.addr = (uint64_t)(uintptr_t)file_p, .size = FS_MAX_PATH};
+    uint8_t cf16[16] = {0};
+    int64_t file_size = 8;
+    memcpy(cf16 + 8, &file_size, sizeof file_size);
+    req = (IpcReq){.cmd = 0, .data = cf16, .data_size = sizeof cf16, .x = {xfile}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateFile /file.bin");
+
+    uint32_t rw_mode = 3;
+    req = (IpcReq){.cmd = 8, .data = (const uint8_t *)&rw_mode, .data_size = 4,
+                   .x = {xfile}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "OpenFile read-write");
+    Service *rw = resp.objects[0];
+
+    uint8_t rd_in[24] = {0};
+    int64_t neg_off = -1;
+    uint64_t io_sz = 4;
+    memcpy(rd_in + 8, &neg_off, sizeof neg_off);
+    memcpy(rd_in + 16, &io_sz, sizeof io_sz);
+    req = (IpcReq){.cmd = 0, .data = rd_in, .data_size = 8};
+    resp = (IpcResp){0};
+    rw->handler(rw, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IFile short Read args rejected");
+
+    req = (IpcReq){.cmd = 0, .data = rd_in, .data_size = sizeof rd_in};
+    resp = (IpcResp){0};
+    rw->handler(rw, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IFile Read without B buffer rejected");
+
+    IpcBuf ib = {.addr = (uint64_t)(uintptr_t)rbuf, .size = sizeof rbuf};
+    req = (IpcReq){.cmd = 0, .data = rd_in, .data_size = sizeof rd_in,
+                   .b = {ib}, .nb = 1};
+    resp = (IpcResp){0};
+    rw->handler(rw, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IFile Read negative offset rejected");
+
+    req = (IpcReq){.cmd = 1, .data = rd_in, .data_size = 8};
+    resp = (IpcResp){0};
+    rw->handler(rw, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IFile short Write args rejected");
+
+    req = (IpcReq){.cmd = 1, .data = rd_in, .data_size = sizeof rd_in};
+    resp = (IpcResp){0};
+    rw->handler(rw, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IFile Write without A buffer rejected");
+
+    IpcBuf ia = {.addr = (uint64_t)(uintptr_t)rbuf, .size = sizeof rbuf};
+    req = (IpcReq){.cmd = 1, .data = rd_in, .data_size = sizeof rd_in,
+                   .a = {ia}, .na = 1};
+    resp = (IpcResp){0};
+    rw->handler(rw, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IFile Write negative offset rejected");
+
+    int64_t sz8 = 8;
+    req = (IpcReq){.cmd = 3, .data = (const uint8_t *)&sz8, .data_size = 4};
+    resp = (IpcResp){0};
+    rw->handler(rw, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IFile short SetSize args rejected");
+
+    req = (IpcReq){.cmd = 6};
+    resp = (IpcResp){0};
+    rw->handler(rw, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IFile unknown cmd rejected");
+    rw->on_close(rw);
+
+    /* Opening a directory for write must fail */
+    req = (IpcReq){.cmd = 8, .data = (const uint8_t *)&rw_mode, .data_size = 4,
+                   .x = {xdir}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "OpenFile(write) on directory rejected");
+
+    /* IDirectory errors + OpenDirectory missing/non-directory */
+    uint32_t all_mode = 3;
+    req = (IpcReq){.cmd = 9, .data = (const uint8_t *)&all_mode, .data_size = 4,
+                   .x = {xdir}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "OpenDirectory /dir");
+    Service *dir = resp.objects[0];
+    req = (IpcReq){.cmd = 2};
+    resp = (IpcResp){0};
+    dir->handler(dir, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IDirectory unknown cmd rejected");
+    dir->on_close(dir);
+
+    const char *missing_p = "/missing";
+    IpcBuf xmiss = {.addr = (uint64_t)(uintptr_t)missing_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 9, .data = (const uint8_t *)&all_mode, .data_size = 4,
+                   .x = {xmiss}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_PATH_NOT_FOUND, "OpenDirectory missing rejected");
+
+    req = (IpcReq){.cmd = 9, .data = (const uint8_t *)&all_mode, .data_size = 4,
+                   .x = {xfile}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "OpenDirectory on file rejected");
+
+    /* Delete/cleanup/rename/query errors */
+    req = (IpcReq){.cmd = 1, .x = {xmiss}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_PATH_NOT_FOUND, "DeleteFile missing rejected");
+
+    req = (IpcReq){.cmd = 3, .x = {xmiss}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_PATH_NOT_FOUND, "DeleteDirectory missing rejected");
+
+    req = (IpcReq){.cmd = 4, .x = {xmiss}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_PATH_NOT_FOUND, "DeleteDirectoryRecursively missing rejected");
+
+    req = (IpcReq){.cmd = 13, .x = {xmiss}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_PATH_NOT_FOUND, "CleanDirectoryRecursively missing rejected");
+
+    req = (IpcReq){.cmd = 13, .x = {xfile}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "CleanDirectoryRecursively on file rejected");
+
+    const char *nonempty_p = "/nonempty";
+    IpcBuf xnonempty = {.addr = (uint64_t)(uintptr_t)nonempty_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 2, .x = {xnonempty}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateDirectory /nonempty");
+
+    const char *nested_file_p = "/nonempty/a.bin";
+    IpcBuf xnested = {.addr = (uint64_t)(uintptr_t)nested_file_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 0, .data = cf16, .data_size = sizeof cf16, .x = {xnested}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateFile /nonempty/a.bin");
+
+    req = (IpcReq){.cmd = 3, .x = {xnonempty}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "DeleteDirectory non-empty rejected");
+
+    const char *tree_p = "/tree";
+    IpcBuf xtree = {.addr = (uint64_t)(uintptr_t)tree_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 2, .x = {xtree}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateDirectory /tree");
+
+    const char *sub_p = "/tree/sub";
+    IpcBuf xsub = {.addr = (uint64_t)(uintptr_t)sub_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 2, .x = {xsub}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateDirectory /tree/sub");
+
+    const char *leaf_p = "/tree/sub/leaf.txt";
+    IpcBuf xleaf = {.addr = (uint64_t)(uintptr_t)leaf_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 0, .data = cf16, .data_size = sizeof cf16, .x = {xleaf}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateFile /tree/sub/leaf.txt");
+
+    req = (IpcReq){.cmd = 4, .x = {xtree}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "DeleteDirectoryRecursively /tree");
+    req = (IpcReq){.cmd = 7, .x = {xtree}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_PATH_NOT_FOUND, "deleted /tree no longer exists");
+
+    const char *clean_p = "/clean";
+    IpcBuf xclean = {.addr = (uint64_t)(uintptr_t)clean_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 2, .x = {xclean}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateDirectory /clean");
+
+    const char *clean_sub_p = "/clean/sub";
+    IpcBuf xclean_sub = {.addr = (uint64_t)(uintptr_t)clean_sub_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 2, .x = {xclean_sub}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateDirectory /clean/sub");
+
+    const char *clean_leaf_p = "/clean/sub/leaf.txt";
+    IpcBuf xclean_leaf = {.addr = (uint64_t)(uintptr_t)clean_leaf_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 0, .data = cf16, .data_size = sizeof cf16,
+                   .x = {xclean_leaf}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateFile /clean/sub/leaf.txt");
+
+    req = (IpcReq){.cmd = 13, .x = {xclean}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CleanDirectoryRecursively nested /clean");
+
+    req = (IpcReq){.cmd = 9, .data = (const uint8_t *)&all_mode, .data_size = 4,
+                   .x = {xclean}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "OpenDirectory cleaned /clean");
+    Service *clean_dir = resp.objects[0];
+    req = (IpcReq){.cmd = 1};
+    resp = (IpcResp){0};
+    clean_dir->handler(clean_dir, &req, &resp);
+    PC_EQ_INT(*(int64_t *)resp.data, 0, "cleaned directory has zero entries");
+    clean_dir->on_close(clean_dir);
+
+    /* Rename error branches */
+    const char *rename_dst_p = "/renamed";
+    IpcBuf xrename_dst = {.addr = (uint64_t)(uintptr_t)rename_dst_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 5, .x = {xmiss, xrename_dst}, .nx = 2};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_PATH_NOT_FOUND, "Rename missing source rejected");
+
+    req = (IpcReq){.cmd = 5, .x = {xfile}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "Rename without destination rejected");
+
+    const char *bad_dst_p = "/../escape";
+    IpcBuf xbad_dst = {.addr = (uint64_t)(uintptr_t)bad_dst_p, .size = FS_MAX_PATH};
+    req = (IpcReq){.cmd = 5, .x = {xfile, xbad_dst}, .nx = 2};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "Rename traversal destination rejected");
+
+    req = (IpcReq){.cmd = 5, .x = {xfile, xdir}, .nx = 2};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "Rename file onto directory rejected");
+
+    /* GetEntryType, QueryEntry, default command errors */
+    req = (IpcReq){.cmd = 7, .x = {xmiss}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_PATH_NOT_FOUND, "GetEntryType missing rejected");
+
+    req = (IpcReq){.cmd = 15, .x = {xdir}, .nx = 1};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "QueryEntry unsupported rejected");
+
+    req = (IpcReq){.cmd = 99};
+    resp = (IpcResp){0};
+    ifs->handler(ifs, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "IFileSystem unknown cmd rejected");
+
+    ifs->on_close(ifs);
+    free((void *)fsp->name);
+    free(fsp);
+    unsetenv("PAPERCUT_EPHEMERAL_SAVE");
+    rm_rf(tmp_root);
+}
+
+PC_TEST_FORK(input_vfs, fs_fsp_save_modes_and_resource_limits) {
+    char tmp_root[256];
+    make_tmp_dir(tmp_root, sizeof tmp_root, "pc-fs-fsp");
+    Service *fsp = fs_service_new();
+
+    /* No mounted RomFS -> storage open returns invalid argument. */
+    for (uint32_t cmd = 200; cmd <= 202; cmd++) {
+        IpcReq req = {.cmd = cmd};
+        IpcResp resp = {0};
+        fsp->handler(fsp, &req, &resp);
+        PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "storage open without RomFS rejected");
+    }
+
+    char blocker[512], nested[512];
+    snprintf(blocker, sizeof blocker, "%s/blocker", tmp_root);
+    write_file_bytes(blocker, "x", 1);
+    snprintf(nested, sizeof nested, "%s/blocker/child", tmp_root);
+
+    unsetenv("PAPERCUT_VIRTUAL_TIME");
+    unsetenv("PAPERCUT_PROBE");
+    unsetenv("PAPERCUT_EPHEMERAL_SAVE");
+    setenv("PAPERCUT_SAVE_DIR", nested, 1);
+    IpcReq req = {.cmd = 51};
+    IpcResp resp = {0};
+    fsp->handler(fsp, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_OUT_OF_RESOURCES, "OpenSaveData inside regular file fails");
+
+    /* Ephemeral save open fails when TMPDIR cannot host a temp dir. */
+    setenv("TMPDIR", blocker, 1);
+    setenv("PAPERCUT_EPHEMERAL_SAVE", "1", 1);
+    req = (IpcReq){.cmd = 51};
+    resp = (IpcResp){0};
+    fsp->handler(fsp, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_OUT_OF_RESOURCES, "ephemeral OpenSaveData with bad TMPDIR fails");
+
+    /* Ephemeral CreateSaveDataFileSystem is a no-op success. */
+    req = (IpcReq){.cmd = 22};
+    resp = (IpcResp){0};
+    fsp->handler(fsp, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "ephemeral CreateSaveDataFileSystem succeeds");
+    unsetenv("PAPERCUT_EPHEMERAL_SAVE");
+    setenv("TMPDIR", tmp_root, 1);
+
+    /* Overlong PAPERCUT_SAVE_DIR cannot fit root buffer */
+    char huge[4097];
+    memset(huge, 'a', 4096);
+    huge[4096] = '\0';
+    setenv("PAPERCUT_SAVE_DIR", huge, 1);
+    req = (IpcReq){.cmd = 22};
+    resp = (IpcResp){0};
+    fsp->handler(fsp, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_INVALID_ARGUMENT, "overlong save root rejected");
+
+    /* 16 distinct roots allowed, 17th reports FS_OUT_OF_RESOURCES */
+    for (int i = 0; i < 16; i++) {
+        char root[512];
+        snprintf(root, sizeof root, "%s/root%02d", tmp_root, i);
+        setenv("PAPERCUT_SAVE_DIR", root, 1);
+        req = (IpcReq){.cmd = 22};
+        resp = (IpcResp){0};
+        fsp->handler(fsp, &req, &resp);
+        PC_EQ_HEX(resp.result, 0, "CreateSaveDataFileSystem root under limit");
+    }
+    char overflow_root[512];
+    snprintf(overflow_root, sizeof overflow_root, "%s/overflow", tmp_root);
+    setenv("PAPERCUT_SAVE_DIR", overflow_root, 1);
+    req = (IpcReq){.cmd = 22};
+    resp = (IpcResp){0};
+    fsp->handler(fsp, &req, &resp);
+    PC_EQ_HEX(resp.result, FS_OUT_OF_RESOURCES, "17th CreateSaveDataFileSystem root rejected");
+
     free((void *)fsp->name);
     free(fsp);
     rm_rf(tmp_root);
