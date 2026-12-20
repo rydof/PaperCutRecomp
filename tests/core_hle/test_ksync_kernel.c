@@ -878,7 +878,15 @@ PC_TEST_FORK(core_hle, set_heap_size_requires_2mb_alignment) {
     Cpu c = {0};
     c.x[1] = 0x1000ull; /* 4 KiB: not 2 MiB aligned */
     rt_svc(&c, 0x01, 0);
-    PC_ASSERT(c.x[0] != R_OK_SVC, "SetHeapSize must reject unaligned 0x1000 size");
+    PC_EQ_HEX(c.x[0], R_INVALID_ENUM, "SetHeapSize must reject unaligned 0x1000 size with R_INVALID_ENUM");
+    PC_EQ_U64(kernel_heap_size(), 0, "unaligned reject leaves heap size unchanged");
+
+    /* The size limit is checked before alignment, so oversized + unaligned is OutOfResource. */
+    c.x[1] = HEAP_MAX + 0x1000ull;
+    rt_svc(&c, 0x01, 0);
+    PC_EQ_HEX(c.x[0], R_OUT_OF_RESOURCE,
+              "SetHeapSize > HEAP_MAX returns R_OUT_OF_RESOURCE even when unaligned");
+    PC_EQ_U64(kernel_heap_size(), 0, "oversized reject leaves heap size unchanged");
 }
 
 PC_TEST_FORK(core_hle, close_handle_rejects_invalid_and_double_close) {
