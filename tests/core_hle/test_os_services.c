@@ -556,6 +556,17 @@ PC_TEST(core_hle, os_set_rejects_unknown_and_missing_buffer) {
     PC_EQ_U64(get32(resp.data), 0, "sub-8B c buffer returns zero codes");
     PC_EQ_U64(resp.data_size, 4, "sub-8B c buffer returns count only");
     PC_EQ_HEX(codes[0], 0xCCu, "sub-8B c buffer untouched");
+
+    /* Registered "set" handler delegates to set_impl. */
+    Service *registered = service_lookup("set");
+    PC_ASSERT(registered != NULL && !registered->stub, "set service registered");
+    req = (IpcReq){.cmd = 1};
+    resp = (IpcResp){0};
+    registered->handler(registered, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "registered set handler succeeds");
+    PC_EQ_U64(resp.data_size, 0x40, "registered set handler stub payload");
+    free((void *)registered->name);
+    free(registered);
 }
 
 /* ------------------------------------------------------------------ nvdrv.c */
