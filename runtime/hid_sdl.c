@@ -198,8 +198,8 @@ static uint64_t action_to_hid_btn(int action) {
     case KA_R:            return HID_BTN_R;
     case KA_ZL:           return HID_BTN_ZL;
     case KA_ZR:           return HID_BTN_ZR;
-    case KA_SL:           return HID_BTN_LEFT_SL;
-    case KA_SR:           return HID_BTN_LEFT_SR;
+    case KA_SL:           return HID_BTN_LEFT_SL | HID_BTN_RIGHT_SL;
+    case KA_SR:           return HID_BTN_LEFT_SR | HID_BTN_RIGHT_SR;
     case KA_PLUS:         return HID_BTN_PLUS;
     case KA_MINUS:        return HID_BTN_MINUS;
     case KA_DPAD_UP:      return HID_BTN_UP;
@@ -231,6 +231,10 @@ static uint64_t map_gamepad_btn(Uint8 b) {
     case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:     return HID_BTN_RIGHT;
     case SDL_GAMEPAD_BUTTON_LEFT_STICK:     return HID_BTN_STICK_L;
     case SDL_GAMEPAD_BUTTON_RIGHT_STICK:    return HID_BTN_STICK_R;
+    case SDL_GAMEPAD_BUTTON_LEFT_PADDLE1:   return HID_BTN_LEFT_SL;
+    case SDL_GAMEPAD_BUTTON_LEFT_PADDLE2:   return HID_BTN_LEFT_SR;
+    case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1:  return HID_BTN_RIGHT_SR;
+    case SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2:  return HID_BTN_RIGHT_SL;
     default:                                return 0;
     }
 }

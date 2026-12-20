@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-HID-003
-LAST_RUN: 2026-12-20 BUG-HID-002 fixed
+NEXT_BUG: BUG-HID-004
+LAST_RUN: 2026-12-20 BUG-HID-003 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -36,7 +36,7 @@ LAST_RUN: 2026-12-20 BUG-HID-002 fixed
 - [x] BUG-AUDIO-006 unknown audio commands return error
 - [x] BUG-HID-001 disconnected players attr/battery zero
 - [x] BUG-HID-002 handheld inject syncs shmem
-- [ ] BUG-HID-003
+- [x] BUG-HID-003 SL/SR map both sides and paddles
 - [ ] BUG-HID-004
 - [ ] BUG-SAVE-001
 - [x] BUG-SAVE-002 save_editor load bounds

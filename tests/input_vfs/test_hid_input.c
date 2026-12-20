@@ -947,8 +947,7 @@ PC_TEST_FORK(input_vfs, bug_hid_002_handheld_inject_skips_shmem_sync) {
     PC_ASSERT(s_after > s_before, "handheld shmem sample should advance after hid_inject_npad_state(32, ...)");
 }
 
-PC_XFAIL(input_vfs, bug_hid_003_sl_sr_incomplete_mapping, "BUG-HID-003",
-         "hid_sdl.c KA_SL/KA_SR map only to LEFT_SL/LEFT_SR and map_gamepad_btn lacks SL/SR") {
+PC_TEST_FORK(input_vfs, bug_hid_003_sl_sr_incomplete_mapping) {
     unsetenv("PAPERCUT_HID_SCRIPT");
     unsetenv("PAPERCUT_HID_INJECT");
     settings_set_defaults();
