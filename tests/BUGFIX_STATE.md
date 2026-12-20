@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-DLC-003
-LAST_RUN: 2026-12-20 BUG-DLC-002 fixed
+NEXT_BUG: BUG-DLC-004
+LAST_RUN: 2026-12-20 BUG-DLC-003 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -45,7 +45,7 @@ LAST_RUN: 2026-12-20 BUG-DLC-002 fixed
 - [x] BUG-FS-003 recursive dir delete/clean implemented
 - [x] BUG-DLC-001 am display version from gamelib
 - [x] BUG-DLC-002 expose patch and AOC storage
-- [ ] BUG-DLC-003
+- [x] BUG-DLC-003 isolate save dirs by attribute
 - [ ] BUG-DLC-004
 - [ ] BUG-DLC-005
 - [x] BUG-INT-001 parse ACI0 program id from npdm

@@ -499,7 +499,17 @@ static bool persistent_save_root(char *out, size_t out_size) {
 // fsp-srv cmd 51 OpenSaveDataFileSystem:
 //   in: { u8 save_data_space_id; u8 pad[7]; FsSaveDataAttribute attr (0x40); ... }
 //   out: Result + one IFileSystem object.
-static Service *open_save_data_file_system(void) {
+static uint64_t save_attr_hash(const uint8_t *data, size_t size) {
+    size_t n = size < 8 + 0x40 ? size : 8 + 0x40;
+    uint64_t hash = 1469598103934665603ull;
+    for (size_t i = 0; i < n; i++) {
+        hash ^= data[i];
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
+
+static Service *open_save_data_file_system(const uint8_t *data, size_t data_size) {
     SaveFs *fs = calloc(1, sizeof *fs);
     if (!fs) return NULL;
     bool ephemeral = env_is_one("PAPERCUT_VIRTUAL_TIME") ||
@@ -511,10 +521,22 @@ static Service *open_save_data_file_system(void) {
         snprintf(fs->root, sizeof fs->root, "%s/papercut-save-XXXXXX", tmp);
         if (!mkdtemp(fs->root)) { free(fs); return NULL; }
     } else {
-        const char *dir = getenv("PAPERCUT_SAVE_DIR");
-        if (!dir || !*dir) dir = g_settings.save_dir;
-        if (!dir || !*dir) dir = "save";
-        snprintf(fs->root, sizeof fs->root, "%s", dir);
+        char root[SAVEFS_PATH_MAX];
+        if (!persistent_save_root(root, sizeof root)) { free(fs); return NULL; }
+        bool has_attr = false;
+        if (data && data_size > 0) {
+            size_t n = data_size < 8 + 0x40 ? data_size : 8 + 0x40;
+            for (size_t i = 0; i < n; i++) {
+                if (data[i] != 0) { has_attr = true; break; }
+            }
+        }
+        if (has_attr) {
+            uint64_t hash = save_attr_hash(data, data_size);
+            snprintf(fs->root, sizeof fs->root, "%s/save-%016llx", root,
+                     (unsigned long long)hash);
+        } else {
+            snprintf(fs->root, sizeof fs->root, "%s", root);
+        }
         if (!mkdir_recursive(fs->root)) { free(fs); return NULL; }
     }
     Service *object = service_new("IFileSystem", save_fs_handler, fs);
@@ -559,7 +581,7 @@ static void fsp_srv_impl(Service *s, IpcReq *req, IpcResp *resp) {
         break;
     }
     case 51: {  // OpenSaveDataFileSystem(space_id, attr) -> IFileSystem
-        Service *object = open_save_data_file_system();
+        Service *object = open_save_data_file_system(req->data, req->data_size);
         if (!object) { resp->result = FS_OUT_OF_RESOURCES; break; }
         ipc_return_object(resp, object);
         break;

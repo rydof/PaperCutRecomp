@@ -235,8 +235,7 @@ PC_TEST_FORK(input_vfs, bug_dlc_002_fsp_lacks_patch_and_aoc_storage) {
     PC_EQ_HEX(resp201.result, 0, "OpenDataStorageByDataId should succeed for AOC DLC");
 }
 
-PC_XFAIL(input_vfs, bug_dlc_003_save_open_ignores_attribute, "BUG-DLC-003",
-         "fsp-srv cmd 51 (OpenSaveDataFileSystem) ignores FsSaveDataAttribute so users/titles alias same dir") {
+PC_TEST_FORK(input_vfs, bug_dlc_003_save_open_ignores_attribute) {
     char save_root[256] = "/tmp/pc-dlc-save-XXXXXX";
     PC_ASSERT(mkdtemp(save_root) != NULL, "mkdtemp");
     setenv("PAPERCUT_SAVE_DIR", save_root, 1);
