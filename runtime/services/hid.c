@@ -229,7 +229,7 @@ int hid_inject_npad_state(uint64_t id, uint64_t sample, uint64_t now_ms, void *s
     trace_note("hid-npad-state", sample, id, g_hid_state_dbg);
     // Keep shared memory in sync with HLE polling so the game's shared-memory
     // read path sees strictly increasing samples and current buttons.
-    if (g_hid_shmem && (id == 0 || id == 8)) {
+    if (g_hid_shmem && (id == 0 || id == 8 || id == 32)) {
         hid_shmem_update_locked(g_hid_frame ? g_hid_frame : 1, hid_frame_now_ms());
     }
     return 1;

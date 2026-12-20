@@ -928,8 +928,7 @@ PC_TEST_FORK(input_vfs, bug_hid_001_disconnected_player_attr_and_battery) {
     PC_EQ_INT(batt, 0, "disconnected player must have battery=0");
 }
 
-PC_XFAIL(input_vfs, bug_hid_002_handheld_inject_skips_shmem_sync, "BUG-HID-002",
-         "hid_inject_npad_state(32, ...) accepts handheld id 32 but shmem sync only checks id==0 || id==8") {
+PC_TEST_FORK(input_vfs, bug_hid_002_handheld_inject_skips_shmem_sync) {
     setenv("PAPERCUT_HID_INJECT", "1", 1);
     setenv("PAPERCUT_HID_BUTTONS", "1", 1);
     uint8_t *shmem = alloc_and_map_shmem();
