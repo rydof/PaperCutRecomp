@@ -254,6 +254,238 @@ PC_TEST_FORK(core_hle, os_am_applet_apm_lm) {
     PC_EQ_U64(resp.result, 0, "lm TLV packet logged cleanly");
 }
 
+PC_TEST_FORK(core_hle, os_am_unhandled_and_error_paths) {
+    reset_test_handles();
+    Service *oe = service_lookup("appletOE");
+    PC_ASSERT(oe != NULL && !oe->stub, "appletOE registered");
+
+    /* Unknown appletOE command */
+    IpcReq req = {.cmd = 77};
+    IpcResp resp = {0};
+    oe->handler(oe, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "appletOE unknown cmd logs once and succeeds");
+
+    req = (IpcReq){.cmd = 0};
+    resp = (IpcResp){0};
+    oe->handler(oe, &req, &resp);
+    Service *proxy = resp.objects[0];
+
+    /* Unhandled proxy cmd + generic_ok */
+    req = (IpcReq){.cmd = 99};
+    resp = (IpcResp){0};
+    proxy->handler(proxy, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "proxy unknown cmd succeeds");
+
+    req = (IpcReq){.cmd = 3};
+    resp = (IpcResp){0};
+    proxy->handler(proxy, &req, &resp);
+    Service *audio = resp.objects[0];
+    req = (IpcReq){.cmd = 55};
+    resp = (IpcResp){0};
+    audio->handler(audio, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "IAudioController generic_ok result");
+    PC_EQ_U64(resp.data_size, 0x10, "IAudioController generic_ok 0x10 bytes");
+
+    /* CSG / SC / WC unhandled defaults */
+    req = (IpcReq){.cmd = 0};
+    resp = (IpcResp){0};
+    proxy->handler(proxy, &req, &resp);
+    Service *csg = resp.objects[0];
+    req = (IpcReq){.cmd = 77};
+    resp = (IpcResp){0};
+    csg->handler(csg, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "ICommonStateGetter unknown cmd succeeds");
+
+    req = (IpcReq){.cmd = 1};
+    resp = (IpcResp){0};
+    proxy->handler(proxy, &req, &resp);
+    Service *sc = resp.objects[0];
+    req = (IpcReq){.cmd = 77};
+    resp = (IpcResp){0};
+    sc->handler(sc, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "ISelfController unknown cmd succeeds");
+
+    req = (IpcReq){.cmd = 2};
+    resp = (IpcResp){0};
+    proxy->handler(proxy, &req, &resp);
+    Service *wc = resp.objects[0];
+    req = (IpcReq){.cmd = 77};
+    resp = (IpcResp){0};
+    wc->handler(wc, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "IWindowController unknown cmd succeeds");
+
+    /* Library applet creator/accessor */
+    req = (IpcReq){.cmd = 11};
+    resp = (IpcResp){0};
+    proxy->handler(proxy, &req, &resp);
+    Service *creator = resp.objects[0];
+    req = (IpcReq){.cmd = 77};
+    resp = (IpcResp){0};
+    creator->handler(creator, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "ILibraryAppletCreator unknown cmd succeeds");
+
+    req = (IpcReq){.cmd = 0};
+    resp = (IpcResp){0};
+    creator->handler(creator, &req, &resp);
+    Service *applet = resp.objects[0];
+    req = (IpcReq){.cmd = 0};
+    resp = (IpcResp){0};
+    applet->handler(applet, &req, &resp);
+    PC_EQ_INT(resp.ncopy, 1, "applet state event copy handle");
+    req = (IpcReq){.cmd = 1};
+    resp = (IpcResp){0};
+    applet->handler(applet, &req, &resp);
+    PC_EQ_U64(resp.data[0], 1, "applet IsCompleted == true");
+    req = (IpcReq){.cmd = 2};
+    resp = (IpcResp){0};
+    applet->handler(applet, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "applet Start");
+    req = (IpcReq){.cmd = 3};
+    resp = (IpcResp){0};
+    applet->handler(applet, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "applet RequestExit");
+    req = (IpcReq){.cmd = 4};
+    resp = (IpcResp){0};
+    applet->handler(applet, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "applet Terminate");
+    req = (IpcReq){.cmd = 77};
+    resp = (IpcResp){0};
+    applet->handler(applet, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "applet unknown cmd succeeds");
+
+    /* IApplicationFunctions error/unknown paths */
+    req = (IpcReq){.cmd = 20};
+    resp = (IpcResp){0};
+    proxy->handler(proxy, &req, &resp);
+    Service *af = resp.objects[0];
+    uint32_t wrong_kind = 1;
+    req = (IpcReq){.cmd = 1, .data = (const uint8_t *)&wrong_kind, .data_size = 4};
+    resp = (IpcResp){0};
+    af->handler(af, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 2), "PopLaunchParameter(non-2) returns AM_NO_DATA");
+
+    uint32_t kind = 2;
+    req = (IpcReq){.cmd = 1, .data = (const uint8_t *)&kind, .data_size = 4};
+    resp = (IpcResp){0};
+    af->handler(af, &req, &resp);
+    Service *storage = resp.objects[0];
+
+    req = (IpcReq){.cmd = 77};
+    resp = (IpcResp){0};
+    af->handler(af, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "IApplicationFunctions unknown cmd succeeds");
+
+    /* IStorage non-Open cmd logs and storage accessor error branches */
+    req = (IpcReq){.cmd = 5};
+    resp = (IpcResp){0};
+    storage->handler(storage, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "IStorage non-Open cmd succeeds");
+
+    req = (IpcReq){.cmd = 0};
+    resp = (IpcResp){0};
+    storage->handler(storage, &req, &resp);
+    Service *acc = resp.objects[0];
+
+    int64_t neg = -1;
+    req = (IpcReq){.cmd = 10, .data = (const uint8_t *)&neg, .data_size = 8};
+    resp = (IpcResp){0};
+    acc->handler(acc, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "accessor Write missing buffer rejected");
+
+    int64_t off = 0;
+    uint8_t buf[4] = {0};
+    req = (IpcReq){.cmd = 10, .data = (const uint8_t *)&neg, .data_size = 8,
+                   .a = {{(uint64_t)(uintptr_t)buf, sizeof buf}}, .na = 1};
+    resp = (IpcResp){0};
+    acc->handler(acc, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "accessor Write negative offset rejected");
+
+    int64_t too_far = 0x89;
+    req = (IpcReq){.cmd = 10, .data = (const uint8_t *)&too_far, .data_size = 8,
+                   .a = {{(uint64_t)(uintptr_t)buf, sizeof buf}}, .na = 1};
+    resp = (IpcResp){0};
+    acc->handler(acc, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "accessor Write past end rejected");
+
+    req = (IpcReq){.cmd = 10, .data = (const uint8_t *)&off, .data_size = 8,
+                   .a = {{0, sizeof buf}}, .na = 1};
+    resp = (IpcResp){0};
+    acc->handler(acc, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "accessor Write null addr rejected");
+
+    req = (IpcReq){.cmd = 11, .data = (const uint8_t *)&off, .data_size = 8};
+    resp = (IpcResp){0};
+    acc->handler(acc, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "accessor Read missing buffer rejected");
+
+    req = (IpcReq){.cmd = 11, .data = (const uint8_t *)&neg, .data_size = 8,
+                   .b = {{(uint64_t)(uintptr_t)buf, sizeof buf}}, .nb = 1};
+    resp = (IpcResp){0};
+    acc->handler(acc, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "accessor Read negative offset rejected");
+
+    req = (IpcReq){.cmd = 11, .data = (const uint8_t *)&too_far, .data_size = 8,
+                   .b = {{(uint64_t)(uintptr_t)buf, sizeof buf}}, .nb = 1};
+    resp = (IpcResp){0};
+    acc->handler(acc, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "accessor Read past end rejected");
+
+    req = (IpcReq){.cmd = 11, .data = (const uint8_t *)&off, .data_size = 8,
+                   .b = {{0, sizeof buf}}, .nb = 1};
+    resp = (IpcResp){0};
+    acc->handler(acc, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "accessor Read null addr rejected");
+
+    req = (IpcReq){.cmd = 77};
+    resp = (IpcResp){0};
+    acc->handler(acc, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "accessor unknown cmd succeeds");
+
+    /* lm logger argument validation */
+    Service *lm = service_lookup("lm");
+    req = (IpcReq){.cmd = 0};
+    resp = (IpcResp){0};
+    lm->handler(lm, &req, &resp);
+    Service *logger = resp.objects[0];
+    req = (IpcReq){.cmd = 1};
+    resp = (IpcResp){0};
+    logger->handler(logger, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "lm non-zero cmd rejected");
+
+    req = (IpcReq){.cmd = 0};
+    resp = (IpcResp){0};
+    logger->handler(logger, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "lm missing A buffer rejected");
+
+    uint8_t small[0x10] = {0};
+    req = (IpcReq){.cmd = 0, .a = {{(uint64_t)(uintptr_t)small, sizeof small}}, .na = 1};
+    resp = (IpcResp){0};
+    logger->handler(logger, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "lm short packet rejected");
+
+    uint8_t trunc[0x20] = {0};
+    trunc[0x18] = 2;
+    trunc[0x19] = 0x40;  /* TLV claims past end */
+    req = (IpcReq){.cmd = 0, .a = {{(uint64_t)(uintptr_t)trunc, sizeof trunc}}, .na = 1};
+    resp = (IpcResp){0};
+    logger->handler(logger, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "lm truncated TLV handled cleanly");
+
+    /* Minimal registered boot-time services */
+    static const char *const minimal[] = {"time:u", "nifm:u", "bsd:u"};
+    for (size_t i = 0; i < sizeof minimal / sizeof minimal[0]; i++) {
+        Service *ms = service_lookup(minimal[i]);
+        PC_ASSERT(ms != NULL && !ms->stub, minimal[i]);
+        req = (IpcReq){.cmd = 123};
+        resp = (IpcResp){0};
+        ms->handler(ms, &req, &resp);
+        PC_EQ_HEX(resp.result, 0, "minimal service result");
+        PC_EQ_U64(resp.data_size, 0x40, "minimal service 0x40 stub payload");
+        free((void *)ms->name);
+        free(ms);
+    }
+}
+
 /* ------------------------------------------------------------------ set.c */
 
 PC_TEST(core_hle, os_set_language_codes) {
@@ -285,6 +517,45 @@ PC_TEST(core_hle, os_set_language_codes) {
     svc.handler(&svc, &req, &resp);
     PC_EQ_U64(get32(resp.data), 2, "count=2");
     PC_EQ_HEX(codes[16], 0x55u, "did not overwrite element 2");
+}
+
+PC_TEST(core_hle, os_set_rejects_unknown_and_missing_buffer) {
+    Service svc = {.name = "set", .handler = set_impl};
+
+    IpcReq req = {.cmd = 0};
+    IpcResp resp = {0};
+    svc.handler(&svc, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "set cmd 0 rejected");
+    PC_EQ_U64(resp.data_size, 0, "unknown command emits no payload");
+
+    req = (IpcReq){.cmd = 99};
+    resp = (IpcResp){0};
+    svc.handler(&svc, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "set cmd 99 rejected");
+
+    /* cmd 1 without C buffer takes documented stub reply */
+    req = (IpcReq){.cmd = 1};
+    resp = (IpcResp){0};
+    svc.handler(&svc, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "cmd 1 no buffer succeeds");
+    PC_EQ_U64(resp.data_size, 0x40, "cmd 1 no buffer returns 0x40-byte stub");
+
+    uint8_t codes[16];
+    memset(codes, 0xCC, sizeof codes);
+    req = (IpcReq){.cmd = 1, .c = {{0, sizeof codes}}, .nc = 1};
+    resp = (IpcResp){0};
+    svc.handler(&svc, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "cmd 1 null c-buffer address succeeds");
+    PC_EQ_U64(resp.data_size, 0x40, "cmd 1 null c-buffer address returns stub");
+
+    /* C buffer smaller than one 8-byte LanguageCode -> zero codes, no write */
+    req = (IpcReq){.cmd = 1, .c = {{(uint64_t)(uintptr_t)codes, 7}}, .nc = 1};
+    resp = (IpcResp){0};
+    svc.handler(&svc, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "sub-8B c buffer succeeds");
+    PC_EQ_U64(get32(resp.data), 0, "sub-8B c buffer returns zero codes");
+    PC_EQ_U64(resp.data_size, 4, "sub-8B c buffer returns count only");
+    PC_EQ_HEX(codes[0], 0xCCu, "sub-8B c buffer untouched");
 }
 
 /* ------------------------------------------------------------------ nvdrv.c */
@@ -482,6 +753,85 @@ PC_TEST(core_hle, os_vi_manager_display_layer_and_resolution) {
     PC_EQ_INT(resp.nobjects, 1, "GetDisplayServiceWithProxyNameExchange");
     free((void *)resp.objects[0]->name);
     free(resp.objects[0]);
+
+    free((void *)disp->name);
+    free(disp);
+    free((void *)vim->name);
+    free(vim);
+}
+
+PC_TEST(core_hle, os_vi_invalid_arguments_and_stub_dispatch) {
+    Service *vim = vi_manager_service_new();
+    PC_ASSERT(vim != NULL, "vi_manager_service_new");
+
+    IpcReq req = {.cmd = 1};
+    IpcResp resp = {0};
+    vim->handler(vim, &req, &resp);
+    Service *disp = resp.objects[0];
+
+    /* Invalid OpenDisplay: short name and wrong name */
+    uint8_t shortname[7] = {'D', 'e', 'f', 'a', 'u', 'l', 't'};
+    req = (IpcReq){.cmd = 1010, .data = shortname, .data_size = sizeof shortname};
+    resp = (IpcResp){0};
+    disp->handler(disp, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(2, 6001), "OpenDisplay short name rejected");
+
+    uint8_t badname[8] = {'N', 'o', 't', 'D', 'e', 'f', 'a', 'u'};
+    req = (IpcReq){.cmd = 1010, .data = badname, .data_size = sizeof badname};
+    resp = (IpcResp){0};
+    disp->handler(disp, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(2, 6001), "OpenDisplay non-default rejected");
+
+    /* Invalid OpenLayer argument/buffer variants */
+    uint8_t args[0x50] = {0};
+    memcpy(args, "Default", 8);
+    uint8_t parcel[0x80];
+    memset(parcel, 0xA5, sizeof parcel);
+
+    req = (IpcReq){.cmd = 2020, .data = args, .data_size = 0x4f,
+                   .b = {{(uint64_t)(uintptr_t)parcel, sizeof parcel}}, .nb = 1};
+    resp = (IpcResp){0};
+    disp->handler(disp, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(2, 6001), "OpenLayer short payload rejected");
+    PC_EQ_HEX(parcel[0], 0xA5u, "OpenLayer short payload writes nothing");
+
+    uint8_t badargs[0x50] = {0};
+    memcpy(badargs, "NotDefault", 10);
+    req = (IpcReq){.cmd = 2020, .data = badargs, .data_size = sizeof badargs,
+                   .b = {{(uint64_t)(uintptr_t)parcel, sizeof parcel}}, .nb = 1};
+    resp = (IpcResp){0};
+    disp->handler(disp, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(2, 6001), "OpenLayer non-default rejected");
+
+    req = (IpcReq){.cmd = 2020, .data = args, .data_size = sizeof args};
+    resp = (IpcResp){0};
+    disp->handler(disp, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(2, 6001), "OpenLayer without B buffer rejected");
+
+    req = (IpcReq){.cmd = 2020, .data = args, .data_size = sizeof args,
+                   .b = {{(uint64_t)(uintptr_t)parcel, 59}}, .nb = 1};
+    resp = (IpcResp){0};
+    disp->handler(disp, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(2, 6001), "OpenLayer undersized B buffer rejected");
+
+    req = (IpcReq){.cmd = 2020, .data = args, .data_size = sizeof args,
+                   .b = {{0, sizeof parcel}}, .nb = 1};
+    resp = (IpcResp){0};
+    disp->handler(disp, &req, &resp);
+    PC_EQ_HEX(resp.result, MAKE_RESULT(2, 6001), "OpenLayer null B buffer address rejected");
+
+    /* Unknown display & manager cmds keep stub behavior */
+    req = (IpcReq){.cmd = 999};
+    resp = (IpcResp){0};
+    disp->handler(disp, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "display unknown cmd succeeds as stub");
+    PC_EQ_U64(resp.data_size, 0x40, "display unknown cmd returns 0x40 stub");
+
+    req = (IpcReq){.cmd = 999};
+    resp = (IpcResp){0};
+    vim->handler(vim, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "vi:m unknown cmd succeeds as stub");
+    PC_EQ_U64(resp.data_size, 0x40, "vi:m unknown cmd returns 0x40 stub");
 
     free((void *)disp->name);
     free(disp);
@@ -708,6 +1058,35 @@ PC_TEST_FORK(core_hle, vi_u_and_vi_s_not_silent_zero_stubs) {
     viu->handler(viu, &req, &resp);
     PC_ASSERT(resp.nobjects > 0 || resp.result != 0,
               "vi:u GetDisplayService must return IApplicationDisplayService or error");
+}
+
+PC_TEST_FORK(core_hle, vi_registered_services_return_display_service) {
+    static const char *const names[] = {"vi:m", "vi:u", "vi:s"};
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+        Service *svc = service_lookup(names[i]);
+        PC_ASSERT(svc != NULL && !svc->stub, names[i]);
+        IpcReq req = {.cmd = 1};
+        IpcResp resp = {0};
+        svc->handler(svc, &req, &resp);
+        PC_EQ_HEX(resp.result, 0, "GetDisplayService result");
+        PC_EQ_INT(resp.nobjects, 1, "GetDisplayService returns display object");
+        if (resp.nobjects == 1) {
+            free((void *)resp.objects[0]->name);
+            free(resp.objects[0]);
+        }
+        free((void *)svc->name);
+        free(svc);
+    }
+
+    Service *vis = service_lookup("vi:s");
+    PC_ASSERT(vis != NULL, "vi:s registered");
+    IpcReq req = {.cmd = 77};
+    IpcResp resp = {0};
+    vis->handler(vis, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "vi:s unknown cmd stub result");
+    PC_EQ_U64(resp.data_size, 0x40, "vi:s unknown cmd 0x40 stub payload");
+    free((void *)vis->name);
+    free(vis);
 }
 
 PC_TEST_FORK(core_hle, binder_queue_buffer_returns_zero) {
