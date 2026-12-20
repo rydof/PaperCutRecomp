@@ -9,6 +9,7 @@
 #include <sys/mman.h>
 
 #include "runtime/dispatch.h"
+#include "runtime/gamelib.h"
 #include "runtime/hle.h"
 #include "runtime/ipc.h"
 #include "runtime/kernel.h"
@@ -39,6 +40,10 @@ const char *loader_symbol_at(uint64_t addr, uint64_t *offset) {
     if (offset) *offset = 0;
     return NULL;
 }
+const PcGameTables *gamelib_tables(void) {
+    return NULL;
+}
+
 bool real_frame_write_png(const char *path, const uint8_t *rgba, unsigned width, unsigned height) {
     (void)path; (void)rgba; (void)width; (void)height;
     return false;
