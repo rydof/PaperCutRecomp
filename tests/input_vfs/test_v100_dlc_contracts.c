@@ -330,8 +330,7 @@ PC_TEST_FORK(input_vfs, bug_dlc_004_hid_style_set_hardcoded_joydual) {
     PC_EQ_HEX(shmem_style0, HID_STYLE_JOYLEFT, "shmem slot 0 StyleSet should reflect SetSupportedNpadStyleSet/Single");
 }
 
-PC_XFAIL(input_vfs, bug_dlc_005_save_load_ignores_version_bin, "BUG-DLC-005",
-         "save_editor_load ignores version.bin completely (no schema/version check for Plus/Random Shapes)") {
+PC_TEST_FORK(input_vfs, bug_dlc_005_save_load_ignores_version_bin) {
     char dir[256] = "/tmp/pc-dlc-savever-XXXXXX";
     PC_ASSERT(mkdtemp(dir) != NULL, "mkdtemp");
 

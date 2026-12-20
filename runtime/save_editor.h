@@ -41,7 +41,7 @@ void save_editor_init_default(SnipperSaveData *data);
 // Returns true on success, false if missing or invalid.
 bool save_editor_load(const char *dir, SnipperSaveData *data);
 
-// Atomically write version.bin (8-byte BE int64=14) and save.bin (MS-NRBF
+// Atomically write version.bin (4-byte BE int32=14) and save.bin (MS-NRBF
 // ProgressStruct) into `dir` using .tmp + rename.
 bool save_editor_save(const char *dir, const SnipperSaveData *data);
 

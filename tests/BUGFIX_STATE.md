@@ -1,7 +1,7 @@
 # BUGFIX RESUME STATE
 
-NEXT_BUG: BUG-DLC-005
-LAST_RUN: 2026-12-20 BUG-DLC-004 fixed
+NEXT_BUG: NONE
+LAST_RUN: 2026-12-20 BUG-DLC-005 fixed
 
 ## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
@@ -47,7 +47,7 @@ LAST_RUN: 2026-12-20 BUG-DLC-004 fixed
 - [x] BUG-DLC-002 expose patch and AOC storage
 - [x] BUG-DLC-003 isolate save dirs by attribute
 - [x] BUG-DLC-004 track HID style/hold/assignment
-- [ ] BUG-DLC-005
+- [x] BUG-DLC-005 validate save schema version.bin
 - [x] BUG-INT-001 parse ACI0 program id from npdm
 - [x] BUG-INT-002 register time/nifm/bsd boot services
 - [x] BUG-INT-003 domain root close no UAF

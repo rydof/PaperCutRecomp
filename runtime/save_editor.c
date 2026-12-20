@@ -11,6 +11,7 @@
 #include "compat/settings.h"
 
 #define SAVE_PATH_MAX 4096
+#define SAVE_SCHEMA_VERSION 14u
 
 typedef struct {
     int world_idx;
@@ -264,7 +265,32 @@ static bool in_bounds(const uint8_t *s, size_t slen, const uint8_t *p, size_t n)
     return (size_t)(end - a) >= n;
 }
 
+static bool save_version_valid(const char *dir) {
+    char path[SAVE_PATH_MAX];
+    if (snprintf(path, sizeof path, "%s/version.bin", dir) >= (int)sizeof path) {
+        return false;
+    }
+    FILE *vf = fopen(path, "rb");
+    if (!vf) return false;
+    bool ok = false;
+    uint8_t ver[4];
+    if (fseek(vf, 0, SEEK_END) == 0) {
+        long size = ftell(vf);
+        if (size == 4 && fseek(vf, 0, SEEK_SET) == 0 &&
+            fread(ver, 1, sizeof ver, vf) == sizeof ver) {
+            uint32_t version = ((uint32_t)ver[0] << 24) |
+                               ((uint32_t)ver[1] << 16) |
+                               ((uint32_t)ver[2] << 8) |
+                               (uint32_t)ver[3];
+            ok = version == SAVE_SCHEMA_VERSION;
+        }
+    }
+    fclose(vf);
+    return ok;
+}
+
 bool save_editor_load(const char *dir, SnipperSaveData *data) {
+    if (!save_version_valid(dir)) return false;
     char path[SAVE_PATH_MAX];
     if (snprintf(path, sizeof path, "%s/save.bin", dir) >= (int)sizeof path) {
         return false;
