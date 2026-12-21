@@ -1167,8 +1167,10 @@ static void svc_entry(Cpu *c, uint32_t imm, uint64_t pc) {
     if (!svc_trace_on) return svc_impl(c, imm, pc);
     uint64_t in[4] = {c->x[0], c->x[1], c->x[2], c->x[3]};
     svc_impl(c, imm, pc);
-    LOG("[svc] %02x(%llx, %llx, %llx, %llx) -> %llx %llx %llx  @%llx\n", imm, in[0], in[1], in[2], in[3], c->x[0],
-        c->x[1], c->x[2], pc);
+    LOG("[svc] %02x(%llx, %llx, %llx, %llx) -> %llx %llx %llx  @%llx\n", imm, (unsigned long long)in[0],
+        (unsigned long long)in[1], (unsigned long long)in[2], (unsigned long long)in[3],
+        (unsigned long long)c->x[0], (unsigned long long)c->x[1], (unsigned long long)c->x[2],
+        (unsigned long long)pc);
 }
 
 void backend_heap_set(uint64_t size);  // renderer: the game set its heap's size (runtime/nvn)
@@ -1240,7 +1242,8 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
     case 0x08: {  // CreateThread(_, entry, arg, stack_top, prio, core)
         KThread *t = thread_new(x[1], x[2], x[3], (int)x[4], (int)(int32_t)x[5]);
         t->handle = kernel_new_handle(&t->obj);
-        LOG("[kernel] CreateThread entry=%llx stack=%llx prio=%d core %d -> %x\n", x[1], x[3], (int)x[4], (int)(int32_t)x[5],
+        LOG("[kernel] CreateThread entry=%llx stack=%llx prio=%d core %d -> %x\n",
+            (unsigned long long)x[1], (unsigned long long)x[3], (int)x[4], (int)(int32_t)x[5],
             t->handle);
         x[0] = R_OK;
         x[1] = t->handle;
@@ -1401,8 +1404,9 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         break;
     }
     case 0x26:  // Break
-        if (x[0] & 0x80000000u) { LOG("[kernel] Break notification %llx\n", x[0]); x[0] = R_OK; break; }
-        FATAL("svcBreak(reason=%llx, info=%llx, size=%llx) at %llx\n", x[0], x[1], x[2], pc);
+        if (x[0] & 0x80000000u) { LOG("[kernel] Break notification %llx\n", (unsigned long long)x[0]); x[0] = R_OK; break; }
+        FATAL("svcBreak(reason=%llx, info=%llx, size=%llx) at %llx\n", (unsigned long long)x[0],
+              (unsigned long long)x[1], (unsigned long long)x[2], (unsigned long long)pc);
     case 0x27: debug_string(x[0], x[1]); x[0] = R_OK; break;
     case 0x29: {  // GetInfo(_, id0, handle, id1)
         uint32_t id0 = (uint32_t)x[1];
@@ -1431,7 +1435,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         // nn::os::SetDyingMessageRegion stores its dying-message pointer at +0x1c0 there.
         case 20: v = TLS_BASE + TLS_SIZE - 0x1000; break;
         case 28: v = 0; break;  // AliasRegionExtraSize (HOS 18+; BOTW 1.8.2's SDK asks): none
-        default: r = R_INVALID_ENUM; LOG("[kernel] GetInfo unknown id %u/%llu\n", id0, x[3]);
+        default: r = R_INVALID_ENUM; LOG("[kernel] GetInfo unknown id %u/%llu\n", id0, (unsigned long long)x[3]);
         }
         x[0] = r;
         x[1] = v;
@@ -1527,7 +1531,8 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
     default:
         kernel_trace_context();
         trace_svc(imm, 0, true);
-        FATAL("unimplemented svc 0x%x at %llx (x0=%llx x1=%llx x2=%llx)\n", imm, pc, x[0], x[1], x[2]);
+        FATAL("unimplemented svc 0x%x at %llx (x0=%llx x1=%llx x2=%llx)\n", imm, (unsigned long long)pc,
+              (unsigned long long)x[0], (unsigned long long)x[1], (unsigned long long)x[2]);
     }
 }
 

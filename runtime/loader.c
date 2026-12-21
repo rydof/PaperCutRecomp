@@ -57,8 +57,8 @@ static void load_nso(Module *m, const char *path, const PcGameModule *lm) {
               path, id, lm->build_id);
     uint64_t base = lm->base, size = lm->size;
     if (base < MAIN_BASE || base + size > MODULES_END || size > MODULES_END)
-        FATAL("%s: the game code puts it at %llx-%llx, outside the module area %llx-%llx\n", m->name, base,
-              base + size, MAIN_BASE, MODULES_END);
+        FATAL("%s: the game code puts it at %llx-%llx, outside the module area %llx-%llx\n", m->name,
+              (unsigned long long)base, (unsigned long long)(base + size), MAIN_BASE, MODULES_END);
     uint32_t flags = *(uint32_t *)(raw + 0xC);
     uint32_t seg[3][3];  // file_off, mem_off, size
     for (int i = 0; i < 3; i++) memcpy(seg[i], raw + 0x10 + i * 0x10, 12);
@@ -103,7 +103,8 @@ static void load_nso(Module *m, const char *path, const PcGameModule *lm) {
         }
     }
     if (!m->nsyms && gnu_hash) m->nsyms = gnu_hash_nsyms(gnu_hash);
-    LOG("loaded %-8s at %llx size %llx syms %llu\n", m->name, base, size, m->nsyms);
+    LOG("loaded %-8s at %llx size %llx syms %llu\n", m->name, (unsigned long long)base,
+        (unsigned long long)size, (unsigned long long)m->nsyms);
 }
 
 Module *loader_module(const char *name) {

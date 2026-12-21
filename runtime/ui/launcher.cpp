@@ -804,9 +804,18 @@ static void draw_corner_motifs(ImDrawList *dl, ImVec2 p0, ImVec2 p1) {
         ImGui::GetColorU32(PaperColors::ClipGold));
 }
 
+static void strip_trailing_slashes(std::string &s) {
+    while (s.size() > 1 && (s.back() == '/' || s.back() == '\\')) {
+        if (s.size() == 3 && s[1] == ':' && (s[2] == '/' || s[2] == '\\')) break;
+        s.pop_back();
+    }
+}
+
 } // namespace
 
 LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out_game_dir_cap) {
+    if (!getenv("SDL_VIDEODRIVER") && getenv("DISPLAY"))
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         return LAUNCHER_PLAY;
     }
@@ -853,6 +862,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
     ImGui_ImplVulkan_Init(&ii);
 
     std::string game_root = (root_dir && root_dir[0]) ? root_dir : "extracted";
+    strip_trailing_slashes(game_root);
     FolderPickerState game_picker;
     FolderPickerState save_picker;
     BuildState build_state;
@@ -975,6 +985,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
 
         if (game_picker.updated) {
             game_root = game_picker.chosen;
+            strip_trailing_slashes(game_root);
             snprintf(g_settings.game_dir, sizeof(g_settings.game_dir), "%s", game_root.c_str());
             settings_save();
             game_picker.updated = false;

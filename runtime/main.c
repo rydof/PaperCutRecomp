@@ -148,7 +148,15 @@ int main(int argc, char **argv) {
             root = g_settings.game_dir;
         }
         if (force_launcher || (has_nvn_ui && !skip_launcher && g_settings.show_launcher)) {
-            if (launcher_run(root, chosen_dir, sizeof chosen_dir) == LAUNCHER_QUIT) {
+            if (launcher_run(root, chosen_dir, sizeof chosen_dir) == LAUNCHER_PLAY) {
+                if (!getenv("PAPERCUT_NVN_UI")) {
+#ifdef _WIN32
+                    _putenv_s("PAPERCUT_NVN_UI", "1");
+#else
+                    setenv("PAPERCUT_NVN_UI", "1", 0);
+#endif
+                }
+            } else {
                 return 0;
             }
             if (chosen_dir[0]) {

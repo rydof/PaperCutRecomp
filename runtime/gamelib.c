@@ -56,6 +56,11 @@ static bool get_data_dir(char *out, size_t size) {
         snprintf(out, size, "%s\\PaperCut", local);
         return true;
     }
+    char exe_dir[1024];
+    if (get_exe_dir(exe_dir, sizeof exe_dir)) {
+        snprintf(out, size, "%s\\data", exe_dir);
+        return true;
+    }
     return false;
 #elif defined(__APPLE__)
     const char *home = getenv("HOME");
