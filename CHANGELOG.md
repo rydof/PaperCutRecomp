@@ -4,6 +4,17 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## Unreleased
 
+## v0.2.2 - 2026-12-22
+
+### Added
+- Added the official PlayPorted badge to `README.md`.
+
+### Fixed
+- Starting the game from `--launcher` without `PAPERCUT_NVN_UI=1` set now enables the Vulkan UI backend automatically when Play is clicked, instead of falling back to the headless synthetic loop.
+- Aligned SDL video driver selection (`x11` when `DISPLAY` is set and `SDL_VIDEODRIVER` is unset) and trailing-slash normalization between the launcher and game runtime.
+- Aligned Windows `gamelib` fallback path (`<exe_dir>\data`) with the packaged launcher output directory when `LOCALAPPDATA` is unset.
+- Fixed `-Wformat` warnings in `runtime/kernel.c` and `runtime/loader.c` so `make papercut` builds cleanly with zero warnings.
+
 ## v0.2.1 - 2026-12-21
 
 ### Added
