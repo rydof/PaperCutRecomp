@@ -7,6 +7,7 @@ extern "C" {
 #include "services/audio.h"
 #include "gamelib.h"
 #include "platform.h"
+#include "build_progress.h"
 }
 
 #include "imgui.h"
@@ -385,17 +386,67 @@ struct FolderPickerState {
     bool updated = false;
 };
 
+struct BuildSnapshot {
+    PcBuildProgress progress{};
+    bool running = false;
+    bool finished = false;
+    int exit_code = 0;
+};
+
 struct BuildState {
     std::mutex mtx;
     bool running = false;
     bool cancel_requested = false;
     bool finished = false;
     int exit_code = 0;
+    PcBuildProgress progress{};
     std::vector<std::string> lines;
     std::thread worker;
 
+    BuildSnapshot snapshot() {
+        std::lock_guard<std::mutex> lk(mtx);
+        BuildSnapshot s;
+        s.progress = progress;
+        s.running = running;
+        s.finished = finished;
+        s.exit_code = exit_code;
+        return s;
+    }
+
+    void set_progress(PcBuildPhase phase, float fraction, const std::string &detail) {
+        std::lock_guard<std::mutex> lk(mtx);
+        pc_build_progress_set(&progress, phase, fraction, detail.c_str());
+    }
+
+    void set_progress_counts(PcBuildPhase phase, unsigned done, unsigned total, const std::string &detail) {
+        std::lock_guard<std::mutex> lk(mtx);
+        pc_build_progress_set_counts(&progress, phase, done, total, detail.c_str());
+    }
+
+    void report_compile_progress(unsigned done, unsigned total, const std::string &detail) {
+        std::lock_guard<std::mutex> lk(mtx);
+        if (progress.phase == PC_BUILD_COMPILING && done < progress.done) return;
+        pc_build_progress_set_counts(&progress, PC_BUILD_COMPILING, done, total, detail.c_str());
+    }
+
+    bool is_cancelled() {
+        std::lock_guard<std::mutex> lk(mtx);
+        return cancel_requested;
+    }
+
+    void finish_build(PcBuildPhase phase, const char *detail) {
+        std::lock_guard<std::mutex> lk(mtx);
+        pc_build_progress_set(&progress, phase, 1.0f, detail);
+        exit_code = (phase == PC_BUILD_DONE) ? 0 : 1;
+        running = false;
+        finished = true;
+    }
+
     void append_line(const std::string &line) {
         std::lock_guard<std::mutex> lk(mtx);
+        if (pc_build_progress_parse_line(&progress, line.c_str())) {
+            return;
+        }
         if (lines.size() >= 500) {
             lines.erase(lines.begin());
         }
@@ -476,8 +527,23 @@ struct BuildState {
 #endif
     }
 
+    static std::string output_dir() {
+        if (!get_packaged_res_dir().empty()) return get_packaged_data_dir();
+        return "build";
+    }
+
+    static std::string generated_dir() {
+        if (!get_packaged_res_dir().empty()) {
+            return (std::filesystem::path(output_dir()) / "generated").string();
+        }
+        return "generated";
+    }
+
     void start(const std::string &game_root) {
-        if (running) return;
+        {
+            std::lock_guard<std::mutex> lk(mtx);
+            if (running) return;
+        }
         if (worker.joinable()) worker.join();
         {
             std::lock_guard<std::mutex> lk(mtx);
@@ -486,6 +552,8 @@ struct BuildState {
             finished = false;
             exit_code = 0;
             running = true;
+            pc_build_progress_reset(&progress);
+            pc_build_progress_set(&progress, PC_BUILD_PREPARING, 0.0f, "Preparing build...");
         }
         unsigned jobs = std::thread::hardware_concurrency();
         if (jobs == 0) jobs = 1;
@@ -528,10 +596,15 @@ struct BuildState {
 
                 std::string gen_cmd = "\"" + pcgen_bin.string() + "\" all \"" + game_root +
                                       "/exefs\" \"" + gen_dir.string() + "\" --no-sites --simd c 2>&1";
+                set_progress(PC_BUILD_GENERATING, 0.0f, "Scanning game modules...");
                 append_line("$ " + gen_cmd);
                 if (!run_cmd_capture(gen_cmd, lines, mtx, cancel_requested, append_fn)) {
-                    std::lock_guard<std::mutex> lk(mtx);
-                    exit_code = 1; running = false; finished = true;
+                    if (is_cancelled()) finish_build(PC_BUILD_CANCELLED, "Build cancelled by user");
+                    else finish_build(PC_BUILD_FAILED, "C generation failed - see log.");
+                    return;
+                }
+                if (is_cancelled()) {
+                    finish_build(PC_BUILD_CANCELLED, "Build cancelled by user");
                     return;
                 }
 
@@ -544,8 +617,11 @@ struct BuildState {
                 fs::path gamelib_src = fs::path(res_dir) / "gamelib-src";
                 srcs.push_back(gamelib_src / "gamelib_entry.c");
 
+                set_progress_counts(PC_BUILD_COMPILING, 0, (unsigned)srcs.size(),
+                                    "Compiling " + std::to_string(srcs.size()) + " generated C units with zig cc...");
                 append_line("Compiling " + std::to_string(srcs.size()) + " generated C units with zig cc...");
                 std::atomic<size_t> next_idx{0};
+                std::atomic<unsigned> compiled{0};
                 std::atomic<int> fail_flag{0};
                 std::vector<fs::path> objs(srcs.size());
                 unsigned nworkers = std::min<unsigned>(jobs, (unsigned)srcs.size());
@@ -571,13 +647,19 @@ struct BuildState {
                                 fail_flag.store(1);
                                 return;
                             }
+                            unsigned done = compiled.fetch_add(1) + 1;
+                            report_compile_progress(done, (unsigned)srcs.size(),
+                                                    srcs[idx].filename().string());
                         }
                     });
                 }
                 for (auto &t : pool) t.join();
-                if (fail_flag.load() || cancel_requested) {
-                    std::lock_guard<std::mutex> lk(mtx);
-                    exit_code = 1; running = false; finished = true;
+                if (is_cancelled()) {
+                    finish_build(PC_BUILD_CANCELLED, "Build cancelled by user");
+                    return;
+                }
+                if (fail_flag.load()) {
+                    finish_build(PC_BUILD_FAILED, "Compilation failed - see log.");
                     return;
                 }
 
@@ -593,12 +675,12 @@ struct BuildState {
                 fs::path out_lib = fs::path(data_dir) / PCGAME_NAME;
                 std::string link_cmd = "\"" + zig_bin.string() + "\" cc -shared -o \"" + out_lib.string() +
                                        "\" @\"" + rsp.string() + "\" -lm 2>&1";
+                set_progress(PC_BUILD_LINKING, 0.0f, "Linking " + std::string(PCGAME_NAME) + "...");
                 append_line("$ " + link_cmd);
                 bool ok = run_cmd_capture(link_cmd, lines, mtx, cancel_requested, append_fn);
-                std::lock_guard<std::mutex> lk(mtx);
-                exit_code = ok ? 0 : 1;
-                running = false;
-                finished = true;
+                if (is_cancelled()) finish_build(PC_BUILD_CANCELLED, "Build cancelled by user");
+                else if (ok) finish_build(PC_BUILD_DONE, "Build complete - ready to play.");
+                else finish_build(PC_BUILD_FAILED, "Link failed - see log.");
             });
             return;
         }
@@ -608,17 +690,54 @@ struct BuildState {
 #else
         const char *py = file_exists("tools/venv/bin/python") ? "tools/venv/bin/python" : "python3";
 #endif
-        std::string cmd = std::string(py) + " tools/gen.py all \"" + game_root +
-                          "/exefs\" generated --no-sites --simd c 2>&1 && make -j" +
-                          std::to_string(jobs) + " pcgame 2>&1";
-        append_line("$ " + cmd);
-        worker = std::thread([this, cmd]() {
+        std::string gen_cmd = std::string(py) + " tools/gen.py all \"" + game_root +
+                              "/exefs\" generated --no-sites --simd c 2>&1";
+        std::string make_cmd = "make -j" + std::to_string(jobs) + " pcgame 2>&1";
+        worker = std::thread([this, gen_cmd, make_cmd]() {
             auto append_fn = [this](const std::string &l) { append_line(l); };
-            bool ok = run_cmd_capture(cmd, lines, mtx, cancel_requested, append_fn);
-            std::lock_guard<std::mutex> lk(mtx);
-            exit_code = ok ? 0 : 1;
-            running = false;
-            finished = true;
+            set_progress(PC_BUILD_GENERATING, 0.0f, "Scanning game modules...");
+            append_line("$ " + gen_cmd);
+            if (!run_cmd_capture(gen_cmd, lines, mtx, cancel_requested, append_fn)) {
+                if (is_cancelled()) finish_build(PC_BUILD_CANCELLED, "Build cancelled by user");
+                else finish_build(PC_BUILD_FAILED, "C generation failed - see log.");
+                return;
+            }
+            if (is_cancelled()) {
+                finish_build(PC_BUILD_CANCELLED, "Build cancelled by user");
+                return;
+            }
+
+            unsigned total_c = 0;
+            std::error_code ec;
+            for (auto &entry : std::filesystem::recursive_directory_iterator("generated", ec)) {
+                if (entry.is_regular_file() && entry.path().extension() == ".c") {
+                    total_c++;
+                }
+            }
+            set_progress_counts(PC_BUILD_COMPILING, 0, total_c,
+                                "Compiling " + std::to_string(total_c) + " generated C units...");
+
+            std::atomic<unsigned> compiled{0};
+            auto make_append = [this, &compiled, total_c](const std::string &l) {
+                append_line(l);
+                size_t cpos = l.find(" -c ");
+                if (cpos != std::string::npos) {
+                    std::string rest = l.substr(cpos + 4);
+                    size_t sp = rest.find(' ');
+                    std::string src = (sp == std::string::npos) ? rest : rest.substr(0, sp);
+                    size_t slash = src.find_last_of("/\\");
+                    std::string name = (slash == std::string::npos) ? src : src.substr(slash + 1);
+                    unsigned done = compiled.fetch_add(1) + 1;
+                    report_compile_progress(done, total_c, "Compiling " + name);
+                } else if (l.find(" -shared ") != std::string::npos) {
+                    set_progress(PC_BUILD_LINKING, 0.0f, "Linking " + std::string(PCGAME_NAME) + "...");
+                }
+            };
+            append_line("$ " + make_cmd);
+            bool ok = run_cmd_capture(make_cmd, lines, mtx, cancel_requested, make_append);
+            if (is_cancelled()) finish_build(PC_BUILD_CANCELLED, "Build cancelled by user");
+            else if (ok) finish_build(PC_BUILD_DONE, "Build complete - ready to play.");
+            else finish_build(PC_BUILD_FAILED, "Build failed - see log.");
         });
     }
 
@@ -753,6 +872,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
 
     LauncherAction result = LAUNCHER_QUIT;
     bool running = true;
+    bool last_can_play = false;
     uint64_t last_ticks = SDL_GetTicksNS();
 
     while (running) {
@@ -811,7 +931,8 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
                         active_tab = (active_tab + 4) % 5;
                     } else if (ev.key.key == SDLK_RIGHT && (ev.key.mod & SDL_KMOD_CTRL)) {
                         active_tab = (active_tab + 1) % 5;
-                    } else if (ev.key.key == SDLK_RETURN && active_tab == 0 && !ImGui::IsAnyItemActive()) {
+                    } else if (ev.key.key == SDLK_RETURN && active_tab == 0 &&
+                               !ImGui::IsAnyItemActive() && last_can_play) {
                         result = LAUNCHER_PLAY;
                         running = false;
                     }
@@ -903,14 +1024,24 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
         bool has_exefs = file_exists(exefs_main.c_str());
         bool has_romfs = dir_exists(romfs_dir.c_str());
         bool has_pcgame = gamelib_present(NULL);
-        bool files_ok = has_exefs && has_romfs && has_pcgame;
+        BuildSnapshot build_snap = build_state.snapshot();
+        bool build_running = build_snap.running;
 
         int gp_count = 0;
         SDL_JoystickID *gps = SDL_GetGamepads(&gp_count);
 
         const PaperFonts &fonts = paper_fonts();
-        bool has_layout = file_exists("generated/layout.c");
-        bool can_play = has_exefs && has_pcgame;
+        std::string generated_dir = BuildState::generated_dir();
+        std::string layout_path = (std::filesystem::path(generated_dir) / "layout.c").string();
+        bool has_layout = file_exists(layout_path.c_str());
+        bool can_play = pc_build_ready(has_exefs, has_romfs, has_pcgame, build_running);
+        last_can_play = can_play;
+        bool show_build_progress = build_snap.progress.phase != PC_BUILD_IDLE || build_running;
+        const char *progress_label = pc_build_progress_phase_label(build_snap.progress.phase);
+        bool progress_active = pc_build_progress_active(build_snap.progress.phase);
+        ImVec4 progress_accent = PaperColors::PaperTeal;
+        if (build_snap.progress.phase == PC_BUILD_FAILED) progress_accent = PaperColors::SnipCoral;
+        else if (build_snap.progress.phase == PC_BUILD_CANCELLED) progress_accent = PaperColors::MutedInk;
 
         std::string dedicated_gpu = "None detected";
         std::string integrated_gpu = "None detected";
@@ -945,7 +1076,17 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
 
             ImGui::Spacing();
             ImVec4 pill_col = can_play ? PaperColors::PaperTeal : PaperColors::ClipGold;
-            const char *pill_txt = can_play ? "Ready to Play" : "Build Required";
+            char pill_buf[64];
+            const char *pill_txt = "Build Required";
+            if (build_running) {
+                int pct = (int)(build_snap.progress.overall * 100.0f + 0.5f);
+                if (pct < 0) pct = 0;
+                if (pct > 100) pct = 100;
+                std::snprintf(pill_buf, sizeof(pill_buf), "Building... %d%%", pct);
+                pill_txt = pill_buf;
+            } else if (can_play) {
+                pill_txt = "Ready to Play";
+            }
             ImGui::PushStyleColor(ImGuiCol_Button, pill_col);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, pill_col);
             ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
@@ -965,12 +1106,29 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
             if (!can_play) {
                 ImGui::EndDisabled();
                 if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                    ImGui::SetTooltip("Missing %s or <game_dir>/exefs/main. Open Game Files tab to configure & build.", PCGAME_NAME);
+                    const char *why = "Missing required game files. Open Game Files tab to configure & build.";
+                    if (build_running) {
+                        why = "Build in progress - Play unlocks automatically when it finishes.";
+                    } else if (!has_exefs) {
+                        why = "Missing <game_dir>/exefs/main. Open Game Files tab to select the extracted game.";
+                    } else if (!has_romfs) {
+                        why = "Missing <game_dir>/romfs. Open Game Files tab to select the extracted game.";
+                    } else if (!has_pcgame) {
+                        why = "Game code has not been built yet. Open Game Files and click Generate & Build.";
+                    }
+                    ImGui::SetTooltip("%s", why);
                 }
             }
             ImGui::EndGroup();
 
-            ImGui::SetCursorPos(ImVec2(0, 174));
+            ImGui::SetCursorPos(ImVec2(0, 174.0f));
+            float cards_top = 174.0f;
+            if (show_build_progress) {
+                paper_progress_panel(progress_label, build_snap.progress.detail,
+                                     build_snap.progress.overall, progress_accent, progress_active);
+                cards_top = ImGui::GetCursorPosY() + 6.0f;
+                ImGui::SetCursorPos(ImVec2(0, cards_top));
+            }
             float col_w = ImGui::GetContentRegionAvail().x * 0.5f - 8.0f;
 
             // Left Card: Quick Status
@@ -1518,7 +1676,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
             ImGui::Separator();
             ImGui::Text("  [%s] %s", has_exefs ? "OK" : "MISSING", exefs_main.c_str());
             ImGui::Text("  [%s] %s/", has_romfs ? "OK" : "MISSING", romfs_dir.c_str());
-            ImGui::Text("  [%s] generated/layout.c", has_layout ? "OK" : "MISSING");
+            ImGui::Text("  [%s] %s", has_layout ? "OK" : "MISSING", layout_path.c_str());
             ImGui::Text("  [%s] %s", has_pcgame ? "OK" : "MISSING", PCGAME_NAME);
 
             ImGui::Spacing();
@@ -1527,11 +1685,6 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
             ImGui::Text("In-Launcher Code Generation & Build");
             if (fonts.bold) ImGui::PopFont();
 
-            bool build_running = false;
-            {
-                std::lock_guard<std::mutex> lk(build_state.mtx);
-                build_running = build_state.running;
-            }
             if (build_running) ImGui::BeginDisabled();
             if (paper_button_auto("Generate & Build Game Code")) {
                 build_state.start(game_root);
@@ -1544,6 +1697,12 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
                     std::lock_guard<std::mutex> lk(build_state.mtx);
                     build_state.cancel_requested = true;
                 }
+            }
+
+            if (show_build_progress) {
+                ImGui::Spacing();
+                paper_progress_panel(progress_label, build_snap.progress.detail,
+                                     build_snap.progress.overall, progress_accent, progress_active);
             }
 
             ImGui::Spacing();
