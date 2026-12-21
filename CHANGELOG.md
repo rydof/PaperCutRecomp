@@ -4,6 +4,12 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## Unreleased
 
+## v0.2.1 - 2026-12-21
+
+### Added
+- Launcher build progress and Play gating: generation, compilation, and linking now report staged progress with an overall percentage, and Play (including the Enter shortcut) stays disabled until `exefs/main`, `romfs/`, and the built `pcgame` library are present with no build running.
+- Expanded the gated regression suite to 230 passing tests, covering the build-progress model/parser, generator progress protocol, and launcher CLI paths.
+
 ## v0.2.0 - 2026-12-21
 
 ### Added

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.2.0)'
+        description: 'Release tag (e.g. v0.2.1)'
         required: true
-        default: 'v0.2.0'
+        default: 'v0.2.1'
 
 permissions:
   contents: write
@@ -164,11 +164,11 @@ jobs:
           1. Launch **Paper Cut** (the Snipperclips-themed Launcher opens automatically).
           2. Open the **Game Files** tab and select your local folder containing \`exefs/\` and \`romfs/\` (Snipperclips v1.0.0, title id \`01008E20047DC000\`, \`main\` build id \`93a98177f8bc854f\`).
           3. Click **Generate & Build** — the bundled \`pcgen\` + \`zig cc\` toolchain compiles your local game library automatically.
-          4. Click **Play**! Press **F1** in-game at any time to open the settings overlay.
+          4. Click **Play** once the build finishes — Play and Enter unlock automatically when the required files are present. Press **F1** in-game at any time to open the settings overlay.
 
           ### What's New
-          - Hardened runtime: all 47 tracked bugs, HLE edge cases, and update/DLC boundaries fixed across CPU atomics, kernel/IPC validation, Horizon services (AM, set, VI, nvdrv, HID, audio, FS), Save Editor schema/bounds checks, and NVN format/shader guards.
-          - Expanded gated regression suite to 227 passing tests covering malformed saves, storage errors, recursive filesystem cleanup, save-root limits, and service dispatch edge cases.
+          - Launcher build progress & Play gating: generation, compilation, and linking report staged progress with an overall percentage and paper-craft progress panel; Play and Enter stay disabled until `exefs/main`, `romfs/`, and the built `pcgame` library are present with no build running.
+          - Expanded gated regression suite to 230 passing tests covering build progress parsing, generator progress events, launcher CLI behavior, malformed saves, storage errors, recursive filesystem cleanup, save-root limits, and service dispatch edge cases.
 
           ### Highlights
           - **Full 60 fps gameplay (up to 4K60)** via NVN → Vulkan renderer with Maxwell-to-SPIR-V shader translation and persistent pipeline caching.
