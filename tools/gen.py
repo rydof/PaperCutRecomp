@@ -56,6 +56,18 @@ SCRATCH_MEM = 0x7300000000
 # An instruction's C reads the flags (Module._reads_flags; from PR #324 by Hiorac)
 FLAG_READ = re.compile(r'\b(?:COND_|FLAG_)|\b(?:adc|sbc|adcs|sbcs)\d+\(|c->nzcv(?! =)')
 
+PROGRESS_PREFIX = '@@PAPERCUT-PROGRESS'
+
+
+def progress_line(phase, done, total, detail):
+    return f'{PROGRESS_PREFIX} {phase} {done} {total} {detail}'
+
+
+def emit_progress(phase, done, total, detail):
+    line = progress_line(phase, done, total, detail)
+    print(line, file=sys.stderr, flush=True)
+    return line
+
 
 def sext26(w):
     v = w & 0x03FFFFFF
@@ -816,8 +828,10 @@ def main_sites(nso, base, opts):
     return game_sites.for_module(nso, base, opts.any_version, lambda s: print(s, file=sys.stderr))
 
 
-def generate(name, nso, base, outdir, opts, sites=None):
+def generate(name, nso, base, outdir, opts, sites=None, progress=None, module_index=1, module_count=1):
     t0 = time.time()
+    if progress:
+        progress(0.0, f'Scanning {name} ({module_index}/{module_count})')
     loc = Locals(opts.reg_locals, not opts.no_callee_saved_trust) if opts.locals and opts.reg_locals >= 0 else None
     m = Module(name, nso, base, opts.simd, loc)
     if name == 'main':
@@ -834,6 +848,8 @@ def generate(name, nso, base, outdir, opts, sites=None):
     entries, rounds = discover(m, starts)
     print(f'{name}: {len(starts)} boundaries, {len(entries)} functions, {rounds} rounds, {dict(m.stats)}, '
           f'{time.time() - t0:.0f}s', file=sys.stderr)
+    if progress:
+        progress(0.0, f'{name}: {len(entries)} functions discovered')
 
     os.makedirs(outdir, exist_ok=True)
     order = sorted(entries)
@@ -876,6 +892,8 @@ def generate(name, nso, base, outdir, opts, sites=None):
         nchunks += 1
         # (the start screen's setup reads these for its progress bar: runtime/gamebuild.c)
         print(f'{name}: progress {ci}/{len(order)} files {nchunks}', file=sys.stderr, flush=True)
+        if progress:
+            progress(ci / len(order), f'{name}: {ci}/{len(order)} functions, {nchunks} C files')
     for fn in os.listdir(outdir):  # an earlier run's extra chunks
         mm = re.fullmatch(re.escape(name) + r'_(\d{3})\.c', fn)
         if mm and int(mm.group(1)) >= nchunks:
@@ -898,6 +916,8 @@ def generate(name, nso, base, outdir, opts, sites=None):
         st = {k: v for k, v in sorted(m.stats.items()) if k.startswith(('local_', 'flag_', 'reg_'))}
         print(f'{name}: locals {st}', file=sys.stderr)
     print(f'{name}: wrote {nchunks} chunks, {time.time() - t0:.0f}s total', file=sys.stderr)
+    if progress:
+        progress(1.0, f'{name}: {len(order)} functions')
 
 
 def safe_output_dir(input_path, outdir):
@@ -974,10 +994,23 @@ def main():
                     if n not in present and os.path.isdir(os.path.join(outdir, n)):
                         shutil.rmtree(os.path.join(outdir, n))
                 hle = args.hle
-                for n, base, size, build_id in lay:
+                weights = [max(1, size) for _, _, size, _ in lay]
+                total_weight = sum(weights)
+                completed_weight = 0
+                for idx, ((n, base, size, build_id), weight) in enumerate(zip(lay, weights)):
+                    offset = completed_weight
+
+                    def report(fraction, detail, offset=offset, weight=weight):
+                        frac = min(1.0, max(0.0, fraction))
+                        done = int(((offset + weight * frac) / total_weight) * 1000) if total_weight else 1000
+                        emit_progress('generate', min(done, 1000), 1000, detail)
+
                     args.hle = hle if n != 'main' else None
                     generate(n, os.path.join(exefs, n), base, os.path.join(outdir, n), args,
-                             sites if n == 'main' else None)
+                             sites if n == 'main' else None, progress=report,
+                             module_index=idx + 1, module_count=len(lay))
+                    completed_weight += weight
+                emit_progress('generate', 1000, 1000, 'C generation complete')
             return
         lay = {n: (b, i) for n, b, s, i in layout.read(args.paths[0])}
         if args.name not in lay:

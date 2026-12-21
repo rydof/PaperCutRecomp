@@ -1,8 +1,10 @@
+import contextlib
+import io
 import tempfile
 import unittest
 from pathlib import Path
 
-from tools.gen import safe_output_dir
+from tools.gen import emit_progress, progress_line, safe_output_dir
 from tools.layout import write
 
 
@@ -30,6 +32,25 @@ class GeneratorTests(unittest.TestCase):
             exefs.mkdir(parents=True)
             out = repo / "generated"
             self.assertEqual(safe_output_dir(exefs, out), out.resolve())
+
+    def test_progress_line_format(self):
+        self.assertEqual(
+            progress_line("generate", 12, 100, "main: 12/100 functions"),
+            "@@PAPERCUT-PROGRESS generate 12 100 main: 12/100 functions",
+        )
+        self.assertEqual(
+            progress_line("done", 1, 1, ""),
+            "@@PAPERCUT-PROGRESS done 1 1 ",
+        )
+
+    def test_emit_progress_writes_protocol_line_to_stderr(self):
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            emit_progress("generate", 123, 1000, "main: 123/456 functions")
+        self.assertEqual(
+            buf.getvalue(),
+            "@@PAPERCUT-PROGRESS generate 123 1000 main: 123/456 functions\n",
+        )
 
     def test_writes_synthetic_layout_and_module_tables(self):
         with tempfile.TemporaryDirectory() as temp:
