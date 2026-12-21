@@ -67,6 +67,22 @@ class GeneratorTests(unittest.TestCase):
             self.assertIn("main_fn_addrs, main_fn_ptrs, &main_fn_count", layout_c)
             self.assertIn("const size_t pcgame_module_count", layout_c)
 
+    def test_module_patches_for_snipperclips_v100(self):
+        from tools import patches
+
+        sdk = patches.module_patches("sdk", "e8486fb9dff8295a557e6039", 0x70025c2000)
+        self.assertIn(0x7002635db8, sdk)
+        self.assertEqual(sdk[0x7002635db8](None, 0x7002635db8), "    return;\n")
+
+        sub3 = patches.module_patches("subsdk3", "8afe48042b1ba5cf62586413", 0x70023e6000)
+        self.assertIn(0x700241f7c8, sub3)
+        self.assertIn(0x7002475ddc, sub3)
+        self.assertEqual(sub3[0x700241f7c8](None, 0x700241f7c8), "    c->x[20] = 0;\n")
+        self.assertIn("0x68) = 9;", sub3[0x7002475ddc](None, 0x7002475ddc))
+
+        self.assertEqual(patches.module_patches("sdk", "0000000000000000", 0x70025c2000), {})
+        self.assertEqual(patches.module_patches("other", "e8486fb9dff8295a", 0x7000000000), {})
+
 
 if __name__ == "__main__":
     unittest.main()

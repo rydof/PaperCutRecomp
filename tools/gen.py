@@ -837,6 +837,7 @@ def generate(name, nso, base, outdir, opts, sites=None, progress=None, module_in
     if name == 'main':
         m.sites = sites if sites is not None else main_sites(m.nso, base, opts)[1]
         m.patches = patches.table(m.sites) if m.sites else {}
+    m.patches.update(patches.module_patches(name, m.nso.build_id, base))
     starts = m.boundaries()
     hle = {}
     if opts.hle and os.path.exists(opts.hle):
