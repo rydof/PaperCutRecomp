@@ -32,6 +32,7 @@ Keep files from different versions separate. Input files remain local and must n
 - `python3 tools/layout.py <your-exefs-directory>` prints the layout for recognized modules.
 - `make gen` reads `extracted/exefs` by default and writes the lifted C sources into `generated/`. You can also trigger code generation directly from the Paper Cut Launcher.
 - `make pcgame` compiles `generated/` into `build/pcgame.so` (`.dll` on Windows, `.dylib` on macOS).
+- The Launcher tracks generation, compilation, and linking as staged progress with an overall percentage. Play stays disabled until `exefs/main`, `romfs/`, and the built `pcgame` library are present and no build is running.
 
 ## Keeping data local
 
