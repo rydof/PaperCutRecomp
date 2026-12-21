@@ -283,3 +283,75 @@ bool paper_button_auto(const char *label, float min_w, float height) {
     float h = height > 0.0f ? height : (text_sz.y + s.FramePadding.y * 2.0f);
     return ImGui::Button(label, ImVec2(w, h));
 }
+
+void paper_progress_panel(const char *stage, const char *detail, float fraction, ImVec4 accent, bool active) {
+    if (!stage) stage = "Build";
+    if (!detail) detail = "";
+    if (!(fraction > 0.0f)) fraction = 0.0f;
+    if (fraction > 1.0f) fraction = 1.0f;
+
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    ImVec2 p0 = ImGui::GetCursorScreenPos();
+    float width = ImGui::GetContentRegionAvail().x;
+    if (width < 160.0f) width = 160.0f;
+    const float height = 72.0f;
+    ImVec2 p1(p0.x + width, p0.y + height);
+
+    paper_draw_card_shadow(dl, p0, p1, 12.0f);
+    dl->AddRectFilled(p0, p1, ImGui::GetColorU32(PaperColors::SoftCream), 12.0f);
+    dl->AddRect(p0, p1, ImGui::GetColorU32(PaperColors::KraftBorder), 12.0f, 0, 1.5f);
+
+    const PaperFonts &fonts = paper_fonts();
+    ImFont *stage_font = fonts.bold ? fonts.bold : ImGui::GetFont();
+    ImFont *detail_font = fonts.small ? fonts.small : ImGui::GetFont();
+    float stage_px = stage_font ? stage_font->FontSize : 17.0f;
+    float detail_px = detail_font ? detail_font->FontSize : 14.0f;
+
+    char pct_text[16];
+    int pct = (int)(fraction * 100.0f + 0.5f);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    std::snprintf(pct_text, sizeof(pct_text), "%d%%", pct);
+
+    float inner_x0 = p0.x + 14.0f;
+    float inner_x1 = p1.x - 14.0f;
+    ImVec2 pct_sz = stage_font ? stage_font->CalcTextSizeA(stage_px, 1000.0f, 0.0f, pct_text)
+                               : ImVec2(40.0f, stage_px);
+
+    dl->PushClipRect(ImVec2(inner_x0, p0.y + 4.0f), ImVec2(inner_x1, p1.y - 4.0f), true);
+    if (stage_font) {
+        dl->AddText(stage_font, stage_px, ImVec2(inner_x0, p0.y + 8.0f),
+                    ImGui::GetColorU32(PaperColors::InkText), stage);
+        dl->AddText(stage_font, stage_px, ImVec2(inner_x1 - pct_sz.x, p0.y + 8.0f),
+                    ImGui::GetColorU32(PaperColors::InkText), pct_text);
+    }
+
+    ImVec2 t0(inner_x0, p0.y + 31.0f);
+    ImVec2 t1(inner_x1, t0.y + 14.0f);
+    dl->AddRectFilled(t0, t1, IM_COL32(228, 220, 204, 255), 7.0f);
+    float fill_w = (t1.x - t0.x) * fraction;
+    if (fill_w > 0.5f) {
+        float fill_r = fill_w < 14.0f ? fill_w * 0.5f : 7.0f;
+        dl->AddRectFilled(t0, ImVec2(t0.x + fill_w, t1.y), ImGui::GetColorU32(accent), fill_r);
+        if (active) {
+            dl->PushClipRect(t0, ImVec2(t0.x + fill_w, t1.y), true);
+            const ImU32 stripe_col = IM_COL32(255, 255, 255, 55);
+            float stripe_gap = 18.0f;
+            float offset = std::fmod((float)ImGui::GetTime() * 36.0f, stripe_gap);
+            for (float x = t0.x - 16.0f + offset; x < t0.x + fill_w + 16.0f; x += stripe_gap) {
+                dl->AddQuadFilled(ImVec2(x, t1.y), ImVec2(x + 5.0f, t1.y),
+                                  ImVec2(x + 11.0f, t0.y), ImVec2(x + 6.0f, t0.y), stripe_col);
+            }
+            dl->PopClipRect();
+        }
+    }
+    dl->AddRect(t0, t1, ImGui::GetColorU32(PaperColors::KraftBorder), 7.0f, 0, 1.0f);
+
+    if (detail_font) {
+        dl->AddText(detail_font, detail_px, ImVec2(inner_x0, p0.y + 51.0f),
+                    ImGui::GetColorU32(PaperColors::MutedInk), detail);
+    }
+    dl->PopClipRect();
+
+    ImGui::Dummy(ImVec2(width, height));
+}

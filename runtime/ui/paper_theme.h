@@ -32,3 +32,4 @@ void paper_draw_cutout_chars(ImDrawList *dl, ImVec2 center, float size);
 void paper_draw_card_shadow(ImDrawList *dl, ImVec2 p0, ImVec2 p1, float rounding);
 bool paper_pill_tab(const char *label, bool active, ImVec4 accent);
 bool paper_button_auto(const char *label, float min_w = 0.0f, float height = 0.0f);
+void paper_progress_panel(const char *stage, const char *detail, float fraction, ImVec4 accent, bool active);
