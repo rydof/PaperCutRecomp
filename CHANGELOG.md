@@ -4,6 +4,15 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## Unreleased
 
+## v0.2.3 - 2026-12-22
+
+### Fixed
+- **Code generation (`pcgen` / `tools/gen.py`)**: Emitted the three required Snipperclips v1.0.0 bring-up patches (`sdk` `0x73db8`, `subsdk3` `0x397c8`, `subsdk3` `0x8fddc`) via `tools/patches.py`, resolving the `SIGABRT` (`rt_udf` trap) crash on boot for freshly generated `pcgame` libraries in packaged releases and `make gen` builds.
+- **Testing**: Added unit tests for `patches.module_patches` in `tools/test_gen.py`, bringing the full automated regression suite to 231 passing tests (0 skipped, 0 xfail).
+
+### Upgrade Note
+- Users who previously generated `pcgame` with `v0.1.0`–`v0.2.2` should click **Generate & Build Game Code** once in the Launcher (**Game Files** tab) so `pcgen` rebuilds the local game library with these patches.
+
 ## v0.2.2 - 2026-12-22
 
 ### Added

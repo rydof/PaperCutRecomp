@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.2.2)'
+        description: 'Release tag (e.g. v0.2.3)'
         required: true
-        default: 'v0.2.2'
+        default: 'v0.2.3'
 
 permissions:
   contents: write
@@ -167,9 +167,11 @@ jobs:
           4. Click **Play** once the build finishes — Play and Enter unlock automatically when the required files are present. Press **F1** in-game at any time to open the settings overlay.
 
           ### What's New
-          - Launcher startup fix: starting the game from \`--launcher\` without \`PAPERCUT_NVN_UI=1\` set now enables the Vulkan UI backend automatically on Play instead of falling back to the headless synthetic loop.
-          - Aligned SDL video driver selection (\`x11\` when \`DISPLAY\` is set and \`SDL_VIDEODRIVER\` is unset) and Windows \`gamelib\` fallback path (\`<exe_dir>\data\`) with the packaged launcher.
-          - Fixed \`-Wformat\` warnings in \`runtime/kernel.c\` and \`runtime/loader.c\` (zero-warning \`papercut\` build) and added the PlayPorted badge to \`README.md\`.
+          - **Fixed crash on launch from packaged releases & fresh builds**: \`pcgen\` / \`tools/gen.py\` now automatically emit the three required Snipperclips v1.0.0 \`sdk\`/\`subsdk3\` bring-up patches (\`tools/patches.py\`), fixing the \`SIGABRT\` crash immediately after clicking **Cut & Play!** in the Launcher.
+          - **Launcher & startup bugfixes**: Launching via \`--launcher\` now enables the Vulkan UI backend automatically on Play without requiring \`PAPERCUT_NVN_UI=1\`; aligned SDL video driver selection (\`x11\` when \`DISPLAY\` is set) and path normalization between the Launcher and game runtime; aligned Windows \`gamelib\` fallback path (\`<exe_dir>\data\`) when \`LOCALAPPDATA\` is unset.
+          - **Build quality & testing**: Eliminated all \`-Wformat\` compiler warnings in \`runtime/kernel.c\` and \`runtime/loader.c\` (zero-warning \`papercut\` build) and expanded the automated regression suite to **231 passing tests** covering module patch generation, build progress, and launcher CLI flows.
+
+          > **Upgrading from \`v0.1.0\`–\`v0.2.2\`?** Open the **Game Files** tab in the Launcher and click **Generate & Build Game Code** once to regenerate your local \`pcgame\` library with the new boot fixes.
 
           ### Highlights
           - **Full 60 fps gameplay (up to 4K60)** via NVN → Vulkan renderer with Maxwell-to-SPIR-V shader translation and persistent pipeline caching.
