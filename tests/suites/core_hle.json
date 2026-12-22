@@ -49,6 +49,20 @@
       "ldflags": ["-lpthread"],
       "gc_sections": true,
       "pc_test": true
+    },
+    {
+      "name": "test_runtime_support",
+      "sources": [
+        "tests/core_hle/test_runtime_support.c",
+        "runtime/gamelib.c",
+        "runtime/boot_stubs.c",
+        "runtime/prof_stub.c",
+        "runtime/build_progress.c"
+      ],
+      "cflags": ["-std=c11", "-D_GNU_SOURCE", "-O2", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"],
+      "ldflags": ["-ldl", "-lm", "-lpthread"],
+      "gc_sections": true,
+      "pc_test": true
     }
   ],
   "py_tests": []

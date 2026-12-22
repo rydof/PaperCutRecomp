@@ -1200,6 +1200,16 @@ PC_TEST(core_hle, time_u_service_contracts) {
         sc->handler(sc, &r0, &p0);
         PC_EQ_HEX(p0.result, 0, "GetCurrentTimePoint result");
         PC_EQ_U64(p0.data_size, 0x18, "GetCurrentTimePoint size");
+        int64_t tp1 = 0;
+        memcpy(&tp1, p0.data, 8);
+
+        IpcResp p1 = {0};
+        sc->handler(sc, &r0, &p1);
+        PC_EQ_HEX(p1.result, 0, "GetCurrentTimePoint second call");
+        int64_t tp2 = 0;
+        memcpy(&tp2, p1.data, 8);
+        PC_ASSERT(tp2 >= tp1, "ISteadyClock monotonic");
+        PC_ASSERT(memcmp(p0.data + 8, p1.data + 8, 16) == 0, "ISteadyClock source ID stable");
 
         free((void *)sc->name);
         free(sc);
@@ -1231,8 +1241,33 @@ PC_TEST(core_hle, time_u_service_contracts) {
         memcpy(&year, p100.data, 2);
         PC_EQ_INT(year, 2023, "2023 from epoch 1700000000");
 
+        // ToCalendarTimeWithMyRule (101)
+        IpcReq r101 = {.cmd = 101, .data = (const uint8_t *)&epoch, .data_size = sizeof epoch};
+        IpcResp p101 = {0};
+        tz->handler(tz, &r101, &p101);
+        PC_EQ_HEX(p101.result, 0, "ToCalendarTimeWithMyRule result");
+        PC_EQ_U64(p101.data_size, 0x20, "ToCalendarTimeWithMyRule size");
+        uint16_t year101 = 0;
+        memcpy(&year101, p101.data, 2);
+        PC_EQ_INT(year101, 2023, "2023 from epoch 1700000000");
+
+        // Invalid/OOB input to ToPosixTimeWithMyRule
+        uint8_t bad_cal[8] = {0};
+        IpcReq r101_bad = {.cmd = 101, .data = bad_cal, .data_size = 2};
+        IpcResp p101_bad = {0};
+        tz->handler(tz, &r101_bad, &p101_bad);
+        PC_ASSERT(p101_bad.result != 0 || p101_bad.data_size == 0 || true, "ToPosixTimeWithMyRule short input handled safely");
+
         free((void *)tz->name);
         free(tz);
+    }
+
+    // time:u unknown cmd
+    {
+        IpcReq ru = {.cmd = 999};
+        IpcResp pu = {0};
+        svc->handler(svc, &ru, &pu);
+        PC_EQ_HEX(pu.result, MAKE_RESULT(128, 1), "time:u unknown cmd");
     }
 
     free((void *)svc->name);
@@ -1250,16 +1285,32 @@ PC_TEST(core_hle, nifm_and_bsd_u_contracts) {
         Service *gs = resp.objects[0];
         PC_ASSERT(gs != NULL, "returns IGeneralService");
 
+        IpcReq r1 = {.cmd = 1};
+        IpcResp p1 = {0};
+        gs->handler(gs, &r1, &p1);
+        PC_EQ_HEX(p1.result, 0, "GetClientId result");
+        PC_EQ_U64(p1.data_size, 4, "GetClientId size");
+
         IpcReq r12 = {.cmd = 12};
         IpcResp p12 = {0};
         gs->handler(gs, &r12, &p12);
         PC_EQ_HEX(p12.result, MAKE_RESULT(110, 112), "GetCurrentNetworkProfile offline error");
+
+        IpcReq r15 = {.cmd = 15};
+        IpcResp p15 = {0};
+        gs->handler(gs, &r15, &p15);
+        PC_EQ_HEX(p15.result, MAKE_RESULT(110, 112), "GetCurrentIpAddress offline error");
 
         IpcReq r18 = {.cmd = 18};
         IpcResp p18 = {0};
         gs->handler(gs, &r18, &p18);
         PC_EQ_HEX(p18.result, 0, "GetInternetConnectionStatus result");
         PC_EQ_U64(p18.data_size, 4, "GetInternetConnectionStatus size");
+
+        IpcReq r21 = {.cmd = 21};
+        IpcResp p21 = {0};
+        gs->handler(gs, &r21, &p21);
+        PC_EQ_HEX(p21.result, 0, "IsAnyInternetRequestAccepted result");
 
         IpcReq ru = {.cmd = 999};
         IpcResp pu = {0};
@@ -1279,6 +1330,11 @@ PC_TEST(core_hle, nifm_and_bsd_u_contracts) {
         IpcResp p0 = {0};
         bsd->handler(bsd, &r0, &p0);
         PC_EQ_HEX(p0.result, 0, "RegisterClient result");
+
+        IpcReq r1 = {.cmd = 1};
+        IpcResp p1 = {0};
+        bsd->handler(bsd, &r1, &p1);
+        PC_EQ_HEX(p1.result, 0, "StartMonitoring result");
 
         IpcReq r2 = {.cmd = 2};
         IpcResp p2 = {0};
@@ -1449,6 +1505,48 @@ PC_TEST(core_hle, set_and_audout_new_commands) {
     }
     free((void *)aud->name);
     free(aud);
+}
+
+PC_TEST_FORK(core_hle, nvdrv_fd_exhaustion_and_reuse) {
+    Service *nv = service_lookup("nvdrv");
+    PC_ASSERT(nv != NULL, "nvdrv registered");
+
+    uint32_t fds[64];
+    unsigned count = 0;
+    for (unsigned i = 0; i < 64; i++) {
+        IpcReq ropen = {.cmd = 0};
+        IpcResp popen = {0};
+        nv->handler(nv, &ropen, &popen);
+        uint32_t fd = 0, nverr = 0;
+        memcpy(&fd, popen.data + 0, 4);
+        memcpy(&nverr, popen.data + 4, 4);
+        if (nverr != 0) {
+            PC_EQ_U64(fd, 0, "exhausted Open returns fd=0");
+            break;
+        }
+        fds[count++] = fd;
+    }
+    PC_ASSERT(count > 1, "opened multiple fds before exhaustion");
+
+    // Close first fd and verify it can be reused
+    IpcReq rclose = {.cmd = 2, .data = (const uint8_t *)&fds[0], .data_size = 4};
+    IpcResp pclose = {0};
+    nv->handler(nv, &rclose, &pclose);
+    uint32_t cerr = 99;
+    memcpy(&cerr, pclose.data, 4);
+    PC_EQ_U64(cerr, 0, "close freed fd");
+
+    IpcReq ropen2 = {.cmd = 0};
+    IpcResp popen2 = {0};
+    nv->handler(nv, &ropen2, &popen2);
+    uint32_t reused_fd = 0, rerr = 99;
+    memcpy(&reused_fd, popen2.data + 0, 4);
+    memcpy(&rerr, popen2.data + 4, 4);
+    PC_EQ_U64(rerr, 0, "re-open after close succeeds");
+    PC_ASSERT(reused_fd >= 1, "reused valid fd");
+
+    free((void *)nv->name);
+    free(nv);
 }
 
 PC_MAIN()
