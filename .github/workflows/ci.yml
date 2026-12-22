@@ -36,7 +36,9 @@ jobs:
       - name: Build papercut
         run: make -j$(nproc) papercut
       - name: Run tests
-        run: make test
+        run: ./scripts/run_tests.sh
+      - name: Check status bars
+        run: python3 tools/status_bars.py --check
 
   windows:
     runs-on: windows-latest
@@ -63,6 +65,8 @@ jobs:
             mingw-w64-ucrt-x86_64-python-pip
       - name: Build papercut
         run: mingw32-make -j$(nproc) papercut
+      - name: Run portable host unit tests
+        run: python3 scripts/run_tests.py --suite core_hle,gfx_audio,input_vfs
 
   macos:
     runs-on: macos-15
@@ -74,3 +78,5 @@ jobs:
           curl -fsSL -o "$(brew --prefix)/include/vk_mem_alloc.h" https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/v3.2.1/include/vk_mem_alloc.h
       - name: Build papercut
         run: make -j$(sysctl -n hw.ncpu) papercut
+      - name: Run portable host unit tests
+        run: python3 scripts/run_tests.py --suite core_hle,gfx_audio,input_vfs
