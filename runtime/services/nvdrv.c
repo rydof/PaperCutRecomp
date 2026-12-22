@@ -34,17 +34,27 @@ typedef struct {
     int used, allocated;
 } NvmapObject;
 
-static uint32_t g_nvdrv_next_fd;
+#define NVDRV_FD_MAX 128u
+#define NV_ERR_BAD_PARAMETER 3u
+#define NV_ERR_TOO_MANY_FDS 4u
+
+static uint32_t g_nvdrv_next_fd = 1;
+static uint8_t g_nvdrv_fds[NVDRV_FD_MAX];
 static uint32_t g_nvmap_next_handle = 1, g_nvmap_next_id = 1;
 static uint64_t g_nvmap_heap_next = HLE_HEAP;
 static NvmapObject g_nvmap[NVDRV_NVMAP_MAX];
 
 RT_ON_RESET(nvdrv_reset) {
-    g_nvdrv_next_fd = 0;
+    g_nvdrv_next_fd = 1;
+    memset(g_nvdrv_fds, 0, sizeof g_nvdrv_fds);
     g_nvmap_next_handle = 1;
     g_nvmap_next_id = 1;
     g_nvmap_heap_next = HLE_HEAP;
     memset(g_nvmap, 0, sizeof g_nvmap);
+}
+
+static bool nvdrv_fd_valid(uint32_t fd) {
+    return fd >= 1 && fd < NVDRV_FD_MAX && g_nvdrv_fds[fd] != 0;
 }
 
 static int guest_range_ok(uint64_t addr, uint64_t size) {
@@ -357,25 +367,57 @@ static void handle_ioctl(IpcReq *req, IpcResp *resp) {
 void nvdrv_impl(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     switch (req->cmd) {
-    case 0:  // Open(path) -> fd, error
+    case 0: {  // Open(path) -> fd, error
+        uint32_t fd = 0;
+        for (uint32_t i = 0; i < NVDRV_FD_MAX - 1; i++) {
+            uint32_t cand = 1 + ((g_nvdrv_next_fd - 1 + i) % (NVDRV_FD_MAX - 1));
+            if (!g_nvdrv_fds[cand]) {
+                fd = cand;
+                g_nvdrv_fds[cand] = 1;
+                g_nvdrv_next_fd = 1 + (cand % (NVDRV_FD_MAX - 1));
+                break;
+            }
+        }
         resp->result = 0;
         resp_size(resp, 8);
-        *(uint32_t *)(resp->data + 0) = g_nvdrv_next_fd++;
-        *(uint32_t *)(resp->data + 4) = 0;
+        *(uint32_t *)(resp->data + 0) = fd;
+        *(uint32_t *)(resp->data + 4) = fd ? 0 : NV_ERR_TOO_MANY_FDS;
         break;
-    case 1:  // Ioctl(fd, ioctl_id, X, C) -> error
+    }
+    case 1: {  // Ioctl(fd, ioctl_id, X, C) -> error
+        uint32_t fd = req->data_size >= 4 ? *(const uint32_t *)(req->data + 0) : 0;
+        if (!nvdrv_fd_valid(fd)) {
+            resp->result = 0;
+            resp_size(resp, 4);
+            *(uint32_t *)resp->data = NV_ERR_BAD_PARAMETER;
+            break;
+        }
         handle_ioctl(req, resp);
         trace_milestone("first_command_submit");
         break;
-    case 2:  // Close(fd) -> error
+    }
+    case 2: {  // Close(fd) -> error
+        uint32_t fd = req->data_size >= 4 ? *(const uint32_t *)(req->data + 0) : 0;
         resp->result = 0;
         resp_size(resp, 4);
-        *(uint32_t *)resp->data = 0;
+        if (!nvdrv_fd_valid(fd)) {
+            *(uint32_t *)resp->data = NV_ERR_BAD_PARAMETER;
+        } else {
+            g_nvdrv_fds[fd] = 0;
+            *(uint32_t *)resp->data = 0;
+        }
         break;
+    }
     case 4: {  // QueryEvent(fd, event_id) -> event handle, error
         uint32_t fd = req->data_size >= 4 ? *(const uint32_t *)(req->data + 0) : 0;
         uint32_t event_id = req->data_size >= 8 ? *(const uint32_t *)(req->data + 4) : 0;
-        (void)fd;
+        if (!nvdrv_fd_valid(fd)) {
+            resp->result = 0;
+            resp_size(resp, 8);
+            *(uint32_t *)(resp->data + 0) = 0;
+            *(uint32_t *)(resp->data + 4) = NV_ERR_BAD_PARAMETER;
+            break;
+        }
         (void)event_id;
         KObject *ev = calloc(1, sizeof *ev);
         assert(ev);

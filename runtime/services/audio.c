@@ -622,6 +622,12 @@ static void audio_out_impl(Service *s, IpcReq *req, IpcResp *resp) {
         pthread_mutex_unlock(&a->lock);
         resp_size(resp, sizeof(float));
         break;
+    case 14:  // ResetAudioOutPlayedSampleCount
+        pthread_mutex_lock(&a->lock);
+        a->played_samples = 0;
+        pthread_mutex_unlock(&a->lock);
+        resp_size(resp, 0);
+        break;
     default:
         resp->result = MAKE_RESULT(128, 1);
         break;

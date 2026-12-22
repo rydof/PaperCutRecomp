@@ -1,6 +1,7 @@
 // Applet manager (appletOE), apm, and lm.
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "../gamelib.h"
 #include "../hle.h"
@@ -110,11 +111,6 @@ static void window_controller(Service *s, IpcReq *req, IpcResp *resp) {
     case 1: OUT(uint64_t, 0) = 0x1234; resp_size(resp, 8); break;  // GetAppletResourceUserId
     default: UNHANDLED("IWindowController");
     }
-}
-
-static void generic_ok(Service *s, IpcReq *req, IpcResp *resp) {
-    LOG("[am] %s cmd %u (ok)\n", s->name, req->cmd);
-    resp_size(resp, 0x10);
 }
 
 // ------------------------------------------------------------------ IStorage / IStorageAccessor
@@ -258,18 +254,88 @@ static void library_applet_creator(Service *s, IpcReq *req, IpcResp *resp) {
     UNHANDLED("ILibraryAppletCreator");
 }
 
+static void audio_controller(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    switch (req->cmd) {
+    case 0:  // SetExpectedMasterVolume
+    case 1:  // SetMainAppletExpectedMasterVolume
+    case 2:  // SetLibraryAppletExpectedMasterVolume
+    case 3:  // ChangeMainAppletMasterVolume
+    case 4:  // SetTransparentVolumeRate
+        resp->result = 0;
+        break;
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
+}
+
+static void display_controller(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    switch (req->cmd) {
+    case 0:  // UpdateLastForegroundCaptureImage
+    case 1:  // UpdateCallerAppletCaptureImage
+    case 2:  // GetLastForegroundCaptureImage
+    case 5:  // GetLastForegroundCaptureImageEx
+    case 6:  // GetLastApplicationCaptureImageEx
+    case 7:  // GetCallerAppletCaptureImageEx
+        resp->result = 0;
+        break;
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
+}
+
+static void process_winding_controller(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    switch (req->cmd) {
+    case 0:  // GetLaunchReason
+        OUT(uint32_t, 0) = 0;
+        resp_size(resp, 4);
+        break;
+    case 11:  // OpenCallingLibraryApplet
+    case 21:  // PushContext
+    case 22:  // PopContext
+    case 23:  // CancelWindingReservation
+    case 30:  // WindAndDoReserved
+    case 40:  // ReserveToStartAndWaitAndUnwindThis
+    case 41:  // ReserveToStartAndWait
+        resp->result = 0;
+        break;
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
+}
+
+static void debug_functions(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    switch (req->cmd) {
+    case 0:   // NotifyMessageToHomeMenuForDebug
+    case 10:  // OpenMainApplication
+    case 20:  // PerformSystemButtonPressing
+    case 30:  // InvalidateTransitionLayer
+        resp->result = 0;
+        break;
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
+}
+
 static void application_proxy(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     static const struct { int cmd; const char *name; ServiceHandler h; } subs[] = {
         {0, "ICommonStateGetter", common_state_getter},
         {1, "ISelfController", self_controller},
         {2, "IWindowController", window_controller},
-        {3, "IAudioController", generic_ok},
-        {4, "IDisplayController", generic_ok},
-        {10, "IProcessWindingController", generic_ok},
+        {3, "IAudioController", audio_controller},
+        {4, "IDisplayController", display_controller},
+        {10, "IProcessWindingController", process_winding_controller},
         {11, "ILibraryAppletCreator", library_applet_creator},
         {20, "IApplicationFunctions", application_functions},
-        {1000, "IDebugFunctions", generic_ok},
+        {1000, "IDebugFunctions", debug_functions},
     };
     for (unsigned i = 0; i < sizeof subs / sizeof *subs; i++) {
         if (subs[i].cmd == (int)req->cmd) {
@@ -334,13 +400,194 @@ SERVICE("lm", lm) {
     if (req->cmd == 0) ipc_return_object(resp, service_new("lm:ILogger", lm_logger, NULL));
 }
 
-// Minimal registered HLE for boot-time services that were previously logging stubs.
-static void minimal_service(Service *s, IpcReq *req, IpcResp *resp) {
-    (void)s;
-    (void)req;
-    resp->result = 0;
-    resp_size(resp, 0x40);
+// ------------------------------------------------------------------ time:u
+static int64_t monotonic_seconds(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) return (int64_t)ts.tv_sec;
+    return (int64_t)time(NULL);
 }
-SERVICE("time:u", time_u_service) { minimal_service(s, req, resp); }
-SERVICE("nifm:u", nifm_u_service) { minimal_service(s, req, resp); }
-SERVICE("bsd:u", bsd_u_service) { minimal_service(s, req, resp); }
+
+static void time_system_clock(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    switch (req->cmd) {
+    case 0:  // GetCurrentTime -> s64 posix_time
+        OUT(int64_t, 0) = (int64_t)time(NULL);
+        resp_size(resp, 8);
+        break;
+    case 2:  // GetSystemClockContext -> 0x20 bytes (offset + SteadyClockTimePoint)
+        memset(resp->data, 0, 0x20);
+        OUT(int64_t, 0) = 0;
+        OUT(int64_t, 8) = monotonic_seconds();
+        resp_size(resp, 0x20);
+        break;
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
+}
+
+static void time_steady_clock(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    switch (req->cmd) {
+    case 0:  // GetCurrentTimePoint -> 0x18 bytes (s64 time_point + 16-byte clock_source_id)
+        memset(resp->data, 0, 0x18);
+        OUT(int64_t, 0) = monotonic_seconds();
+        resp_size(resp, 0x18);
+        break;
+    case 2:  // GetTestOffset
+        OUT(int64_t, 0) = 0;
+        resp_size(resp, 8);
+        break;
+    case 3:  // SetTestOffset
+        resp->result = 0;
+        break;
+    case 100:  // GetRtcValue
+        OUT(int64_t, 0) = (int64_t)time(NULL);
+        resp_size(resp, 8);
+        break;
+    case 101:  // IsRtcResetDetected
+        OUT(uint8_t, 0) = 0;
+        resp_size(resp, 1);
+        break;
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
+}
+
+static void fill_calendar_reply(IpcResp *resp, int64_t posix_time, bool use_local) {
+    time_t t = (time_t)posix_time;
+    struct tm tm_buf;
+    struct tm *tm_ptr = use_local ? localtime_r(&t, &tm_buf) : gmtime_r(&t, &tm_buf);
+    if (!tm_ptr) {
+        resp->result = MAKE_RESULT(116, 102);
+        return;
+    }
+    memset(resp->data, 0, 0x20);
+    // CalendarTime (8 bytes): year(u16), month(u8, 1-12), day(u8, 1-31), hour(u8), min(u8), sec(u8), pad(u8)
+    OUT(uint16_t, 0) = (uint16_t)(tm_ptr->tm_year + 1900);
+    OUT(uint8_t, 2) = (uint8_t)(tm_ptr->tm_mon + 1);
+    OUT(uint8_t, 3) = (uint8_t)tm_ptr->tm_mday;
+    OUT(uint8_t, 4) = (uint8_t)tm_ptr->tm_hour;
+    OUT(uint8_t, 5) = (uint8_t)tm_ptr->tm_min;
+    OUT(uint8_t, 6) = (uint8_t)tm_ptr->tm_sec;
+    // CalendarAdditionalInfo (0x18 bytes at offset 8): tm_wday(u32), tm_yday(u32), tz_name[8], is_dst(u32), utc_offset(s32)
+    OUT(uint32_t, 8) = (uint32_t)tm_ptr->tm_wday;
+    OUT(uint32_t, 12) = (uint32_t)tm_ptr->tm_yday;
+    const char *tz = (use_local && tm_ptr->tm_zone) ? tm_ptr->tm_zone : "UTC";
+    snprintf((char *)resp->data + 16, 8, "%s", tz);
+    OUT(uint32_t, 24) = (uint32_t)(tm_ptr->tm_isdst > 0 ? 1 : 0);
+    OUT(int32_t, 28) = use_local ? (int32_t)tm_ptr->tm_gmtoff : 0;
+    resp_size(resp, 0x20);
+}
+
+static void time_zone_service(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    switch (req->cmd) {
+    case 0:  // GetDeviceLocationName -> 0x24 bytes
+        memset(resp->data, 0, 0x24);
+        snprintf((char *)resp->data, 0x24, "%s", "UTC");
+        resp_size(resp, 0x24);
+        break;
+    case 100:  // ToCalendarTime
+    case 101: {  // ToCalendarTimeWithMyRule
+        int64_t pt = (req->data && req->data_size >= 8) ? IN(int64_t, 0) : (int64_t)time(NULL);
+        fill_calendar_reply(resp, pt, req->cmd == 101);
+        break;
+    }
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
+}
+
+SERVICE("time:u", time_u_service) {
+    (void)s;
+    switch (req->cmd) {
+    case 0:  // GetStandardUserSystemClock
+    case 1:  // GetStandardNetworkSystemClock
+    case 4:  // GetStandardLocalSystemClock
+        ipc_return_object(resp, service_new("ISystemClock", time_system_clock, NULL));
+        break;
+    case 2:  // GetStandardSteadyClock
+        ipc_return_object(resp, service_new("ISteadyClock", time_steady_clock, NULL));
+        break;
+    case 3:  // GetTimeZoneService
+        ipc_return_object(resp, service_new("ITimeZoneService", time_zone_service, NULL));
+        break;
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
+}
+
+// ------------------------------------------------------------------ nifm:u
+#define NIFM_NO_NETWORK MAKE_RESULT(110, 112)
+
+static void nifm_general_service(Service *s, IpcReq *req, IpcResp *resp) {
+    (void)s;
+    switch (req->cmd) {
+    case 1:  // GetClientId
+        OUT(uint32_t, 0) = 1;
+        resp_size(resp, 4);
+        break;
+    case 12:  // GetCurrentNetworkProfile
+    case 15:  // GetCurrentIpAddress
+        resp->result = NIFM_NO_NETWORK;
+        break;
+    case 18:  // GetInternetConnectionStatus -> type(u8), wifi_strength(u8), state(u8)
+        OUT(uint32_t, 0) = 0;
+        resp_size(resp, 4);
+        break;
+    case 21:  // IsAnyInternetRequestAccepted
+        OUT(uint8_t, 0) = 0;
+        resp_size(resp, 1);
+        break;
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
+}
+
+SERVICE("nifm:u", nifm_u_service) {
+    (void)s;
+    switch (req->cmd) {
+    case 4:  // CreateGeneralServiceOld
+    case 5:  // CreateGeneralService
+        ipc_return_object(resp, service_new("IGeneralService", nifm_general_service, NULL));
+        break;
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
+}
+
+// ------------------------------------------------------------------ bsd:u
+#define BSD_ENETDOWN 50
+#define BSD_EBADF    9
+
+SERVICE("bsd:u", bsd_u_service) {
+    (void)s;
+    switch (req->cmd) {
+    case 0:  // RegisterClient
+        OUT(int32_t, 0) = 0;
+        resp_size(resp, 4);
+        break;
+    case 1:  // StartMonitoring
+        resp->result = 0;
+        break;
+    case 2:  // Socket -> ret=-1, bsd_errno=ENETDOWN
+        OUT(int32_t, 0) = -1;
+        OUT(int32_t, 4) = BSD_ENETDOWN;
+        resp_size(resp, 8);
+        break;
+    case 26:  // Close -> ret=-1, bsd_errno=EBADF
+        OUT(int32_t, 0) = -1;
+        OUT(int32_t, 4) = BSD_EBADF;
+        resp_size(resp, 8);
+        break;
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
+}

@@ -283,8 +283,8 @@ PC_TEST_FORK(core_hle, os_am_unhandled_and_error_paths) {
     req = (IpcReq){.cmd = 55};
     resp = (IpcResp){0};
     audio->handler(audio, &req, &resp);
-    PC_EQ_HEX(resp.result, 0, "IAudioController generic_ok result");
-    PC_EQ_U64(resp.data_size, 0x10, "IAudioController generic_ok 0x10 bytes");
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "IAudioController unknown cmd rejected");
+    PC_EQ_U64(resp.data_size, 0, "IAudioController unknown cmd 0 bytes");
 
     /* CSG / SC / WC unhandled defaults */
     req = (IpcReq){.cmd = 0};
@@ -479,8 +479,8 @@ PC_TEST_FORK(core_hle, os_am_unhandled_and_error_paths) {
         req = (IpcReq){.cmd = 123};
         resp = (IpcResp){0};
         ms->handler(ms, &req, &resp);
-        PC_EQ_HEX(resp.result, 0, "minimal service result");
-        PC_EQ_U64(resp.data_size, 0x40, "minimal service 0x40 stub payload");
+        PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "unknown cmd rejected");
+        PC_EQ_U64(resp.data_size, 0, "unknown cmd 0 payload");
         free((void *)ms->name);
         free(ms);
     }
@@ -522,10 +522,10 @@ PC_TEST(core_hle, os_set_language_codes) {
 PC_TEST(core_hle, os_set_rejects_unknown_and_missing_buffer) {
     Service svc = {.name = "set", .handler = set_impl};
 
-    IpcReq req = {.cmd = 0};
+    IpcReq req = {.cmd = 99};
     IpcResp resp = {0};
     svc.handler(&svc, &req, &resp);
-    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "set cmd 0 rejected");
+    PC_EQ_HEX(resp.result, MAKE_RESULT(128, 1), "set cmd 99 rejected");
     PC_EQ_U64(resp.data_size, 0, "unknown command emits no payload");
 
     req = (IpcReq){.cmd = 99};
@@ -1146,6 +1146,309 @@ PC_TEST_FORK(core_hle, binder_queue_buffer_returns_zero) {
     PC_EQ_INT(g_b_written[2], 0, "output transformHint");
     PC_EQ_INT(g_b_written[3], 1, "output numPendingBuffers");
     PC_EQ_INT(g_b_written[4], 0, "status NO_ERROR");
+}
+
+PC_TEST(core_hle, time_u_service_contracts) {
+    Service *svc = service_lookup("time:u");
+    PC_ASSERT(svc != NULL, "time:u registered");
+
+    // GetStandardUserSystemClock (0), Network (1), Local (4)
+    uint32_t clock_cmds[] = {0, 1, 4};
+    for (unsigned i = 0; i < 3; i++) {
+        IpcReq req = {.cmd = clock_cmds[i]};
+        IpcResp resp = {0};
+        svc->handler(svc, &req, &resp);
+        PC_EQ_HEX(resp.result, 0, "Get*SystemClock result");
+        PC_ASSERT(resp.objects[0] != NULL, "returns ISystemClock");
+        Service *clk = resp.objects[0];
+
+        IpcReq r0 = {.cmd = 0};
+        IpcResp p0 = {0};
+        clk->handler(clk, &r0, &p0);
+        PC_EQ_HEX(p0.result, 0, "GetCurrentTime result");
+        PC_EQ_U64(p0.data_size, 8, "GetCurrentTime size");
+        int64_t ts = 0;
+        memcpy(&ts, p0.data, 8);
+        PC_ASSERT(ts > 1500000000LL, "POSIX timestamp plausible");
+
+        IpcReq r2 = {.cmd = 2};
+        IpcResp p2 = {0};
+        clk->handler(clk, &r2, &p2);
+        PC_EQ_HEX(p2.result, 0, "GetSystemClockContext result");
+        PC_EQ_U64(p2.data_size, 0x20, "GetSystemClockContext size");
+
+        IpcReq ru = {.cmd = 999};
+        IpcResp pu = {0};
+        clk->handler(clk, &ru, &pu);
+        PC_EQ_HEX(pu.result, MAKE_RESULT(128, 1), "ISystemClock unknown cmd");
+
+        free((void *)clk->name);
+        free(clk);
+    }
+
+    // GetStandardSteadyClock (2)
+    {
+        IpcReq req = {.cmd = 2};
+        IpcResp resp = {0};
+        svc->handler(svc, &req, &resp);
+        PC_EQ_HEX(resp.result, 0, "GetStandardSteadyClock result");
+        Service *sc = resp.objects[0];
+        PC_ASSERT(sc != NULL, "returns ISteadyClock");
+
+        IpcReq r0 = {.cmd = 0};
+        IpcResp p0 = {0};
+        sc->handler(sc, &r0, &p0);
+        PC_EQ_HEX(p0.result, 0, "GetCurrentTimePoint result");
+        PC_EQ_U64(p0.data_size, 0x18, "GetCurrentTimePoint size");
+
+        free((void *)sc->name);
+        free(sc);
+    }
+
+    // GetTimeZoneService (3)
+    {
+        IpcReq req = {.cmd = 3};
+        IpcResp resp = {0};
+        svc->handler(svc, &req, &resp);
+        PC_EQ_HEX(resp.result, 0, "GetTimeZoneService result");
+        Service *tz = resp.objects[0];
+        PC_ASSERT(tz != NULL, "returns ITimeZoneService");
+
+        IpcReq r0 = {.cmd = 0};
+        IpcResp p0 = {0};
+        tz->handler(tz, &r0, &p0);
+        PC_EQ_HEX(p0.result, 0, "GetDeviceLocationName result");
+        PC_EQ_U64(p0.data_size, 0x24, "GetDeviceLocationName size");
+        PC_ASSERT(strcmp((const char *)p0.data, "UTC") == 0, "location name UTC");
+
+        int64_t epoch = 1700000000LL;
+        IpcReq r100 = {.cmd = 100, .data = (const uint8_t *)&epoch, .data_size = sizeof epoch};
+        IpcResp p100 = {0};
+        tz->handler(tz, &r100, &p100);
+        PC_EQ_HEX(p100.result, 0, "ToCalendarTime result");
+        PC_EQ_U64(p100.data_size, 0x20, "ToCalendarTime size");
+        uint16_t year = 0;
+        memcpy(&year, p100.data, 2);
+        PC_EQ_INT(year, 2023, "2023 from epoch 1700000000");
+
+        free((void *)tz->name);
+        free(tz);
+    }
+
+    free((void *)svc->name);
+    free(svc);
+}
+
+PC_TEST(core_hle, nifm_and_bsd_u_contracts) {
+    Service *nifm = service_lookup("nifm:u");
+    PC_ASSERT(nifm != NULL, "nifm:u registered");
+    for (uint32_t cmd = 4; cmd <= 5; cmd++) {
+        IpcReq req = {.cmd = cmd};
+        IpcResp resp = {0};
+        nifm->handler(nifm, &req, &resp);
+        PC_EQ_HEX(resp.result, 0, "CreateGeneralService result");
+        Service *gs = resp.objects[0];
+        PC_ASSERT(gs != NULL, "returns IGeneralService");
+
+        IpcReq r12 = {.cmd = 12};
+        IpcResp p12 = {0};
+        gs->handler(gs, &r12, &p12);
+        PC_EQ_HEX(p12.result, MAKE_RESULT(110, 112), "GetCurrentNetworkProfile offline error");
+
+        IpcReq r18 = {.cmd = 18};
+        IpcResp p18 = {0};
+        gs->handler(gs, &r18, &p18);
+        PC_EQ_HEX(p18.result, 0, "GetInternetConnectionStatus result");
+        PC_EQ_U64(p18.data_size, 4, "GetInternetConnectionStatus size");
+
+        IpcReq ru = {.cmd = 999};
+        IpcResp pu = {0};
+        gs->handler(gs, &ru, &pu);
+        PC_EQ_HEX(pu.result, MAKE_RESULT(128, 1), "IGeneralService unknown cmd");
+
+        free((void *)gs->name);
+        free(gs);
+    }
+    free((void *)nifm->name);
+    free(nifm);
+
+    Service *bsd = service_lookup("bsd:u");
+    PC_ASSERT(bsd != NULL, "bsd:u registered");
+    {
+        IpcReq r0 = {.cmd = 0};
+        IpcResp p0 = {0};
+        bsd->handler(bsd, &r0, &p0);
+        PC_EQ_HEX(p0.result, 0, "RegisterClient result");
+
+        IpcReq r2 = {.cmd = 2};
+        IpcResp p2 = {0};
+        bsd->handler(bsd, &r2, &p2);
+        PC_EQ_HEX(p2.result, 0, "Socket IPC result");
+        PC_EQ_U64(p2.data_size, 8, "Socket payload size");
+        int32_t ret = 0, err = 0;
+        memcpy(&ret, p2.data + 0, 4);
+        memcpy(&err, p2.data + 4, 4);
+        PC_EQ_INT(ret, -1, "Socket returns -1");
+        PC_EQ_INT(err, 50, "Socket returns ENETDOWN");
+
+        IpcReq r26 = {.cmd = 26};
+        IpcResp p26 = {0};
+        bsd->handler(bsd, &r26, &p26);
+        memcpy(&ret, p26.data + 0, 4);
+        memcpy(&err, p26.data + 4, 4);
+        PC_EQ_INT(ret, -1, "Close returns -1");
+        PC_EQ_INT(err, 9, "Close returns EBADF");
+
+        IpcReq ru = {.cmd = 999};
+        IpcResp pu = {0};
+        bsd->handler(bsd, &ru, &pu);
+        PC_EQ_HEX(pu.result, MAKE_RESULT(128, 1), "bsd:u unknown cmd");
+    }
+    free((void *)bsd->name);
+    free(bsd);
+}
+
+PC_TEST(core_hle, am_controllers_reject_unknown_cmds) {
+    Service *am = service_lookup("appletOE");
+    PC_ASSERT(am != NULL, "appletOE registered");
+    IpcReq r0 = {.cmd = 0};
+    IpcResp p0 = {0};
+    am->handler(am, &r0, &p0);
+    Service *proxy = p0.objects[0];
+    PC_ASSERT(proxy != NULL, "IApplicationProxy returned");
+
+    uint32_t sub_cmds[] = {3, 4, 10, 1000};
+    for (unsigned i = 0; i < 4; i++) {
+        IpcReq rs = {.cmd = sub_cmds[i]};
+        IpcResp ps = {0};
+        proxy->handler(proxy, &rs, &ps);
+        Service *sub = ps.objects[0];
+        PC_ASSERT(sub != NULL, "controller object returned");
+
+        IpcReq rk = {.cmd = 0};
+        IpcResp pk = {0};
+        sub->handler(sub, &rk, &pk);
+        PC_EQ_HEX(pk.result, 0, "known cmd 0 succeeds");
+
+        IpcReq ru = {.cmd = 777};
+        IpcResp pu = {0};
+        sub->handler(sub, &ru, &pu);
+        PC_EQ_HEX(pu.result, MAKE_RESULT(128, 1), "unknown cmd returns MAKE_RESULT(128, 1)");
+
+        free((void *)sub->name);
+        free(sub);
+    }
+
+    free((void *)proxy->name);
+    free(proxy);
+    free((void *)am->name);
+    free(am);
+}
+
+PC_TEST(core_hle, nvdrv_fd_tracking_and_validation) {
+    Service *nv = service_lookup("nvdrv");
+    PC_ASSERT(nv != NULL, "nvdrv registered");
+
+    // Open -> valid fd
+    IpcReq ropen = {.cmd = 0};
+    IpcResp popen = {0};
+    nv->handler(nv, &ropen, &popen);
+    uint32_t fd = 0, nverr = 99;
+    memcpy(&fd, popen.data + 0, 4);
+    memcpy(&nverr, popen.data + 4, 4);
+    PC_ASSERT(fd >= 1, "Open returns valid fd >= 1");
+    PC_EQ_U64(nverr, 0, "Open NvResult == 0");
+
+    // Close valid fd -> 0
+    IpcReq rclose = {.cmd = 2, .data = (const uint8_t *)&fd, .data_size = 4};
+    IpcResp pclose = {0};
+    nv->handler(nv, &rclose, &pclose);
+    memcpy(&nverr, pclose.data, 4);
+    PC_EQ_U64(nverr, 0, "Close valid fd succeeds");
+
+    // Close already-closed fd -> NvResult error
+    IpcResp pclose2 = {0};
+    nv->handler(nv, &rclose, &pclose2);
+    memcpy(&nverr, pclose2.data, 4);
+    PC_ASSERT(nverr != 0, "Close closed fd returns NvResult error");
+
+    // Ioctl on invalid fd -> NvResult error
+    uint32_t bad_fd = 9999;
+    IpcReq rioctl = {.cmd = 1, .data = (const uint8_t *)&bad_fd, .data_size = 4};
+    IpcResp pioctl = {0};
+    nv->handler(nv, &rioctl, &pioctl);
+    memcpy(&nverr, pioctl.data, 4);
+    PC_ASSERT(nverr != 0, "Ioctl invalid fd returns NvResult error");
+
+    // QueryEvent on invalid fd -> NvResult error
+    IpcReq rq = {.cmd = 4, .data = (const uint8_t *)&bad_fd, .data_size = 4};
+    IpcResp pq = {0};
+    nv->handler(nv, &rq, &pq);
+    memcpy(&nverr, pq.data + 4, 4);
+    PC_ASSERT(nverr != 0, "QueryEvent invalid fd returns NvResult error");
+
+    free((void *)nv->name);
+    free(nv);
+}
+
+PC_TEST(core_hle, set_and_audout_new_commands) {
+    Service *set = service_lookup("set");
+    PC_ASSERT(set != NULL, "set registered");
+    {
+        IpcReq r0 = {.cmd = 0};
+        IpcResp p0 = {0};
+        set->handler(set, &r0, &p0);
+        PC_EQ_HEX(p0.result, 0, "GetLanguageCode result");
+        PC_ASSERT(strcmp((const char *)p0.data, "en-US") == 0, "GetLanguageCode en-US");
+
+        IpcReq r2 = {.cmd = 2};
+        IpcResp p2 = {0};
+        set->handler(set, &r2, &p2);
+        PC_EQ_HEX(p2.result, 0, "GetAvailableLanguageCodeCount result");
+        uint32_t cnt = 0;
+        memcpy(&cnt, p2.data, 4);
+        PC_EQ_U64(cnt, 15, "GetAvailableLanguageCodeCount == 15");
+    }
+    free((void *)set->name);
+    free(set);
+
+    Service *aud = service_lookup("audout:u");
+    PC_ASSERT(aud != NULL, "audout:u registered");
+    if (!aud->stub) {
+        IpcReq r2 = {.cmd = 2};  // ListAudioOutsAuto
+        IpcResp p2 = {0};
+        aud->handler(aud, &r2, &p2);
+        PC_EQ_HEX(p2.result, 0, "ListAudioOutsAuto result");
+
+        uint32_t params[2] = {48000, 2};
+        IpcReq r1 = {.cmd = 1, .data = (const uint8_t *)params, .data_size = sizeof params};  // OpenAudioOut
+        IpcResp p1 = {0};
+        aud->handler(aud, &r1, &p1);
+        PC_EQ_HEX(p1.result, 0, "OpenAudioOut result");
+        Service *ao = p1.objects[0];
+        PC_ASSERT(ao != NULL, "IAudioOut returned");
+
+        IpcReq rs = {.cmd = 0};  // GetAudioOutState
+        IpcResp ps = {0};
+        ao->handler(ao, &rs, &ps);
+        PC_EQ_HEX(ps.result, 0, "GetAudioOutState result");
+
+        IpcReq rg = {.cmd = 10};  // GetAudioOutPlayedSampleCount
+        IpcResp pg = {0};
+        ao->handler(ao, &rg, &pg);
+        PC_EQ_HEX(pg.result, 0, "GetAudioOutPlayedSampleCount result");
+
+        IpcReq rr = {.cmd = 14};  // ResetAudioOutPlayedSampleCount
+        IpcResp pr = {0};
+        ao->handler(ao, &rr, &pr);
+        PC_EQ_HEX(pr.result, 0, "ResetAudioOutPlayedSampleCount result");
+
+        if (ao->on_close) ao->on_close(ao);
+        free((void *)ao->name);
+        free(ao);
+    }
+    free((void *)aud->name);
+    free(aud);
 }
 
 PC_MAIN()
