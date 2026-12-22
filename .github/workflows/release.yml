@@ -167,11 +167,12 @@ jobs:
           4. Click **Play** once the build finishes — Play and Enter unlock automatically when the required files are present. Press **F1** in-game at any time to open the settings overlay.
 
           ### What's New
-          - **Fixed crash on launch from packaged releases & fresh builds**: \`pcgen\` / \`tools/gen.py\` now automatically emit the three required Snipperclips v1.0.0 \`sdk\`/\`subsdk3\` bring-up patches (\`tools/patches.py\`), fixing the \`SIGABRT\` crash immediately after clicking **Cut & Play!** in the Launcher.
-          - **Launcher & startup bugfixes**: Launching via \`--launcher\` now enables the Vulkan UI backend automatically on Play without requiring \`PAPERCUT_NVN_UI=1\`; aligned SDL video driver selection (\`x11\` when \`DISPLAY\` is set) and path normalization between the Launcher and game runtime; aligned Windows \`gamelib\` fallback path (\`<exe_dir>\data\`) when \`LOCALAPPDATA\` is unset.
-          - **Build quality & testing**: Eliminated all \`-Wformat\` compiler warnings in \`runtime/kernel.c\` and \`runtime/loader.c\` (zero-warning \`papercut\` build) and expanded the automated regression suite to **231 passing tests** covering module patch generation, build progress, and launcher CLI flows.
+          - **Fast, incremental in-Launcher builds**: Packaged builds now cache per-source object files and skip unchanged units, and automatically compile oversized generated functions (>= 4,000 lines, such as \`main_034.c\`) at \`-O0\` — eliminating the 97% build stall that could hang \`zig clang\` for 10–35 minutes.
+          - **Clean build cancellation**: Cancelling a build or closing the Launcher now terminates the entire compiler process group cleanly, preventing orphaned \`zig\` processes from holding \`zig-cache\` locks.
+          - **Stale build detection**: Bumped \`PCGAME_ABI\` to \`2\` with a sidecar \`pcgame.abi\` stamp so the Launcher flags older pre-\`v0.2.4\` \`pcgame\` libraries as **Rebuild Required** instead of letting **Cut & Play!** crash on boot.
+          - **Previous \`v0.2.3\` fixes included**: \`pcgen\` / \`tools/gen.py\` automatically emit the three Snipperclips v1.0.0 \`sdk\`/\`subsdk3\` bring-up patches, and \`--launcher\` enables the Vulkan UI backend automatically on Play.
 
-          > **Upgrading from \`v0.1.0\`–\`v0.2.2\`?** Open the **Game Files** tab in the Launcher and click **Generate & Build Game Code** once to regenerate your local \`pcgame\` library with the new boot fixes.
+          > **Upgrading from \`v0.1.0\`–\`v0.2.3\`?** Open the **Game Files** tab in the Launcher and click **Generate & Build Game Code** once to rebuild your local \`pcgame\` library.
 
           ### Highlights
           - **Full 60 fps gameplay (up to 4K60)** via NVN → Vulkan renderer with Maxwell-to-SPIR-V shader translation and persistent pipeline caching.

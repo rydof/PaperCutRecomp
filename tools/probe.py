@@ -98,13 +98,17 @@ EMPTY_TRACE = {
 }
 
 
+DEFAULT_BUILD_COMMAND = "make -j4 pcgame papercut"
+
+
 def build_if_changed(command: str, *, skip: bool) -> tuple[bool, str]:
-    """make -q decides whether sources changed; the build command is otherwise unchanged."""
+    """make -q decides whether sources changed for the default build command."""
     if skip:
         return True, ""
-    query = subprocess.run(["make", "-q", "pcgame", "papercut"], cwd=ROOT, capture_output=True, text=True)
-    if query.returncode == 0:
-        return True, ""
+    if command == DEFAULT_BUILD_COMMAND:
+        query = subprocess.run(["make", "-q", "pcgame", "papercut"], cwd=ROOT, capture_output=True, text=True)
+        if query.returncode == 0:
+            return True, ""
     result = subprocess.run(command, cwd=ROOT, shell=True, capture_output=True, text=True)
     if result.returncode == 0:
         return True, ""
@@ -177,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seconds", type=float, default=30.0, help="hard wall-clock timeout")
     ap.add_argument("--hang-after", type=float, default=None, help="no new event for this many seconds")
     ap.add_argument("--no-build", action="store_true")
-    ap.add_argument("--build-command", default="make -j4 pcgame papercut")
+    ap.add_argument("--build-command", default=DEFAULT_BUILD_COMMAND)
     ap.add_argument("--out-dir", default="out/probe")
     ap.add_argument("--ring", type=int, default=256)
     args = ap.parse_args(argv)

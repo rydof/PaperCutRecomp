@@ -116,6 +116,30 @@ bool gamelib_present(const char *path) {
     return resolve_gamelib_path(path, lib, sizeof lib);
 }
 
+bool gamelib_abi_current(const char *path) {
+    if (g_tables) return g_tables->abi == PCGAME_ABI;
+    char lib[1100];
+    if (!resolve_gamelib_path(path, lib, sizeof lib)) return false;
+    char *slash = strrchr(lib, '/');
+    char *bslash = strrchr(lib, '\\');
+    char *sep = (!slash || (bslash && bslash > slash)) ? bslash : slash;
+    char stamp[1100];
+    if (sep) {
+        size_t dir_len = (size_t)(sep - lib) + 1;
+        if (dir_len + sizeof("pcgame.abi") > sizeof(stamp)) return false;
+        memcpy(stamp, lib, dir_len);
+        memcpy(stamp + dir_len, "pcgame.abi", sizeof("pcgame.abi"));
+    } else {
+        snprintf(stamp, sizeof(stamp), "pcgame.abi");
+    }
+    FILE *f = fopen(stamp, "rb");
+    if (!f) return false;
+    unsigned abi = 0;
+    int ok = fscanf(f, "%u", &abi);
+    fclose(f);
+    return ok == 1 && abi == PCGAME_ABI;
+}
+
 bool gamelib_load(const char *path, char *error, size_t error_size) {
     if (g_tables) return true;
     char lib[1100];

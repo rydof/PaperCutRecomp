@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include "cpu.h"
 
-#define PCGAME_ABI 1
+#define PCGAME_ABI 2
 #if defined(_WIN32)
 #define PCGAME_NAME "pcgame.dll"
 #define PCGAME_EXPORT __declspec(dllexport)
@@ -40,3 +40,4 @@ bool gamelib_load(const char *path, char *error, size_t error_size);
 const PcGameTables *gamelib_tables(void);
 const char *gamelib_cpu_problem(void);
 bool gamelib_present(const char *path);
+bool gamelib_abi_current(const char *path);

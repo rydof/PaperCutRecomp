@@ -198,6 +198,35 @@ static int test_active_phases(void) {
     return 0;
 }
 
+static int test_unit_needs_o0(void) {
+    const char *small_path = "/tmp/papercut_test_small_unit.c";
+    const char *big_path = "/tmp/papercut_test_big_unit.c";
+    FILE *f = fopen(small_path, "wb");
+    ASSERT(f != NULL);
+    fprintf(f, "void f_1000(Cpu *c) {\n");
+    for (int i = 0; i < 50; i++) fprintf(f, "    c->x[0] = %d;\n", i);
+    fprintf(f, "}\n");
+    fclose(f);
+
+    size_t peak = 0;
+    ASSERT(!pc_build_unit_needs_o0(small_path, 4000, &peak));
+    ASSERT(peak == 52);
+
+    f = fopen(big_path, "wb");
+    ASSERT(f != NULL);
+    fprintf(f, "void f_2000(Cpu *c) {\n");
+    for (int i = 0; i < 4005; i++) fprintf(f, "    c->x[0] = %d;\n", i);
+    fprintf(f, "}\n");
+    fclose(f);
+
+    ASSERT(pc_build_unit_needs_o0(big_path, 4000, &peak));
+    ASSERT(peak == 4007);
+
+    remove(small_path);
+    remove(big_path);
+    return 0;
+}
+
 int main(void) {
     if (test_ready_predicate()) return 1;
     if (test_reset()) return 1;
@@ -207,5 +236,6 @@ int main(void) {
     if (test_parser_rejects_bad_lines_without_mutation()) return 1;
     if (test_parser_truncates_long_detail()) return 1;
     if (test_active_phases()) return 1;
+    if (test_unit_needs_o0()) return 1;
     return 0;
 }

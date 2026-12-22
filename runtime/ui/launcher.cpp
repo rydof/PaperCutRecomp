@@ -19,6 +19,7 @@ extern "C" {
 #include <SDL3/SDL_vulkan.h>
 #include <vulkan/vulkan.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -31,6 +32,12 @@ extern "C" {
 #include <thread>
 #include <vector>
 #include <sys/stat.h>
+#ifndef _WIN32
+#include <poll.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 extern "C" {
 #include "save_editor.h"
@@ -456,11 +463,9 @@ struct BuildState {
     static bool run_cmd_capture(const std::string &cmd, std::vector<std::string> &lines_out,
                                 std::mutex &mtx_out, bool &cancel_out,
                                 const std::function<void(const std::string &)> &append_fn) {
+        (void)lines_out;
 #ifdef _WIN32
         FILE *fp = _popen(cmd.c_str(), "r");
-#else
-        FILE *fp = popen(cmd.c_str(), "r");
-#endif
         if (!fp) {
             append_fn("ERROR: failed to start: " + cmd);
             return false;
@@ -476,12 +481,92 @@ struct BuildState {
                 break;
             }
         }
-#ifdef _WIN32
         int rc = _pclose(fp);
-#else
-        int rc = pclose(fp);
-#endif
         return rc == 0;
+#else
+        int pipefd[2];
+        if (pipe(pipefd) != 0) {
+            append_fn("ERROR: pipe() failed for: " + cmd);
+            return false;
+        }
+        pid_t pid = fork();
+        if (pid < 0) {
+            close(pipefd[0]);
+            close(pipefd[1]);
+            append_fn("ERROR: fork() failed for: " + cmd);
+            return false;
+        }
+        if (pid == 0) {
+            setpgid(0, 0);
+            close(pipefd[0]);
+            dup2(pipefd[1], STDOUT_FILENO);
+            dup2(pipefd[1], STDERR_FILENO);
+            close(pipefd[1]);
+            execl("/bin/sh", "sh", "-c", cmd.c_str(), (char *)nullptr);
+            _exit(127);
+        }
+        close(pipefd[1]);
+
+        std::string pending;
+        char buf[1024];
+        bool eof = false;
+        while (!eof) {
+            {
+                std::lock_guard<std::mutex> lk(mtx_out);
+                if (cancel_out) {
+                    kill(-pid, SIGTERM);
+                    int status = 0;
+                    for (int i = 0; i < 10; i++) {
+                        if (waitpid(pid, &status, WNOHANG) != 0) {
+                            pid = -1;
+                            break;
+                        }
+                        usleep(50000);
+                    }
+                    if (pid > 0) {
+                        kill(-pid, SIGKILL);
+                        waitpid(pid, &status, 0);
+                    }
+                    close(pipefd[0]);
+                    append_fn("--- Build cancelled by user ---");
+                    return false;
+                }
+            }
+            struct pollfd pfd{pipefd[0], POLLIN, 0};
+            int pr = poll(&pfd, 1, 100);
+            if (pr < 0) {
+                if (errno == EINTR) continue;
+                break;
+            }
+            if (pr == 0) continue;
+            if (pfd.revents & (POLLIN | POLLHUP)) {
+                ssize_t n = read(pipefd[0], buf, sizeof(buf));
+                if (n <= 0) {
+                    eof = true;
+                } else {
+                    pending.append(buf, (size_t)n);
+                    size_t pos = 0;
+                    for (;;) {
+                        size_t nl = pending.find('\n', pos);
+                        if (nl == std::string::npos) break;
+                        size_t end = nl;
+                        if (end > pos && pending[end - 1] == '\r') end--;
+                        append_fn(pending.substr(pos, end - pos));
+                        pos = nl + 1;
+                    }
+                    pending.erase(0, pos);
+                }
+            }
+        }
+        if (!pending.empty()) {
+            if (pending.back() == '\r') pending.pop_back();
+            append_fn(pending);
+        }
+        close(pipefd[0]);
+        int status = 0;
+        waitpid(pid, &status, 0);
+        return WIFEXITED(status) && WEXITSTATUS(status) == 0;
+#endif
     }
 
     static std::string get_exe_dir_str() {
@@ -614,14 +699,44 @@ struct BuildState {
                         srcs.push_back(entry.path());
                     }
                 }
+                std::sort(srcs.begin(), srcs.end());
                 fs::path gamelib_src = fs::path(res_dir) / "gamelib-src";
                 srcs.push_back(gamelib_src / "gamelib_entry.c");
+
+                fs::file_time_type newest_hdr = fs::file_time_type::min();
+                auto scan_hdrs = [&](const fs::path &dir) {
+                    for (auto &entry : fs::recursive_directory_iterator(dir, ec)) {
+                        if (entry.is_regular_file() && entry.path().extension() == ".h") {
+                            auto t = fs::last_write_time(entry.path(), ec);
+                            if (!ec && t > newest_hdr) newest_hdr = t;
+                        }
+                    }
+                };
+                scan_hdrs(gamelib_src);
+                scan_hdrs(gen_dir);
+
+                std::string flags_stamp = std::string("-std=c11 -D_GNU_SOURCE ") + arch_flag + pic_flag +
+                                          "-fno-strict-aliasing -fwrapv o0_4000 abi=" + std::to_string(PCGAME_ABI);
+                fs::path stamp_path = obj_dir / "build_flags.stamp";
+                bool incremental_ok = false;
+                {
+                    std::ifstream ifs(stamp_path);
+                    std::string prev_stamp;
+                    if (ifs && std::getline(ifs, prev_stamp) && prev_stamp == flags_stamp) {
+                        incremental_ok = true;
+                    }
+                }
+                if (!incremental_ok) {
+                    std::ofstream ofs(stamp_path, std::ios::trunc);
+                    ofs << flags_stamp << "\n";
+                }
 
                 set_progress_counts(PC_BUILD_COMPILING, 0, (unsigned)srcs.size(),
                                     "Compiling " + std::to_string(srcs.size()) + " generated C units with zig cc...");
                 append_line("Compiling " + std::to_string(srcs.size()) + " generated C units with zig cc...");
                 std::atomic<size_t> next_idx{0};
                 std::atomic<unsigned> compiled{0};
+                std::atomic<unsigned> recompiled{0};
                 std::atomic<int> fail_flag{0};
                 std::vector<fs::path> objs(srcs.size());
                 unsigned nworkers = std::min<unsigned>(jobs, (unsigned)srcs.size());
@@ -637,15 +752,55 @@ struct BuildState {
                             if (fail_flag.load()) return;
                             size_t idx = next_idx.fetch_add(1);
                             if (idx >= srcs.size()) return;
-                            fs::path obj = obj_dir / ("u_" + std::to_string(idx) + ".o");
+
+                            std::string obj_name;
+                            if (idx + 1 == srcs.size()) {
+                                obj_name = "gamelib_entry.o";
+                            } else {
+                                fs::path rel = fs::relative(srcs[idx], gen_dir, ec);
+                                obj_name = ec ? ("u_" + std::to_string(idx) + ".o")
+                                              : rel.replace_extension(".o").string();
+                                for (char &ch : obj_name) {
+                                    if (ch == '/' || ch == '\\') ch = '_';
+                                }
+                            }
+                            fs::path obj = obj_dir / obj_name;
                             objs[idx] = obj;
-                            std::string ccmd = "\"" + zig_bin.string() + "\" cc -std=c11 -D_GNU_SOURCE -O2 " +
-                                               arch_flag + pic_flag + "-fno-strict-aliasing -fwrapv -I\"" +
-                                               gamelib_src.string() + "\" -I\"" + gen_dir.string() +
-                                               "\" -c \"" + srcs[idx].string() + "\" -o \"" + obj.string() + "\" 2>&1";
-                            if (!run_cmd_capture(ccmd, lines, mtx, cancel_requested, append_fn)) {
-                                fail_flag.store(1);
-                                return;
+
+                            bool up_to_date = false;
+                            if (incremental_ok && fs::exists(obj, ec) && fs::file_size(obj, ec) > 0) {
+                                auto obj_t = fs::last_write_time(obj, ec);
+                                auto src_t = fs::last_write_time(srcs[idx], ec);
+                                if (!ec && obj_t >= src_t && obj_t >= newest_hdr) {
+                                    up_to_date = true;
+                                }
+                            }
+
+                            if (!up_to_date) {
+                                size_t peak_lines = 0;
+                                bool use_o0 = pc_build_unit_needs_o0(srcs[idx].string().c_str(), 4000, &peak_lines);
+                                const char *opt_flag = use_o0 ? "-O0 " : "-O2 ";
+                                if (use_o0) {
+                                    append_fn("Compiling " + srcs[idx].filename().string() +
+                                              " with -O0 (large function: " + std::to_string(peak_lines) + " lines)");
+                                }
+                                fs::path obj_tmp = obj_dir / (obj_name + ".tmp");
+                                std::string ccmd = "\"" + zig_bin.string() + "\" cc -std=c11 -D_GNU_SOURCE " + opt_flag +
+                                                   arch_flag + pic_flag + "-fno-strict-aliasing -fwrapv -I\"" +
+                                                   gamelib_src.string() + "\" -I\"" + gen_dir.string() +
+                                                   "\" -c \"" + srcs[idx].string() + "\" -o \"" + obj_tmp.string() + "\" 2>&1";
+                                if (!run_cmd_capture(ccmd, lines, mtx, cancel_requested, append_fn)) {
+                                    fs::remove(obj_tmp, ec);
+                                    fail_flag.store(1);
+                                    return;
+                                }
+                                fs::rename(obj_tmp, obj, ec);
+                                if (ec) {
+                                    fs::remove(obj_tmp, ec);
+                                    fail_flag.store(1);
+                                    return;
+                                }
+                                recompiled.fetch_add(1);
                             }
                             unsigned done = compiled.fetch_add(1) + 1;
                             report_compile_progress(done, (unsigned)srcs.size(),
@@ -663,6 +818,14 @@ struct BuildState {
                     return;
                 }
 
+                fs::path out_lib = fs::path(data_dir) / PCGAME_NAME;
+                bool need_link = (recompiled.load() > 0) || !fs::exists(out_lib, ec) ||
+                                 !gamelib_abi_current(out_lib.string().c_str());
+                if (!need_link) {
+                    finish_build(PC_BUILD_DONE, "Build up to date - ready to play.");
+                    return;
+                }
+
                 fs::path rsp = obj_dir / "objs.rsp";
                 {
                     std::ofstream ofs(rsp);
@@ -672,15 +835,29 @@ struct BuildState {
                         ofs << "\"" << p << "\"\n";
                     }
                 }
-                fs::path out_lib = fs::path(data_dir) / PCGAME_NAME;
-                std::string link_cmd = "\"" + zig_bin.string() + "\" cc -shared -o \"" + out_lib.string() +
+                fs::path out_tmp = fs::path(data_dir) / (std::string(PCGAME_NAME) + ".tmp");
+                std::string link_cmd = "\"" + zig_bin.string() + "\" cc -shared -o \"" + out_tmp.string() +
                                        "\" @\"" + rsp.string() + "\" -lm 2>&1";
                 set_progress(PC_BUILD_LINKING, 0.0f, "Linking " + std::string(PCGAME_NAME) + "...");
                 append_line("$ " + link_cmd);
                 bool ok = run_cmd_capture(link_cmd, lines, mtx, cancel_requested, append_fn);
-                if (is_cancelled()) finish_build(PC_BUILD_CANCELLED, "Build cancelled by user");
-                else if (ok) finish_build(PC_BUILD_DONE, "Build complete - ready to play.");
-                else finish_build(PC_BUILD_FAILED, "Link failed - see log.");
+                if (is_cancelled()) {
+                    fs::remove(out_tmp, ec);
+                    finish_build(PC_BUILD_CANCELLED, "Build cancelled by user");
+                } else if (ok) {
+                    fs::rename(out_tmp, out_lib, ec);
+                    if (ec) {
+                        fs::remove(out_tmp, ec);
+                        finish_build(PC_BUILD_FAILED, "Failed to install " PCGAME_NAME);
+                    } else {
+                        std::ofstream abi_ofs(fs::path(data_dir) / "pcgame.abi", std::ios::trunc);
+                        abi_ofs << PCGAME_ABI << "\n";
+                        finish_build(PC_BUILD_DONE, "Build complete - ready to play.");
+                    }
+                } else {
+                    fs::remove(out_tmp, ec);
+                    finish_build(PC_BUILD_FAILED, "Link failed - see log.");
+                }
             });
             return;
         }
@@ -1035,6 +1212,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
         bool has_exefs = file_exists(exefs_main.c_str());
         bool has_romfs = dir_exists(romfs_dir.c_str());
         bool has_pcgame = gamelib_present(NULL);
+        bool pcgame_current = has_pcgame && gamelib_abi_current(NULL);
         BuildSnapshot build_snap = build_state.snapshot();
         bool build_running = build_snap.running;
 
@@ -1045,7 +1223,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
         std::string generated_dir = BuildState::generated_dir();
         std::string layout_path = (std::filesystem::path(generated_dir) / "layout.c").string();
         bool has_layout = file_exists(layout_path.c_str());
-        bool can_play = pc_build_ready(has_exefs, has_romfs, has_pcgame, build_running);
+        bool can_play = pc_build_ready(has_exefs, has_romfs, pcgame_current, build_running);
         last_can_play = can_play;
         bool show_build_progress = build_snap.progress.phase != PC_BUILD_IDLE || build_running;
         const char *progress_label = pc_build_progress_phase_label(build_snap.progress.phase);
@@ -1097,6 +1275,8 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
                 pill_txt = pill_buf;
             } else if (can_play) {
                 pill_txt = "Ready to Play";
+            } else if (has_pcgame && !pcgame_current) {
+                pill_txt = "Rebuild Required";
             }
             ImGui::PushStyleColor(ImGuiCol_Button, pill_col);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, pill_col);
@@ -1126,6 +1306,8 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
                         why = "Missing <game_dir>/romfs. Open Game Files tab to select the extracted game.";
                     } else if (!has_pcgame) {
                         why = "Game code has not been built yet. Open Game Files and click Generate & Build.";
+                    } else if (!pcgame_current) {
+                        why = "Game code was built by an older release. Open Game Files and click Generate & Build Game Code.";
                     }
                     ImGui::SetTooltip("%s", why);
                 }
@@ -1688,7 +1870,9 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
             ImGui::Text("  [%s] %s", has_exefs ? "OK" : "MISSING", exefs_main.c_str());
             ImGui::Text("  [%s] %s/", has_romfs ? "OK" : "MISSING", romfs_dir.c_str());
             ImGui::Text("  [%s] %s", has_layout ? "OK" : "MISSING", layout_path.c_str());
-            ImGui::Text("  [%s] %s", has_pcgame ? "OK" : "MISSING", PCGAME_NAME);
+            ImGui::Text("  [%s] %s",
+                        pcgame_current ? "OK" : (has_pcgame ? "OUTDATED - REBUILD REQUIRED" : "MISSING"),
+                        PCGAME_NAME);
 
             ImGui::Spacing();
             ImGui::Separator();

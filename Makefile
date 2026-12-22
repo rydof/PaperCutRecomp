@@ -257,6 +257,7 @@ pcgame: $(PCGAME_LIB)
 
 $(PCGAME_LIB): $(GAME_OBJECTS)
 	$(CC) -shared -o $@ $(GAME_OBJECTS) -lm
+	@awk '/#define PCGAME_ABI/{print $$3}' runtime/gamelib.h > $(dir $@)pcgame.abi
 
 build/pcgame/%.o: $(GEN)/%.c runtime/gamelib.h runtime/cpu.h runtime/simd.h runtime/simd_fp.h runtime/simd_softfma.h
 	@mkdir -p $(dir $@)

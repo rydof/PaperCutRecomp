@@ -4,6 +4,14 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## Unreleased
 
+## v0.2.4 - 2026-12-22
+
+### Fixed
+- **In-Launcher incremental builds & mega-function compile speed (`runtime/ui/launcher.cpp`, `runtime/build_progress.c`)**: Packaged builds now use deterministic per-source object names (`main__main_034.o`, `gamelib_entry.o`) with timestamp/header/flags checking and atomic `.tmp` writes, skipping unchanged units instead of recompiling all 793 files from scratch. Oversized generated units with functions >= 4,000 lines (such as `main_034.c`'s 15,084-line function) are automatically compiled at `-O0`, eliminating the 10–35 minute 97% build stall.
+- **Clean build cancellation & exit cleanup (`runtime/ui/launcher.cpp`)**: POSIX `run_cmd_capture` now spawns child processes in their own process group (`setpgid`) and terminates the entire process group (`SIGTERM` → `SIGKILL`) on cancel or Launcher exit, preventing orphaned `zig` / `zig clang` processes from holding `zig-cache` locks.
+- **Stale `pcgame` ABI detection (`runtime/gamelib.h`, `runtime/gamelib.c`, `Makefile`, `runtime/ui/launcher.cpp`)**: Bumped `PCGAME_ABI` to `2` with a sidecar `pcgame.abi` stamp so the Launcher flags older pre-`v0.2.4` libraries as **Rebuild Required** instead of allowing Play to crash on boot.
+- **Boot probe (`tools/probe.py`)**: Custom `--build-command` overrides now always execute even when `make -q pcgame papercut` reports up to date.
+
 ## v0.2.3 - 2026-12-22
 
 ### Fixed
