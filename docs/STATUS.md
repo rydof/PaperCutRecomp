@@ -11,7 +11,7 @@ changing a percentage or weight, run `python3 tools/status_bars.py`; use
 
 ✅ verified · 🔧 in progress · 🗺️ planned · ⛔ blocked
 
-**Current boundary: Snipperclips 1.0.0 (`93a98177f8bc854f90a34b2947fddaf2`) is playable end-to-end on Linux, Windows, and macOS, with all 47 tracked runtime bugs, edge-case gaps, and update/DLC boundaries in [`tests/BUGS_AND_GAPS.md`](../tests/BUGS_AND_GAPS.md) fixed.** Against the user's local 1.0.0 files, all seven modules are lifted, compiled into `pcgame`, and run at 60 fps (up to 4K60) with Vulkan rendering, Maxwell-to-SPIR-V shaders, SDL3 audio (`audout:u`), persistent saves + Save Editor, Launcher & F1 settings menu, upscaling/render scale (FSR 1, FSR 3.1, DLSS, RCAS), interactive key remapping, and dynamic paper-craft controller/keycap icons. Known remaining gaps: Intel UHD 630 (Mesa ANV) hits `vkWaitSemaphores: -4 (device lost)` during startup; Snipperclips 1.1.0 / Plus update support is not yet targeted; and the automated audit (`./scripts/run_tests.sh`) passes `230/230 (0 skipped, 0 xfail)` with `SNIPPERCLIPS_V100_ROMFS`.
+**Current boundary: Snipperclips 1.0.0 (`93a98177f8bc854f90a34b2947fddaf2`) is playable end-to-end on Linux, Windows, and macOS, with all 47 tracked runtime bugs, edge-case gaps, and update/DLC boundaries in [`tests/BUGS_AND_GAPS.md`](../tests/BUGS_AND_GAPS.md) fixed.** Against the user's local 1.0.0 files, all seven modules are lifted, compiled into `pcgame`, and run at 60 fps (up to 4K60) with Vulkan rendering, Maxwell-to-SPIR-V shaders, SDL3 audio (`audout:u`), persistent saves + Save Editor, Launcher & F1 settings menu, upscaling/render scale (FSR 1, FSR 3.1, DLSS, RCAS), interactive key remapping, and dynamic paper-craft controller/keycap icons. Known remaining gaps: Intel UHD 630 (Mesa ANV) hits `vkWaitSemaphores: -4 (device lost)` during startup; certain in-level background sprites/props render with grey horizontal-striped/speckled texture corruption (suspected Tegra block-linear deswizzle or ASTC decode mismatch; foreground sprites are unaffected); Snipperclips 1.1.0 / Plus update support is not yet targeted; and the automated audit (`./scripts/run_tests.sh`) passes `233/233 (0 skipped, 0 xfail)` with `SNIPPERCLIPS_V100_ROMFS`.
 
 ### Recompiler and game code (30%)
 
@@ -49,7 +49,7 @@ changing a percentage or weight, run `python3 tools/status_bars.py`; use
 | | Work area | Progress | Weight | Evidence boundary |
 |---|---|---|---|---|
 | ✅ | **NVN startup** | ![100%](media/progress/100.svg) | x3 | NVN bootstrap, queues, pools, and sync primitives run live |
-| 🔧 | **Objects and command buffers** | ![90%](media/progress/90.svg) | x3 | Command buffers, render scale (50%–200%), FSR 1/3.1, DLSS, icon patching, and 4K60 uploads work; `tegra_level` shift clamp, `nvn_format_info` unknown format fallback, native-window/layout getters, and negative index guard are fixed |
+| 🔧 | **Objects and command buffers** | ![90%](media/progress/90.svg) | x3 | Command buffers, render scale (50%–200%), FSR 1/3.1, DLSS, icon patching, and 4K60 uploads work; `tegra_level` shift clamp, `nvn_format_info` unknown format fallback, native-window/layout getters, and negative index guard are fixed; open: certain background sprites exhibit horizontal-striped/speckled texture corruption (suspected block-linear deswizzle / ASTC decode mismatch) |
 | 🔧 | **Shader translation** | ![90%](media/progress/90.svg) | x2 | Maxwell-to-SPIR-V translation with persistent Vulkan pipeline cache; truncated `<0x80` shader blobs are rejected before header reads |
 | ✅ | **First presented frame** | ![100%](media/progress/100.svg) | x2 | Verified 1920x1080 and 3840x2160 (4K60) frames presented on Vulkan |
 
@@ -84,6 +84,7 @@ separate kinds of evidence; none is a substitute for another.
 
 | Date | Checkpoint | Evidence |
 |---|---|---|
+| 2026-12-22 | v0.2.6 packaged launcher, save-slot sync & visual audit | Added `pcgen` v1.0.0 bring-up patches (`tools/patches.py`), Launcher Vulkan auto-enable on Play, incremental `-O2` builds with POSIX process-group cancel cleanup and `PCGAME_ABI=2` stamp, Save Editor hashed `save-<hash>/` slot resolution + legacy parent-save migration, and zero-warning `make papercut`. Gated suite passes `233/233 (0 skipped, 0 xfail)` with `SNIPPERCLIPS_V100_ROMFS`. Live AppImage gameplay verification surfaced grey horizontal-striped/speckled corruption on specific background sprites/props. |
 | 2026-12-21 | Launcher build progress & Play gating | Added staged launcher build progress (weighted generator progress events, compile/link counters, paper-craft progress panel) and disabled Play/Enter until `exefs/main`, `romfs/`, and `pcgame` are present with no build running. Unit, generator, and launcher CLI tests pass; gated suite passes `230/230 (0 skipped, 0 xfail)` with `SNIPPERCLIPS_V100_ROMFS`; toolchain `test_repo_safety` and `status_bars --check` pass. |
 | 2026-12-21 | Regression coverage expansion | Added malformed save/stream, legacy option, atomic save failure, FS recursive/resource-limit, and AM/set/VI/FS error-path tests. Gated suite passes `227/227 (0 skipped, 0 xfail)` with `SNIPPERCLIPS_V100_ROMFS`; toolchain `test_repo_safety` and `status_bars --check` pass. |
 | 2026-12-21 | v1.0.0 47-bug audit closed | Fixed all 47 tracked runtime bugs, HLE stubs, Save Editor bounds, and update/DLC boundaries in [`tests/BUGS_AND_GAPS.md`](../tests/BUGS_AND_GAPS.md). Gated suite `PASS 218/218 (0 skipped, 0 xfail)` with `SNIPPERCLIPS_V100_ROMFS`, toolchain `test_repo_safety` passes, and the six post-fix regressions are resolved (SetHeapSize `R_OUT_OF_RESOURCE`, `gamelib_tables`/`kernel_signal` test stubs, byte-size `set` C-buffer descriptors, audio start-before-pump, and `QUEUE_BUFFER` 16-byte `QueueBufferOutput` reply). |
@@ -101,7 +102,8 @@ separate kinds of evidence; none is a substitute for another.
 
 ## Next evidence to collect
 
-1. Keep the 47-bug regression suite green and validate v1.1.0 / Plus update paths against real update/DLC data when available.
-2. Investigate Intel UHD 630 (Mesa ANV, `PAPERCUT_GPU=0`) `vkWaitSemaphores: -4 (device lost)` during startup.
-3. Measure and support Snipperclips 1.1.0 / Plus update (`01008E20047DC800`) across RomFS patch/AOC layering, `g_program_id`, style transitions, and Save Editor schema validation.
-4. Expand automated CI and cross-platform test coverage across Linux, Windows, and macOS.
+1. Investigate and fix background sprite horizontal-striped/speckled texture corruption (Tegra block-linear deswizzle / ASTC decode path).
+2. Keep the 47-bug regression suite green and validate v1.1.0 / Plus update paths against real update/DLC data when available.
+3. Investigate Intel UHD 630 (Mesa ANV, `PAPERCUT_GPU=0`) `vkWaitSemaphores: -4 (device lost)` during startup.
+4. Measure and support Snipperclips 1.1.0 / Plus update (`01008E20047DC800`) across RomFS patch/AOC layering, `g_program_id`, style transitions, and Save Editor schema validation.
+5. Expand automated CI and cross-platform test coverage across Linux, Windows, and macOS.
