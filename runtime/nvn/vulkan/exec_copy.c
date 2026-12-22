@@ -146,7 +146,7 @@ void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
             }
         }
     }
-    if (b->icon_patched && b->icon_atlas && level > 0) {
+    if (b->icon_patched && b->icon_atlas && controller_icons_has_dim(t->width, t->height, t->format) && level > 0) {
         // vk_try_patch_controller_atlas already converted this image to RGBA8 and generated mipmaps.
         // Copying raw compressed blocks into higher mip levels would corrupt the RGBA8 image.
         return;

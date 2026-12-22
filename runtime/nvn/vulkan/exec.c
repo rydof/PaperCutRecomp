@@ -1416,12 +1416,20 @@ static void wsamp_dump_recent(uint64_t now_ms, uint64_t window_ms) {
 // (PAPERCUT_VK_PROF) called once per presented frame: frames over 50 ms are logged with where their time went.
 // present_ns: time in backend_present's acquire/blit/present.
 extern uint64_t g_pace_sleep_ns;  // (objects.c present_pace)
+static bool gmem_import(uint64_t size);
 void vk_prof_frame(uint64_t frame, uint64_t present_ns) {
     perfcount_add(PC_PRESENT_NS, present_ns);
     perfcount_add(PC_UPLOAD_BYTES, upload_unflushed);  // (the frame's ring spans: see upload_unflushed)
     upload_unflushed = 0;
     uint64_t frame_wait_ns = trace_frame_wait_ns_reset();
     wsamp_ensure(exec_gettid());
+    {
+        static int prewarmed;
+        if (!prewarmed && frame >= 1 && g_vk.surface && g_vk.host_import && kernel_heap_size() > 0) {
+            prewarmed = 1;
+            gmem_import(kernel_heap_size());
+        }
+    }
     if (!prof) return;
     static uint64_t last_t, l_exec, l_wait, l_xwait, l_draws, l_subs, l_comp, l_valloc, hitch_ns;
     if (!hitch_ns) hitch_ns = getenv("PAPERCUT_HITCH_MS") ? (uint64_t)atoi(getenv("PAPERCUT_HITCH_MS")) * 1000000ull : 50000000ull;

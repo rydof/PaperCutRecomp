@@ -1980,6 +1980,8 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
     }
     if (b->icon_patched && !b->icon_atlas) {
         vk_tex_restore_native_format(t, b);
+    } else if (b->icon_patched && (level_mask & 1u) && !controller_icons_has_dim(t->width, t->height, t->format)) {
+        vk_tex_restore_native_format(t, b);
     }
     if (b->format != mf.vf && !b->astc_bw && !b->bc4_cpu) {
         free(cached_lin0);
