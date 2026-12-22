@@ -275,6 +275,16 @@ PC_TEST_FORK(gfx_audio, audio_state_buffers_pump_volume_device) {
     ao->handler(ao, &req, &resp);
     PC_NEAR_F(rdf32(resp.data), 0.25, 1e-6, "GetAudioOutVolume == 0.25");
 
+    // ResetAudioOutPlayedSampleCount (cmd 14)
+    req = (IpcReq){.cmd = 14};
+    resp = (IpcResp){0};
+    ao->handler(ao, &req, &resp);
+    PC_EQ_U64(resp.result, 0, "ResetAudioOutPlayedSampleCount");
+    req = (IpcReq){.cmd = 10};
+    resp = (IpcResp){0};
+    ao->handler(ao, &req, &resp);
+    PC_EQ_U64(rd64(resp.data), 0, "played_samples == 0 after reset");
+
     // Global audio_volume_set/get clamping [0.0, 2.0]
     audio_volume_set(-1.5f);
     PC_NEAR_F(audio_volume_get(), 0.0, 1e-6, "volume clamps below 0.0");
@@ -388,13 +398,90 @@ PC_TEST_FORK(gfx_audio, set_volume_accepts_negative_and_nan) {
     IpcReq req = {.cmd = 12, .data = varg, .data_size = 4};
     IpcResp resp = {0};
     ao->handler(ao, &req, &resp);
+    PC_EQ_U64(resp.result, 0, "negative volume clamped");
 
     req = (IpcReq){.cmd = 13};
     IpcResp gresp = {0};
     ao->handler(ao, &req, &gresp);
-    float got = rdf32(gresp.data);
-    PC_ASSERT(resp.result != 0 || (got >= 0.0f && got <= 2.0f),
-              "negative volume must return error or be clamped");
+    PC_NEAR_F(rdf32(gresp.data), 0.0f, 1e-6, "negative volume clamps to 0.0");
+
+    float over = 5.0f;
+    memcpy(varg, &over, 4);
+    req = (IpcReq){.cmd = 12, .data = varg, .data_size = 4};
+    resp = (IpcResp){0};
+    ao->handler(ao, &req, &resp);
+    PC_EQ_U64(resp.result, 0, "over-max volume clamped");
+    req = (IpcReq){.cmd = 13};
+    gresp = (IpcResp){0};
+    ao->handler(ao, &req, &gresp);
+    PC_NEAR_F(rdf32(gresp.data), 2.0f, 1e-6, "over-max volume clamps to 2.0");
+
+    // NaN, +Inf, -Inf must be rejected with non-zero result and preserve 2.0f
+    float bad_vols[3] = {NAN, INFINITY, -INFINITY};
+    for (int i = 0; i < 3; i++) {
+        memcpy(varg, &bad_vols[i], 4);
+        req = (IpcReq){.cmd = 12, .data = varg, .data_size = 4};
+        resp = (IpcResp){0};
+        ao->handler(ao, &req, &resp);
+        PC_ASSERT(resp.result != 0, "NaN/Inf volume must return non-zero error");
+        req = (IpcReq){.cmd = 13};
+        gresp = (IpcResp){0};
+        ao->handler(ao, &req, &gresp);
+        PC_NEAR_F(rdf32(gresp.data), 2.0f, 1e-6, "rejected volume preserves previous");
+    }
+    close_audio_out(ao);
+    munmap(gw, 0x10000);
+}
+
+PC_TEST_FORK(gfx_audio, audio_multi_output_lifecycle) {
+    uint8_t *gw = alloc_guest_buf(0x20000);
+    PC_ASSERT(gw != NULL, "mmap guest window");
+    g_vtime_on = true;
+    g_vtime_ns = 3000000000ull;
+
+    Service *ao1 = open_audio_out(gw, 48000, 2, NULL);
+    Service *ao2 = open_audio_out(gw, 44100, 1, NULL);
+    PC_ASSERT(ao1 != NULL && ao2 != NULL, "open two audio outs");
+
+    // Start ao1, leave ao2 stopped
+    IpcReq req = {.cmd = 1};
+    IpcResp resp = {0};
+    ao1->handler(ao1, &req, &resp);
+    PC_EQ_U64(resp.result, 0, "start ao1");
+
+    uint64_t tag1 = 0x7240010000ull, tag2 = 0x7240020000ull;
+    PC_EQ_U64(append_audio_buf(ao1, 3, tag1, (uint64_t *)(gw + 0x1000), gw + 0x2000, 1920), 0, "append ao1");
+    PC_EQ_U64(append_audio_buf(ao2, 3, tag2, (uint64_t *)(gw + 0x1100), gw + 0x4000, 1764), 0, "append ao2");
+
+    g_vtime_ns += 50000000ull;  // +50ms
+    audout_pump();
+
+    req = (IpcReq){.cmd = 10};
+    resp = (IpcResp){0};
+    ao1->handler(ao1, &req, &resp);
+    PC_EQ_U64(rd64(resp.data), 480, "ao1 played 480 samples");
+
+    resp = (IpcResp){0};
+    ao2->handler(ao2, &req, &resp);
+    PC_EQ_U64(rd64(resp.data), 0, "ao2 (stopped) played 0 samples");
+
+    // Flush ao2 while ao1 is still active
+    req = (IpcReq){.cmd = 11};
+    resp = (IpcResp){0};
+    ao2->handler(ao2, &req, &resp);
+    PC_EQ_INT(resp.data[0], 1, "flush ao2 returns true");
+
+    uint64_t *rel_out = (uint64_t *)(gw + 0x6000);
+    IpcBuf rel_buf = {.addr = (uint64_t)(uintptr_t)rel_out, .size = 16};
+    req = (IpcReq){.cmd = 5, .b = {rel_buf}, .nb = 1};
+    resp = (IpcResp){0};
+    ao2->handler(ao2, &req, &resp);
+    PC_EQ_U64(rd32(resp.data), 1, "ao2 released 1 flushed tag");
+    PC_EQ_HEX(rel_out[0], tag2, "ao2 released tag2");
+
+    close_audio_out(ao1);
+    close_audio_out(ao2);
+    munmap(gw, 0x20000);
 }
 
 PC_TEST_FORK(gfx_audio, unknown_audio_ipc_cmd_returns_zero) {
@@ -502,6 +589,32 @@ PC_TEST(gfx_audio, perfmon_multithread_safety) {
     perfmon_snapshot(&ps);
     PC_ASSERT(ps.fps > 0.0f && ps.frame_ms_max >= 10.0f && ps.frame_ms_max <= 19.0f,
               "post-concurrency snapshot valid");
+    perfmon_reset();
+}
+
+PC_TEST(gfx_audio, perfmon_stall_injection_and_ring_order) {
+    perfmon_reset();
+    g_mock_now_ns = 1000000000ull;
+    perfmon_frame();
+    g_mock_now_ns += 16000000ull;  // +16ms
+    perfmon_frame();
+
+    // Advance >500ms without calling perfmon_frame() -> live ongoing stall injection
+    g_mock_now_ns += 700000000ull;  // +700ms
+    PerfStats ps;
+    perfmon_snapshot(&ps);
+    PC_ASSERT(ps.frame_ms_max >= 699.0f && ps.frame_ms_max <= 701.0f, "stall >500ms reflected in frame_ms_max");
+    PC_ASSERT(ps.fps > 0.0f && ps.fps < 3.0f, "stall >500ms drops fps");
+
+    // Ring buffer wrap-around ordering: ps.frame_ms[] is oldest first
+    perfmon_reset();
+    for (int i = 0; i < PERF_HISTORY + 10; i++) {
+        perfmon_record_dt_ms(10.0f + (float)i * 0.1f);
+    }
+    perfmon_snapshot(&ps);
+    PC_NEAR_F(ps.frame_ms[0], 11.0f, 1e-3, "oldest sample after 10 wrap-arounds");
+    PC_NEAR_F(ps.frame_ms[PERF_HISTORY - 1], 10.0f + (float)(PERF_HISTORY + 9) * 0.1f, 1e-3,
+              "newest sample at end of frame_ms[]");
     perfmon_reset();
 }
 
