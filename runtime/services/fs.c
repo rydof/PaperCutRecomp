@@ -513,6 +513,28 @@ static uint64_t save_attr_hash(const uint8_t *data, size_t size) {
     return hash;
 }
 
+static void copy_file_if_exists(const char *src_path, const char *dst_path) {
+    FILE *in = fopen(src_path, "rb");
+    if (!in) return;
+    FILE *out = fopen(dst_path, "wb");
+    if (!out) {
+        fclose(in);
+        return;
+    }
+    char buf[4096];
+    size_t n;
+    bool ok = true;
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) {
+        if (fwrite(buf, 1, n, out) != n) {
+            ok = false;
+            break;
+        }
+    }
+    if (ferror(in)) ok = false;
+    fclose(in);
+    if (fclose(out) != 0 || !ok) remove(dst_path);
+}
+
 static Service *open_save_data_file_system(const uint8_t *data, size_t data_size) {
     SaveFs *fs = calloc(1, sizeof *fs);
     if (!fs) return NULL;
@@ -542,6 +564,24 @@ static Service *open_save_data_file_system(const uint8_t *data, size_t data_size
             snprintf(fs->root, sizeof fs->root, "%s", root);
         }
         if (!mkdir_recursive(fs->root)) { free(fs); return NULL; }
+        if (has_attr) {
+            char dst_save[SAVEFS_PATH_MAX];
+            char src_save[SAVEFS_PATH_MAX];
+            struct stat st;
+            if (snprintf(dst_save, sizeof dst_save, "%s/save.bin", fs->root) < (int)sizeof dst_save &&
+                snprintf(src_save, sizeof src_save, "%s/save.bin", root) < (int)sizeof src_save &&
+                stat(dst_save, &st) != 0 &&
+                stat(src_save, &st) == 0 && S_ISREG(st.st_mode)) {
+                copy_file_if_exists(src_save, dst_save);
+                char dst_ver[SAVEFS_PATH_MAX];
+                char src_ver[SAVEFS_PATH_MAX];
+                if (snprintf(dst_ver, sizeof dst_ver, "%s/version.bin", fs->root) < (int)sizeof dst_ver &&
+                    snprintf(src_ver, sizeof src_ver, "%s/version.bin", root) < (int)sizeof src_ver) {
+                    copy_file_if_exists(src_ver, dst_ver);
+                }
+                LOG("[fs] migrated save data from %s to %s\n", root, fs->root);
+            }
+        }
     }
     Service *object = service_new("IFileSystem", save_fs_handler, fs);
     if (!object) {

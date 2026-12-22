@@ -931,9 +931,11 @@ struct SaveEditorUiState {
     SnipperSaveData data{};
 
     void load_from_disk() {
-        char buf[512];
-        save_editor_resolve_dir(buf, sizeof(buf));
-        dir = buf;
+        char base_buf[512];
+        char slot_buf[512];
+        save_editor_resolve_dir(base_buf, sizeof(base_buf));
+        save_editor_resolve_slot_dir(base_buf, slot_buf, sizeof(slot_buf));
+        dir = slot_buf;
         file_present = save_editor_load(dir.c_str(), &data);
         if (!file_present) {
             save_editor_init_default(&data);

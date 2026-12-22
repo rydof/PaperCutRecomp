@@ -1542,4 +1542,79 @@ PC_TEST_FORK(input_vfs, bug_fs_003_recursive_dir_ops_unimplemented) {
     PC_EQ_HEX(resp.result, 0, "CleanDirectoryRecursively should succeed");
 }
 
+PC_TEST_FORK(input_vfs, save_editor_resolve_slot_dir_picks_hashed_slot) {
+    char tmp_root[256];
+    make_tmp_dir(tmp_root, sizeof tmp_root, "pc-save-slot");
+
+    char out[512];
+    save_editor_resolve_slot_dir(tmp_root, out, sizeof out);
+    PC_EQ_STR(out, tmp_root, "falls back to base_dir when no slot exists");
+
+    char bogus1[512], bogus2[512], slot[512];
+    snprintf(bogus1, sizeof bogus1, "%s/save-short", tmp_root);
+    snprintf(bogus2, sizeof bogus2, "%s/other", tmp_root);
+    snprintf(slot, sizeof slot, "%s/save-2ff4d4f919c68a43", tmp_root);
+    mkdir(bogus1, 0755);
+    mkdir(bogus2, 0755);
+    save_editor_resolve_slot_dir(tmp_root, out, sizeof out);
+    PC_EQ_STR(out, tmp_root, "ignores non-matching subdirectories");
+
+    mkdir(slot, 0755);
+    save_editor_resolve_slot_dir(tmp_root, out, sizeof out);
+    PC_EQ_STR(out, slot, "picks matching save-<16hex> slot");
+
+    rm_rf(tmp_root);
+}
+
+PC_TEST_FORK(input_vfs, fs_migrates_legacy_parent_save_into_hashed_slot) {
+    char tmp_root[256];
+    make_tmp_dir(tmp_root, sizeof tmp_root, "pc-fs-migrate");
+    unsetenv("PAPERCUT_EPHEMERAL_SAVE");
+    unsetenv("PAPERCUT_VIRTUAL_TIME");
+    unsetenv("PAPERCUT_PROBE");
+    setenv("PAPERCUT_SAVE_DIR", tmp_root, 1);
+
+    SnipperSaveData d;
+    save_editor_init_default(&d);
+    d.world_unlocks[2] = true;
+    PC_ASSERT(save_editor_save(tmp_root, &d), "write legacy parent save");
+
+    Service *fsp = fs_service_new();
+    uint8_t attr[0x48] = {0};
+    attr[8] = 0x11;
+    attr[9] = 0x22;
+    IpcReq req = {.cmd = 51, .data = attr, .data_size = sizeof attr};
+    IpcResp resp = {0};
+    fsp->handler(fsp, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "OpenSaveDataFileSystem should succeed");
+    Service *ifs = resp.objects[0];
+    ifs->on_close(ifs);
+
+    char slot[512];
+    save_editor_resolve_slot_dir(tmp_root, slot, sizeof slot);
+    PC_ASSERT(strcmp(slot, tmp_root) != 0, "hashed slot directory created");
+
+    SnipperSaveData loaded;
+    PC_ASSERT(save_editor_load(slot, &loaded), "migrated save loads from hashed slot");
+    PC_ASSERT(loaded.world_unlocks[2], "migrated save preserves world_unlocks[2]");
+
+    /* Modify slot save and verify a second open does not clobber it. */
+    loaded.world_unlocks[3] = true;
+    PC_ASSERT(save_editor_save(slot, &loaded), "update slot save");
+
+    resp = (IpcResp){0};
+    fsp->handler(fsp, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "second OpenSaveDataFileSystem succeeds");
+    ifs = resp.objects[0];
+    ifs->on_close(ifs);
+
+    SnipperSaveData reloaded;
+    PC_ASSERT(save_editor_load(slot, &reloaded), "reload slot save");
+    PC_ASSERT(reloaded.world_unlocks[3], "second open must not overwrite existing slot save");
+
+    free((void *)fsp->name);
+    free(fsp);
+    rm_rf(tmp_root);
+}
+
 PC_MAIN()

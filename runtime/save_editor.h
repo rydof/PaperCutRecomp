@@ -59,6 +59,10 @@ void save_editor_set_all_complete(SnipperSaveData *data, bool complete,
 // Resolve the active save directory (PAPERCUT_SAVE_DIR > g_settings.save_dir > "save").
 void save_editor_resolve_dir(char *out, size_t out_size);
 
+// Resolve the active hashed save-<16hex> slot inside `base_dir` if present,
+// otherwise fall back to `base_dir`.
+void save_editor_resolve_slot_dir(const char *base_dir, char *out, size_t out_size);
+
 // World and level metadata query helpers.
 int save_editor_world_count(void);
 int save_editor_world_index_at(int list_pos);

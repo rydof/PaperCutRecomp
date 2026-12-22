@@ -4,6 +4,14 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## Unreleased
 
+## v0.2.6 - 2026-12-22
+
+### Fixed
+- **Save Editor & game save-slot alignment (`runtime/save_editor.c`, `runtime/ui/launcher.cpp`, `runtime/services/fs.c`)**:
+  - Added `save_editor_resolve_slot_dir()` so the Launcher Save Editor reads and writes directly inside the active `save-<16hex>/` slot used by the game instead of the parent `save/` folder.
+  - Added automatic one-time migration in `runtime/services/fs.c`: when opening a hashed save slot that does not yet have `save.bin`, any existing `save.bin` / `version.bin` in the parent `save/` folder is copied into the slot automatically.
+  - Added unit tests in `tests/input_vfs/test_save_vfs.c` covering hashed slot resolution and legacy parent-save migration (233/233 passing tests).
+
 ## v0.2.5 - 2026-12-22
 
 ### Changed

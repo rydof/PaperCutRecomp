@@ -1,6 +1,7 @@
 #include "save_editor.h"
 #include "platform.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -248,6 +249,76 @@ void save_editor_resolve_dir(char *out, size_t out_size) {
     if (!dir || !*dir) dir = g_settings.save_dir;
     if (!dir || !*dir) dir = "save";
     snprintf(out, out_size, "%s", dir);
+}
+
+static bool is_save_slot_dirname(const char *name) {
+    if (!name || strncmp(name, "save-", 5) != 0 || strlen(name) != 21) return false;
+    for (int i = 5; i < 21; i++) {
+        char ch = name[i];
+        bool hex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+        if (!hex) return false;
+    }
+    return true;
+}
+
+void save_editor_resolve_slot_dir(const char *base_dir, char *out, size_t out_size) {
+    if (!out || out_size == 0) return;
+    if (!base_dir || !*base_dir) {
+        out[0] = '\0';
+        return;
+    }
+    DIR *dp = opendir(base_dir);
+    if (!dp) {
+        snprintf(out, out_size, "%s", base_dir);
+        return;
+    }
+
+    char best_name[64] = {0};
+    bool best_has_save = false;
+    time_t best_mtime = 0;
+
+    struct dirent *ent;
+    while ((ent = readdir(dp)) != NULL) {
+        if (!is_save_slot_dirname(ent->d_name)) continue;
+        char slot_path[SAVE_PATH_MAX];
+        if (snprintf(slot_path, sizeof slot_path, "%s/%s", base_dir, ent->d_name) >= (int)sizeof slot_path) {
+            continue;
+        }
+        struct stat st;
+        if (stat(slot_path, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+
+        char save_path[SAVE_PATH_MAX];
+        bool has_save = false;
+        time_t mtime = 0;
+        if (snprintf(save_path, sizeof save_path, "%s/save.bin", slot_path) < (int)sizeof save_path &&
+            stat(save_path, &st) == 0 && S_ISREG(st.st_mode)) {
+            has_save = true;
+            mtime = st.st_mtime;
+        }
+
+        bool pick = false;
+        if (best_name[0] == '\0') {
+            pick = true;
+        } else if (has_save != best_has_save) {
+            pick = has_save;
+        } else if (has_save && mtime != best_mtime) {
+            pick = (mtime > best_mtime);
+        } else if (strcmp(ent->d_name, best_name) < 0) {
+            pick = true;
+        }
+        if (pick) {
+            snprintf(best_name, sizeof best_name, "%s", ent->d_name);
+            best_has_save = has_save;
+            best_mtime = mtime;
+        }
+    }
+    closedir(dp);
+
+    if (best_name[0] != '\0') {
+        snprintf(out, out_size, "%s/%s", base_dir, best_name);
+    } else {
+        snprintf(out, out_size, "%s", base_dir);
+    }
 }
 
 static const uint8_t *find_bytes(const uint8_t *hay, size_t hay_len,
