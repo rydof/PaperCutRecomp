@@ -1696,7 +1696,7 @@ static VkPresentModeKHR present_mode(char *have, size_t cap) {
     static const VkPresentModeKHR NONE = (VkPresentModeKHR)-1;
     static const VkPresentModeKHR pref[VSYNC_COUNT][3] = {
         {VK_PRESENT_MODE_FIFO_KHR, NONE, NONE},                               // on
-        {VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR, NONE},   // fast: nothing queued behind vsync
+        {VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_FIFO_KHR, NONE},        // fast: pace to vblank when mailbox unavailable
         {VK_PRESENT_MODE_FIFO_RELAXED_KHR, VK_PRESENT_MODE_FIFO_KHR, NONE},   // adaptive -> on
         {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR, NONE}};  // off -> fast
     const char *env = getenv("PAPERCUT_VK_PRESENT");
