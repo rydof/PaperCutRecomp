@@ -364,7 +364,7 @@ NVN(nvnSyncWait) {  // NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED
     static int flush = -1;
     static uint64_t n;
     if (flush < 0) flush = getenv("PAPERCUT_SYNC_FLUSH") ? 1 : 0;
-    if (getenv("PAPERCUT_LOG_SYNC") && n++ % 60 == 0) LOG("[nvn] SyncWait #%llu (lr %llx)\n", (unsigned long long)n, c->x[30]);
+    if (getenv("PAPERCUT_LOG_SYNC") && n++ % 60 == 0) LOG("[nvn] SyncWait #%llu (lr %llx)\n", (unsigned long long)n, (unsigned long long)c->x[30]);
     static int whole = -1;  // PAPERCUT_SYNC_ALL=1: old behaviour, wait for all submitted work
     if (whole < 0) whole = getenv("PAPERCUT_SYNC_ALL") ? 1 : 0;
     NvnSync *s = sync_of(A(0));
@@ -584,7 +584,7 @@ static void builder_layout(uint64_t b, TexLayout *t) {
     if (pl && (uint32_t)pl <= 5) t->block_height_log2 = (uint32_t)pl;
     if (pl && getenv("PAPERCUT_LOG_PACKAGED")) {
         static int n;
-        if (n++ < 4000) LOG("[nvn] packaged layout %016llx fmt %#x %ux%u lv %u -> default bh %u\n", pl, G(uint32_t, b, 0x20), t->width, t->height, t->levels, t->block_height_log2);
+        if (n++ < 4000) LOG("[nvn] packaged layout %016llx fmt %#x %ux%u lv %u -> default bh %u\n", (unsigned long long)pl, G(uint32_t, b, 0x20), t->width, t->height, t->levels, t->block_height_log2);
     }
 }
 
@@ -741,7 +741,7 @@ NVN(nvnTextureInitialize) {
     NvnTexture *t = texture_from_builder(A(1));
     if (t->flags & 2)
         LOG("[nvn] video texture %p: %ux%u fmt %#x flags %#x target %u addr %llx stride %llu\n", t, t->width, t->height,
-            t->format, t->flags, t->target, t->addr, t->stride);
+            t->format, t->flags, t->target, (unsigned long long)t->addr, (unsigned long long)t->stride);
     static int same = -1;
     if (same < 0) same = getenv("PAPERCUT_NO_TEXTURE_REUSE") == NULL;
     pthread_mutex_lock(&g_tex_lock);
@@ -862,62 +862,92 @@ NVN(nvnTextureViewGetDepthStencilMode) { *(uint32_t *)AP(1) = TV->ds_mode; RET(!
 NVN(nvnTextureViewGetTarget) { *(uint32_t *)AP(1) = TV->target; RET(!!(TV->setmask & 32)); }
 NVN(nvnTextureViewCompare) { RET(memcmp(AP(0), AP(1), sizeof(NvnTextureView)) == 0); }
 
-NVN(nvnTextureWriteTexels) {
-    // (texture, view, region, data): tightly packed linear texels into the storage (block-linear, or rows at the stride
-    // for pitch textures) of one whole level (the view's base level), for the region's slices (3D) or layers (arrays:
-    // z, plus the view's first layer; 1D arrays: y).
-    // The renderer uploads the written levels at the texture's next use, even when the GPU has drawn into the texture
-    // since: BOTW writes level 0 of its 3D noise this way and renders the other levels from it.
-    NvnTexture *t = HOST(NvnTexture, A(0));
-    const NvnTextureView *v = A(1) ? (const NvnTextureView *)AP(1) : NULL;
-    const int32_t *r = AP(2);  // xoffset, yoffset, zoffset, width, height, depth
-    if (!t || !r || !t->addr || !t->layout.fmt) return;
-    if (getenv("PAPERCUT_LOG_COPIES")) {  // (debugging)
-        static int n;
-        if (n++ < 200)
-            LOG("[copy] WriteTexels #%llu %ux%ux%u target %u f%#x region %d,%d,%d %dx%dx%d view set %#x level %u layer %u\n",
-                (unsigned long long)t->debug_id, t->width, t->height, t->depth, t->target, t->format, r[0], r[1], r[2], r[3],
-                r[4], r[5], v ? v->setmask : 0, v ? v->base_level : 0, v ? v->min_layer : 0);
-    }
+static void texture_transfer_texels(NvnTexture *t, const NvnTextureView *v, const int32_t *r,
+                                    void *data, uint64_t row_stride, uint64_t image_stride, bool is_read) {
+    if (!t || !r || !data || !t->addr || !t->layout.fmt) return;
+    if (r[0] < 0 || r[1] < 0 || r[2] < 0 || r[3] <= 0 || r[4] <= 0) return;
     uint32_t level = v && (v->setmask & 1) ? v->base_level : 0;
     if (level >= t->layout.levels) return;
     LevelLayout l = tegra_level(&t->layout, level);
     bool is3d = t->target == 2, array1d = t->target == 3;
-    uint32_t y0 = array1d ? 0 : (uint32_t)r[1], h = array1d ? 1 : (uint32_t)r[4];
+    uint32_t x0 = (uint32_t)r[0];
+    uint32_t y0 = array1d ? 0 : (uint32_t)r[1];
+    uint32_t rw = (uint32_t)r[3];
+    uint32_t rh = array1d ? 1 : (uint32_t)r[4];
     uint32_t z0 = array1d ? (uint32_t)r[1] : (uint32_t)r[2];
     uint32_t nz = array1d ? (uint32_t)(r[4] > 0 ? r[4] : 1) : (uint32_t)(r[5] > 0 ? r[5] : 1);
     if (!is3d && v && (v->setmask & 2)) z0 += v->min_layer;
     uint32_t nslices = is3d ? l.d : (t->layout.layers ? t->layout.layers : 1);
-    if (r[0] || y0 || (uint32_t)r[3] != l.w || h != l.h || (is3d && (z0 || nz != l.d)) || z0 + nz > nslices) {
-        static int n;
-        if (n++ < 8) LOG("[nvn] partial WriteTexels not implemented (#%llu %ux%u level %u, region %d,%d,%d %dx%dx%d)\n",
-                         (unsigned long long)t->debug_id, t->width, t->height, level, r[0], r[1], r[2], r[3], r[4], r[5]);
-        return;
-    }
+    if (x0 + rw > l.w || y0 + rh > l.h || z0 + nz > nslices) return;
+
+    uint32_t bw = t->layout.fmt->bw ? t->layout.fmt->bw : 1;
+    uint32_t bh = t->layout.fmt->bh ? t->layout.fmt->bh : 1;
     uint32_t bpb = t->layout.fmt->bpb;
+    uint32_t x0b = x0 / bw, y0b = y0 / bh;
+    uint32_t reg_wb = (rw + bw - 1) / bw;
+    uint32_t reg_hb = (rh + bh - 1) / bh;
+    uint64_t r_stride = row_stride ? row_stride : (uint64_t)reg_wb * bpb;
+    uint64_t i_stride = image_stride ? image_stride : r_stride * reg_hb;
     uint8_t *base = (uint8_t *)(uintptr_t)t->addr;
-    if (nvn_texture_flags_pitch(t->flags)) {  // pitch storage: rows at the stride (one level, one layer)
-        uint64_t row = (uint64_t)l.wb * bpb, stride = t->stride ? t->stride : row;
-        kernel_watch_write("WriteTexels", t->addr, stride * l.hb);
-        for (uint32_t y = 0; y < l.hb; y++) memcpy(base + y * stride, (const uint8_t *)AP(3) + y * row, row);
+
+    if (nvn_texture_flags_pitch(t->flags)) {
+        uint64_t pitch = t->stride ? t->stride : (uint64_t)l.wb * bpb;
+        if (!is_read) kernel_watch_write("WriteTexels", t->addr, pitch * l.hb);
+        uint64_t copy_bytes = (uint64_t)reg_wb * bpb;
+        for (uint32_t y = 0; y < reg_hb; y++) {
+            uint8_t *tex_ptr = base + (uint64_t)(y0b + y) * pitch + (uint64_t)x0b * bpb;
+            uint8_t *usr_ptr = (uint8_t *)data + (uint64_t)y * r_stride;
+            if (is_read) memcpy(usr_ptr, tex_ptr, copy_bytes);
+            else memcpy(tex_ptr, usr_ptr, copy_bytes);
+        }
     } else if (is3d) {
-        kernel_watch_write("WriteTexels", t->addr + l.offset, tegra_total_size(&t->layout) - l.offset);
-        tegra_swizzle(AP(3), base + l.offset, l.wb, l.hb, l.d, bpb, l.block_height_log2, l.block_depth_log2);
+        if (!is_read) kernel_watch_write("WriteTexels", t->addr + l.offset, tegra_total_size(&t->layout) - l.offset);
+        if (is_read)
+            tegra_deswizzle_region(base + l.offset, (uint8_t *)data, l.wb, l.hb, l.d,
+                                   x0b, y0b, z0, reg_wb, reg_hb, nz, bpb,
+                                   l.block_height_log2, l.block_depth_log2, r_stride, i_stride);
+        else
+            tegra_swizzle_region((const uint8_t *)data, base + l.offset, l.wb, l.hb, l.d,
+                                 x0b, y0b, z0, reg_wb, reg_hb, nz, bpb,
+                                 l.block_height_log2, l.block_depth_log2, r_stride, i_stride);
     } else {
-        uint64_t layer_size = tegra_layer_size(&t->layout), slice = (uint64_t)l.wb * l.hb * bpb;
+        uint64_t layer_size = tegra_layer_size(&t->layout);
         for (uint32_t i = 0; i < nz; i++) {
-            uint64_t dst = (uint64_t)(z0 + i) * layer_size + l.offset;
-            kernel_watch_write("WriteTexels", t->addr + dst, slice);
-            tegra_swizzle((const uint8_t *)AP(3) + i * slice, base + dst, l.wb, l.hb, 1, bpb, l.block_height_log2,
-                          l.block_depth_log2);
+            uint64_t dst_off = (uint64_t)(z0 + i) * layer_size + l.offset;
+            if (!is_read) kernel_watch_write("WriteTexels", t->addr + dst_off, (uint64_t)l.wb * l.hb * bpb);
+            uint8_t *usr_slice = (uint8_t *)data + (uint64_t)i * i_stride;
+            if (is_read)
+                tegra_deswizzle_region(base + dst_off, usr_slice, l.wb, l.hb, 1,
+                                       x0b, y0b, 0, reg_wb, reg_hb, 1, bpb,
+                                       l.block_height_log2, l.block_depth_log2, r_stride, i_stride);
+            else
+                tegra_swizzle_region(usr_slice, base + dst_off, l.wb, l.hb, 1,
+                                     x0b, y0b, 0, reg_wb, reg_hb, 1, bpb,
+                                     l.block_height_log2, l.block_depth_log2, r_stride, i_stride);
         }
     }
-    __atomic_fetch_or(&t->cpu_levels, 1u << level, __ATOMIC_RELEASE);
-    backend_pool_written(t->addr, tegra_total_size(&t->layout));
+    if (!is_read) {
+        __atomic_fetch_or(&t->cpu_levels, 1u << level, __ATOMIC_RELEASE);
+        backend_pool_written(t->addr, tegra_total_size(&t->layout));
+    }
 }
-NVN(nvnTextureWriteTexelsStrided) { LOG("[nvn] WriteTexelsStrided not implemented\n"); (void)c; }
-NVN(nvnTextureReadTexels) { LOG("[nvn] ReadTexels not implemented\n"); (void)c; }
-NVN(nvnTextureReadTexelsStrided) { (void)c; }
+
+NVN(nvnTextureWriteTexels) {
+    texture_transfer_texels(HOST(NvnTexture, A(0)), A(1) ? (const NvnTextureView *)AP(1) : NULL,
+                            AP(2), AP(3), 0, 0, false);
+}
+NVN(nvnTextureWriteTexelsStrided) {
+    texture_transfer_texels(HOST(NvnTexture, A(0)), A(1) ? (const NvnTextureView *)AP(1) : NULL,
+                            AP(2), AP(3), (uint64_t)A(4), (uint64_t)A(5), false);
+}
+NVN(nvnTextureReadTexels) {
+    texture_transfer_texels(HOST(NvnTexture, A(0)), A(1) ? (const NvnTextureView *)AP(1) : NULL,
+                            AP(2), AP(3), 0, 0, true);
+}
+NVN(nvnTextureReadTexelsStrided) {
+    texture_transfer_texels(HOST(NvnTexture, A(0)), A(1) ? (const NvnTextureView *)AP(1) : NULL,
+                            AP(2), AP(3), (uint64_t)A(4), (uint64_t)A(5), true);
+}
 
 // ================================================================== samplers
 // SamplerBuilder: the game's NVNsamplerBuilder is only 64 bytes in NVN 55 (BOTW 1.8.2 builds one on the stack
@@ -1088,6 +1118,7 @@ NVN(nvnSamplerPoolRegisterSamplerBuilder) {
 }
 
 NvnDescPool *nvn_find_pool(NvnDescPool **reg, uint64_t guest_pool) {
+    (void)reg;
     return guest_pool ? HOST(NvnDescPool, guest_pool) : NULL;
 }
 

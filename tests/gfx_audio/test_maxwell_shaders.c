@@ -415,4 +415,8 @@ PC_TEST_FORK(gfx_audio, nvn_boot_vulkan_ui_off_forwards_to_guest) {
     PC_EQ_HEX(c.x[0], 0x7000ABCDEF00ULL, "returns guest real_gpa result");
 }
 
+PC_TEST_FORK(gfx_audio, maxwell_alu_fadd_and_exit_shader_compiles) {
+    verify_stage_translation(STAGE_VERTEX, shaderc_vertex_shader, 0xF);
+}
+
 PC_MAIN()

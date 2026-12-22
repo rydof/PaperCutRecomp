@@ -850,4 +850,68 @@ PC_TEST(gfx_audio, frame_real_frame_png_and_tex_geometry) {
     PC_ASSERT(!tex_format_is_block_compressed(&t), "RGBA8 (0x25) is not block compressed");
 }
 
+PC_TEST_FORK(gfx_audio, nvn_texture_partial_strided_rw_and_report_value) {
+    uint8_t dev_mem[256] = {0};
+    uint8_t pool_mem[64 * 64 * 4] = {0};
+    uint8_t pool_obj[256] = {0};
+    uint8_t tb[256] = {0};
+    uint8_t tex[512] = {0};
+
+    call_nvn2("nvnTextureBuilderSetDevice", (uint64_t)(uintptr_t)tb, (uint64_t)(uintptr_t)dev_mem);
+    call_nvn1("nvnTextureBuilderSetDefaults", (uint64_t)(uintptr_t)tb);
+    call_nvn3("nvnTextureBuilderSetSize2D", (uint64_t)(uintptr_t)tb, 32, 32);
+    call_nvn2("nvnTextureBuilderSetFormat", (uint64_t)(uintptr_t)tb, 0x25); /* RGBA8 */
+    call_nvn2("nvnTextureBuilderSetTarget", (uint64_t)(uintptr_t)tb, 1); /* 2D */
+    call_nvn3("nvnTextureBuilderSetStorage", (uint64_t)(uintptr_t)tb, (uint64_t)(uintptr_t)pool_obj, 0);
+    uint8_t mpb[256] = {0};
+    call_nvn2("nvnMemoryPoolBuilderSetDevice", (uint64_t)(uintptr_t)mpb, (uint64_t)(uintptr_t)dev_mem);
+    call_nvn1("nvnMemoryPoolBuilderSetDefaults", (uint64_t)(uintptr_t)mpb);
+    call_nvn3("nvnMemoryPoolBuilderSetStorage", (uint64_t)(uintptr_t)mpb, (uint64_t)(uintptr_t)pool_mem, sizeof pool_mem);
+    call_nvn2("nvnMemoryPoolInitialize", (uint64_t)(uintptr_t)pool_obj, (uint64_t)(uintptr_t)mpb);
+
+    Cpu c = {0};
+    c.x[0] = (uint64_t)(uintptr_t)tex;
+    c.x[1] = (uint64_t)(uintptr_t)tb;
+    HostFn tex_init = find_nvn("nvnTextureInitialize");
+    PC_ASSERT(tex_init != NULL, "nvnTextureInitialize");
+    tex_init(&c);
+    PC_ASSERT(c.x[0] == 1, "nvnTextureInitialize succeeds");
+
+    /* Partial WriteTexelsStrided & ReadTexelsStrided */
+    int32_t region[6] = {4, 4, 0, 8, 8, 1};
+    uint8_t src[8 * 64] = {0};
+    for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8 * 4; x++) src[y * 64 + x] = (uint8_t)(0x30 + y * 8 + x);
+
+    Cpu cw = {0};
+    cw.x[0] = (uint64_t)(uintptr_t)tex;
+    cw.x[1] = 0;
+    cw.x[2] = (uint64_t)(uintptr_t)region;
+    cw.x[3] = (uint64_t)(uintptr_t)src;
+    cw.x[4] = 64;
+    cw.x[5] = 0;
+    find_nvn("nvnTextureWriteTexelsStrided")(&cw);
+
+    uint8_t dst[8 * 64] = {0};
+    Cpu cr = {0};
+    cr.x[0] = (uint64_t)(uintptr_t)tex;
+    cr.x[1] = 0;
+    cr.x[2] = (uint64_t)(uintptr_t)region;
+    cr.x[3] = (uint64_t)(uintptr_t)dst;
+    cr.x[4] = 64;
+    cr.x[5] = 0;
+    find_nvn("nvnTextureReadTexelsStrided")(&cr);
+    for (int y = 0; y < 8; y++)
+        PC_ASSERT(memcmp(src + y * 64, dst + y * 64, 8 * 4) == 0, "partial strided readback matches");
+
+    /* nvnCommandBufferReportValue */
+    uint64_t report_buf = 0;
+    Cpu crv = {0};
+    crv.x[0] = 0;
+    crv.x[1] = 0xCAFEBABEu;
+    crv.x[2] = (uint64_t)(uintptr_t)&report_buf;
+    find_nvn("nvnCommandBufferReportValue")(&crv);
+    PC_EQ_U64(report_buf, 0xCAFEBABEu, "nvnCommandBufferReportValue writes 64-bit value");
+}
+
 PC_MAIN()

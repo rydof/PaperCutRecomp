@@ -150,3 +150,58 @@ void tegra_swizzle(const uint8_t *src, uint8_t *dst, uint32_t wb, uint32_t hb, u
                    uint32_t bh_log2, uint32_t bd_log2) {
     copy_surface(src, dst, wb, hb, d, bpb, bh_log2, bd_log2, false);
 }
+
+static void copy_region(const uint8_t *src, uint8_t *dst,
+                        uint32_t full_wb, uint32_t full_hb, uint32_t full_d,
+                        uint32_t x0b, uint32_t y0b, uint32_t z0,
+                        uint32_t reg_wb, uint32_t reg_hb, uint32_t reg_d,
+                        uint32_t bpb, uint32_t bh_log2, uint32_t bd_log2,
+                        uint64_t row_stride, uint64_t image_stride, bool to_linear) {
+    (void)full_d;
+    uint32_t full_row_bytes = full_wb * bpb;
+    uint32_t width_gobs = (full_row_bytes + 63) / 64;
+    uint32_t gob_rows = 8u << bh_log2;
+    uint64_t blocks_rows = (full_hb + gob_rows - 1) / gob_rows;
+    uint32_t reg_row_bytes = reg_wb * bpb;
+    uint64_t r_stride = row_stride ? row_stride : reg_row_bytes;
+    uint64_t i_stride = image_stride ? image_stride : r_stride * reg_hb;
+    uint32_t x0_bytes = x0b * bpb;
+
+    for (uint32_t z = 0; z < reg_d; z++) {
+        for (uint32_t y = 0; y < reg_hb; y++) {
+            uint64_t lin_off = (uint64_t)z * i_stride + (uint64_t)y * r_stride;
+            uint32_t x = 0;
+            while (x < reg_row_bytes) {
+                uint32_t gx = x0_bytes + x;
+                uint32_t sector_rem = 16u - (gx & 15u);
+                uint32_t n = reg_row_bytes - x < sector_rem ? reg_row_bytes - x : sector_rem;
+                uint64_t o = gob_offset(gx, y0b + y, z0 + z, width_gobs, bh_log2, bd_log2, blocks_rows);
+                if (to_linear) memcpy(dst + lin_off + x, src + o, n);
+                else memcpy(dst + o, src + lin_off + x, n);
+                x += n;
+            }
+        }
+    }
+}
+
+void tegra_swizzle_region(const uint8_t *src, uint8_t *dst,
+                          uint32_t full_wb, uint32_t full_hb, uint32_t full_d,
+                          uint32_t x0b, uint32_t y0b, uint32_t z0,
+                          uint32_t reg_wb, uint32_t reg_hb, uint32_t reg_d,
+                          uint32_t bpb, uint32_t bh_log2, uint32_t bd_log2,
+                          uint64_t src_row_stride, uint64_t src_image_stride) {
+    copy_region(src, dst, full_wb, full_hb, full_d, x0b, y0b, z0,
+                reg_wb, reg_hb, reg_d, bpb, bh_log2, bd_log2,
+                src_row_stride, src_image_stride, false);
+}
+
+void tegra_deswizzle_region(const uint8_t *src, uint8_t *dst,
+                            uint32_t full_wb, uint32_t full_hb, uint32_t full_d,
+                            uint32_t x0b, uint32_t y0b, uint32_t z0,
+                            uint32_t reg_wb, uint32_t reg_hb, uint32_t reg_d,
+                            uint32_t bpb, uint32_t bh_log2, uint32_t bd_log2,
+                            uint64_t dst_row_stride, uint64_t dst_image_stride) {
+    copy_region(src, dst, full_wb, full_hb, full_d, x0b, y0b, z0,
+                reg_wb, reg_hb, reg_d, bpb, bh_log2, bd_log2,
+                dst_row_stride, dst_image_stride, true);
+}

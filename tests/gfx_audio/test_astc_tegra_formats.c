@@ -553,4 +553,36 @@ PC_TEST_FORK(gfx_audio, format_zero_unknown_nonzero_fallback) {
     PC_EQ_INT(fbad->bpb, 0, "unknown format should report bpb=0");
 }
 
+PC_TEST_FORK(gfx_audio, tegra_swizzle_deswizzle_region_partial_and_strided) {
+    TexLayout t = {
+        .width = 64, .height = 32, .depth = 1, .layers = 1, .levels = 1,
+        .fmt = nvn_format_info(0x25), /* RGBA8 */
+    };
+    tegra_layout_init(&t);
+    uint64_t total = tegra_total_size(&t);
+    uint8_t *swizzled = calloc(1, total);
+    uint8_t *linear = malloc(64 * 32 * 4);
+    for (size_t i = 0; i < 64 * 32 * 4; i++) linear[i] = (uint8_t)((i * 7 + 3) & 0xFF);
+    tegra_swizzle(linear, swizzled, 64, 32, 1, 4, t.block_height_log2, t.block_depth_log2);
+
+    /* Partial 16x8 sub-rect at (12, 6) with custom row stride 128 */
+    uint8_t patch[8 * 128] = {0};
+    for (uint32_t y = 0; y < 8; y++) {
+        for (uint32_t x = 0; x < 16 * 4; x++) patch[y * 128 + x] = (uint8_t)(0xA0 + y + x);
+    }
+    tegra_swizzle_region(patch, swizzled, 64, 32, 1, 12, 6, 0, 16, 8, 1, 4,
+                         t.block_height_log2, t.block_depth_log2, 128, 0);
+
+    uint8_t readback[8 * 128] = {0};
+    tegra_deswizzle_region(swizzled, readback, 64, 32, 1, 12, 6, 0, 16, 8, 1, 4,
+                           t.block_height_log2, t.block_depth_log2, 128, 0);
+    for (uint32_t y = 0; y < 8; y++) {
+        PC_ASSERT(memcmp(patch + y * 128, readback + y * 128, 16 * 4) == 0,
+                  "partial strided region round-trips");
+    }
+
+    free(swizzled);
+    free(linear);
+}
+
 PC_MAIN()

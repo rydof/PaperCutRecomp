@@ -40,3 +40,15 @@ void tegra_deswizzle(const uint8_t *src, uint8_t *dst, uint32_t wb, uint32_t hb,
                      uint32_t block_height_log2, uint32_t block_depth_log2);
 void tegra_swizzle(const uint8_t *src, uint8_t *dst, uint32_t wb, uint32_t hb, uint32_t d, uint32_t bpb,
                    uint32_t block_height_log2, uint32_t block_depth_log2);
+void tegra_swizzle_region(const uint8_t *src, uint8_t *dst,
+                          uint32_t full_wb, uint32_t full_hb, uint32_t full_d,
+                          uint32_t x0b, uint32_t y0b, uint32_t z0,
+                          uint32_t reg_wb, uint32_t reg_hb, uint32_t reg_d,
+                          uint32_t bpb, uint32_t bh_log2, uint32_t bd_log2,
+                          uint64_t src_row_stride, uint64_t src_image_stride);
+void tegra_deswizzle_region(const uint8_t *src, uint8_t *dst,
+                            uint32_t full_wb, uint32_t full_hb, uint32_t full_d,
+                            uint32_t x0b, uint32_t y0b, uint32_t z0,
+                            uint32_t reg_wb, uint32_t reg_hb, uint32_t reg_d,
+                            uint32_t bpb, uint32_t bh_log2, uint32_t bd_log2,
+                            uint64_t dst_row_stride, uint64_t dst_image_stride);
