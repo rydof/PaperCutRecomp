@@ -502,6 +502,8 @@ static bool heart_half_texture(NvnTexture *t) {
     return known;
 }
 
+static uint64_t g_image_serials;
+
 static void create_image(NvnTexture *t, TexBackend *b) {
     static unsigned addr_logged;
     if (getenv("PAPERCUT_TEX_ADDR_LOG") && addr_logged < 24 && t->width >= 1280 && t->height >= 720 &&
@@ -750,8 +752,7 @@ static void create_image(NvnTexture *t, TexBackend *b) {
     }
     b->cube_ok = (ci.flags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) != 0;
     b->not_attachable = !(ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT));
-    static uint64_t serials;
-    b->serial = __atomic_add_fetch(&serials, 1, __ATOMIC_RELAXED);
+    b->serial = __atomic_add_fetch(&g_image_serials, 1, __ATOMIC_RELAXED);
     b->format = vf;
     texmem_note(t, b, depthfmt);
     b->hdr_upgraded = hdr_up;
@@ -937,6 +938,7 @@ static void free_backend(TexBackend *b) {
     idle_remove(b);
     images_remove(b);
     destroy_image(b);
+    free(b->icon_orig_l0);
     free(b->pending_rgba);
     free(b);
 }
@@ -1563,6 +1565,7 @@ static void upload_texture(NvnTexture *t, TexBackend *b, bool written) {
             }
         }
     }
+    b->icon_checked = false;
     upload_levels(t, b, ~0u);
 }
 
@@ -1759,6 +1762,25 @@ VkSampler vk_glyph_sampler(void) {
     return s;
 }
 
+// Clear controller-atlas patching state and, if patching converted the VkImage from a
+// compressed format (e.g. BC3) to RGBA8, recreate it in the texture's native Vulkan format
+// before normal uploads copy raw blocks into it.
+void vk_tex_restore_native_format(NvnTexture *t, TexBackend *b) {
+    if (!t || !b) return;
+    free(b->icon_orig_l0);
+    b->icon_orig_l0 = NULL;
+    b->icon_orig_size = 0;
+    b->icon_atlas = NULL;
+    b->glyph_gen = 0;
+    if (b->icon_patched) {
+        b->icon_patched = false;
+        if (b->image) {
+            destroy_image(b);
+            create_image(t, b);
+        }
+    }
+}
+
 // Guest memory -> image for the levels in level_mask (bit per level), every layer or slice.
 bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer cb, const uint8_t *lin0, size_t sz0) {
     if (!t || !b || !lin0 || !sz0) return false;
@@ -1772,13 +1794,20 @@ bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer
     } else {
         uint64_t h0 = controller_icons_fnv1a_64(lin0, sz0);
         if (h0 != atlas->level0_fnv1a_64) {
-            // Texture content changed; stale atlas cache must not clobber new content.
-            free(b->icon_orig_l0);
-            b->icon_orig_l0 = NULL;
-            b->icon_orig_size = 0;
-            b->icon_atlas = NULL;
-            b->icon_checked = false;
-            return false;
+            // Texture content changed; check if it matches a different controller atlas of the same shape.
+            const ControllerAtlasEntry *other = controller_icons_match(t->width, t->height, t->format, h0);
+            if (other) {
+                free(b->icon_orig_l0);
+                b->icon_orig_l0 = NULL;
+                b->icon_orig_size = 0;
+                atlas = other;
+                b->icon_atlas = other;
+            } else {
+                // Non-atlas content reusing this backend: clear atlas state and restore native VkFormat.
+                vk_tex_restore_native_format(t, b);
+                b->icon_checked = true;
+                return false;
+            }
         }
     }
     if (b->layers != 1 || b->depth != 1) return false;
@@ -1798,17 +1827,14 @@ bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer
         return false; // let normal BC3/RGBA8 upload handle untouched Joy-Con art
     }
     if (b->format != target_fmt) {
-        views_forget(b);
-        texmem_forget(b);
-        if (b->image) {
-            vk_hdr_image_gone(b->image);
-            vk_defer_image(b->image, b->mem);
-        }
-        b->image = VK_NULL_HANDLE;
-        b->mem = VK_NULL_HANDLE;
+        destroy_image(b);
         b->format = target_fmt;
+        b->nview_fmt = 0;
+        b->icon_patched = true;
+        b->serial = __atomic_add_fetch(&g_image_serials, 1, __ATOMIC_RELAXED);
         VkImageCreateInfo ci = {
             .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+            .flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,
             .imageType = VK_IMAGE_TYPE_2D,
             .format = target_fmt,
             .extent = { t->width, t->height, 1 },
@@ -1821,6 +1847,7 @@ bool vk_try_patch_controller_atlas(NvnTexture *t, TexBackend *b, VkCommandBuffer
         };
         VmaAllocationCreateInfo ai = { .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE };
         VK_CHECK(vmaCreateImage(g_vk.vma, &ci, &ai, &b->image, &b->mem, NULL));
+        texmem_note(t, b, false);
         vk_image_init_layout(cb, b->image, VK_IMAGE_ASPECT_COLOR_BIT);
     }
     uint64_t out_bytes = (uint64_t)t->width * t->height * 4;
@@ -1919,7 +1946,7 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
     const FormatInfo *fi = t->layout.fmt;
     VkFmt mf = fmt_of(t->format);
     if (!t->addr || t->target == 10 || !fi || !fi->bpb || !storage_readable(t, storage_size(t))) return;
-    if (b->format != mf.vf && !b->astc_bw && !b->bc4_cpu) return;  // unsupported format: nothing sensible to copy
+    if (b->format != mf.vf && !b->astc_bw && !b->bc4_cpu && !b->icon_patched) return;  // unsupported format: nothing sensible to copy
     VkCommandBuffer cb = vk_upload_cmd();
     uint32_t layers = t->layout.layers ? t->layout.layers : 1;
     if (layers > b->layers && b->depth == 1) layers = b->layers;
@@ -1950,6 +1977,13 @@ static void upload_levels(NvnTexture *t, TexBackend *b, uint32_t level_mask) {
             cached_lin0 = lin0;
             cached_sz0 = sz0;
         }
+    }
+    if (b->icon_patched && !b->icon_atlas) {
+        vk_tex_restore_native_format(t, b);
+    }
+    if (b->format != mf.vf && !b->astc_bw && !b->bc4_cpu) {
+        free(cached_lin0);
+        return;
     }
     static __thread uint8_t *deswiz_scratch = NULL;
     static __thread uint64_t deswiz_scratch_cap = 0;
@@ -2269,7 +2303,7 @@ TexBackend *vk_tex(NvnTexture *t, bool for_render) {
         b->stable_checks = 0;
         b->next_check_frame = 0;
         if (b->icon_atlas && b->icon_orig_l0) {
-            vk_try_patch_controller_atlas(t, b, vk_cmd(), b->icon_orig_l0, b->icon_orig_size);
+            vk_try_patch_controller_atlas(t, b, vk_upload_cmd(), b->icon_orig_l0, b->icon_orig_size);
         } else {
             upload_levels(t, b, 1);  // (button icons: other device)
         }
@@ -2309,6 +2343,7 @@ TexBackend *vk_tex_for_full_copy(NvnTexture *t) {
     TexBackend *b = tex_backend(t);
     b->gpu_owned = true;
     b->uploaded = true;
+    b->icon_checked = false;
     __atomic_store_n(&t->cpu_levels, 0, __ATOMIC_RELEASE);
     return b;
 }
@@ -2316,6 +2351,7 @@ TexBackend *vk_tex_for_full_copy(NvnTexture *t) {
 // Guest memory -> image for every level, whoever owns the image (exec.c: linear render targets the CPU wrote).
 void vk_texture_reload(NvnTexture *t) {
     TexBackend *b = tex_backend(t);
+    b->icon_checked = false;
     upload_levels(t, b, ~0u);
 }
 uint64_t vk_hash_bytes(const void *p, uint64_t n) { return hash_full(p, n); }

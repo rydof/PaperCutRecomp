@@ -165,6 +165,7 @@ typedef struct TexBackend {
     uint32_t glyph_gen;          // a button glyph sheet (runtime/nvn/glyphs.c): the icons it was uploaded with
     const void *icon_atlas;      // matched ControllerAtlasEntry* for live re-patching
     bool icon_checked;           // level-0 already checked against controller_icons
+    bool icon_patched;           // VkImage format was converted from native (e.g. BC3 -> RGBA8) for icon patching
     uint8_t *icon_orig_l0;       // cached original level-0 bytes
     size_t icon_orig_size;
     uint16_t static_frames;      // consecutive frames a dynamic texture's hash stayed unchanged
@@ -199,6 +200,7 @@ typedef struct TexBackend {
 
 TexBackend *vk_tex(NvnTexture *t, bool for_render);  // backend image (uploads CPU contents unless for_render)
 TexBackend *vk_tex_for_full_copy(NvnTexture *t);     // backend image about to be overwritten in full (skip prior CPU upload)
+void vk_tex_restore_native_format(NvnTexture *t, TexBackend *b);  // revert patched-atlas RGBA8 image back to native format
 VkFormat vk_format(uint32_t nvn_format);
 bool vk_format_alpha_one(uint32_t nvn_format);
 // View of t (optionally through an NVN texture view) for rendering or sampling.

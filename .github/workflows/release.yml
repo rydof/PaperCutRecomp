@@ -183,7 +183,6 @@ jobs:
 
           ### Known Issues
           - Intel UHD 630 on Linux (Mesa ANV) currently hits \`vkWaitSemaphores: -4 (device lost)\` during startup.
-          - Certain in-level background sprites/props currently render with grey horizontal-striped/speckled texture corruption (suspected Tegra block-linear deswizzle or ASTC decode mismatch).
           - Snipperclips 1.1.0 / Plus update is not yet supported (v1.0.0 base game only).
           EOF
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then

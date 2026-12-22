@@ -97,7 +97,7 @@ static void self_controller(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     switch (req->cmd) {
     case 0: LOG("[am] application requested exit\n"); exit(0);
-    case 9: resp->copy_handles[resp->ncopy++] = new_event(); break;
+    case 9: resp->copy_handles[resp->ncopy++] = new_signaled_event(); break;  // GetLibraryAppletLaunchableEvent
     case 40: OUT(uint64_t, 0) = 1; resp_size(resp, 8); break;  // CreateManagedDisplayLayer
     case 69: OUT(uint8_t, 0) = 0; resp_size(resp, 1); break;
     default: UNHANDLED("ISelfController");
@@ -224,9 +224,18 @@ static void application_functions(Service *s, IpcReq *req, IpcResp *resp) {
 static void library_applet_accessor(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     switch (req->cmd) {
-    case 0: resp->copy_handles[resp->ncopy++] = new_event(); break;  // GetAppletStateChangedEvent
-    case 1: OUT(uint8_t, 0) = 1; resp_size(resp, 1); break;          // IsCompleted
-    case 2: case 3: case 4: resp_size(resp, 0); break;               // Start / RequestExit / Terminate
+    case 0: resp->copy_handles[resp->ncopy++] = new_signaled_event(); break;  // GetAppletStateChangedEvent
+    case 1: OUT(uint8_t, 0) = 1; resp_size(resp, 1); break;                   // IsCompleted
+    case 2: case 3: case 4:
+    case 10: case 20: case 25: case 30: case 100:                             // Start / RequestExit / Terminate / GetResult / PushInData
+        resp_size(resp, 0);
+        break;
+    case 101: {  // PopOutData: return a small zeroed result storage (e.g. ControllerSupportResultInfo)
+        uint8_t out[0x100] = {0};
+        out[0] = 1;  // player_count = 1 (safe default for ControllerSupportResultInfo)
+        ipc_return_object(resp, new_am_storage(out, sizeof out));
+        break;
+    }
     default: UNHANDLED("ILibraryAppletAccessor");
     }
 }
@@ -235,6 +244,15 @@ static void library_applet_creator(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     if (req->cmd == 0) {  // CreateLibraryApplet
         ipc_return_object(resp, service_new("ILibraryAppletAccessor", library_applet_accessor, NULL));
+        return;
+    }
+    if (req->cmd == 10) {  // CreateStorage(int64_t size)
+        int64_t sz = (req->data && req->data_size >= 8) ? IN(int64_t, 0) : 0;
+        if (sz < 0 || sz > (16ll << 20)) {
+            resp->result = MAKE_RESULT(128, 1);
+            return;
+        }
+        ipc_return_object(resp, new_am_storage(NULL, sz ? (uint64_t)sz : 1));
         return;
     }
     UNHANDLED("ILibraryAppletCreator");

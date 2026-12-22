@@ -146,6 +146,14 @@ void copy_buffer_to_texture(uint64_t src, const TexRefRec *dst) {
             }
         }
     }
+    if (b->icon_patched && b->icon_atlas && level > 0) {
+        // vk_try_patch_controller_atlas already converted this image to RGBA8 and generated mipmaps.
+        // Copying raw compressed blocks into higher mip levels would corrupt the RGBA8 image.
+        return;
+    }
+    if (b->icon_patched) {
+        vk_tex_restore_native_format(t, b);
+    }
     VkSpan s = vk_transient(out_row * hb * nz, 16);
     for (uint32_t z = 0; z < nz; z++)
         for (uint32_t y = 0; y < hb; y++) {

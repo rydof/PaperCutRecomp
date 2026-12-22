@@ -1003,6 +1003,38 @@ PC_TEST_FORK(core_hle, am_library_applet_creator_not_generic_ok) {
     lac->handler(lac, &req, &resp);
     PC_ASSERT(resp.nobjects > 0 || resp.result != 0,
               "CreateLibraryApplet must return ILibraryAppletAccessor or an error, not silent ok");
+
+    Service *acc = resp.objects[0];
+    req = (IpcReq){.cmd = 101}; resp = (IpcResp){0}; /* PopOutData */
+    acc->handler(acc, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "PopOutData returns result storage");
+    PC_EQ_U64(resp.nobjects, 1, "PopOutData returns 1 IStorage object");
+
+    int64_t storage_sz = 64;
+    req = (IpcReq){.cmd = 10, .data = (const uint8_t *)&storage_sz, .data_size = sizeof storage_sz}; /* CreateStorage */
+    resp = (IpcResp){0};
+    lac->handler(lac, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "CreateStorage(64) succeeds");
+    PC_EQ_U64(resp.nobjects, 1, "CreateStorage(64) returns IStorage");
+
+    int64_t neg_sz = -1;
+    req = (IpcReq){.cmd = 10, .data = (const uint8_t *)&neg_sz, .data_size = sizeof neg_sz};
+    resp = (IpcResp){0};
+    lac->handler(lac, &req, &resp);
+    PC_ASSERT(resp.result != 0, "CreateStorage(-1) must fail");
+
+    /* ISelfController cmd 9 (GetLibraryAppletLaunchableEvent) must return a signaled event */
+    req = (IpcReq){.cmd = 1}; resp = (IpcResp){0}; /* ISelfController */
+    proxy->handler(proxy, &req, &resp);
+    PC_EQ_U64(resp.nobjects, 1, "ISelfController returned");
+    Service *sc = resp.objects[0];
+    req = (IpcReq){.cmd = 9}; resp = (IpcResp){0}; /* GetLibraryAppletLaunchableEvent */
+    sc->handler(sc, &req, &resp);
+    PC_EQ_HEX(resp.result, 0, "GetLibraryAppletLaunchableEvent succeeds");
+    PC_EQ_U64(resp.ncopy, 1, "GetLibraryAppletLaunchableEvent returns 1 event handle");
+    KObject *ev_obj = handle_get(resp.copy_handles[0]);
+    PC_ASSERT(ev_obj != NULL && ev_obj->type == KOBJ_EVENT && ((KEvent *)ev_obj)->signaled,
+              "GetLibraryAppletLaunchableEvent must be signaled so library applets do not deadlock");
 }
 
 PC_TEST_FORK(core_hle, set_rejects_unknown_cmd_and_byte_size_hazard) {

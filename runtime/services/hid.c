@@ -525,6 +525,11 @@ static void hid_impl(Service *s, IpcReq *req, IpcResp *resp) {
         LOG("[hid] cmd 100 supported styles -> 0x%x\n", g_hid_supported_styles);
         return;
     }
+    if (req->cmd == 101) {  // GetSupportedNpadStyleSet
+        OUT(uint32_t, 0) = g_hid_supported_styles;
+        resp_size(resp, 4);
+        return;
+    }
     if (req->cmd == 102) {  // SetSupportedNpadIdType
         return;
     }
@@ -532,8 +537,16 @@ static void hid_impl(Service *s, IpcReq *req, IpcResp *resp) {
         LOG("[hid] ActivateNpad accepted (no host input backend)\n");
         return;
     }
-    if (req->cmd == 120) {  // SetNpadJoyHoldType
-        if (req->data && req->data_size >= 8) memcpy(&g_hid_joy_hold_type, req->data, 8);
+    if (req->cmd == 120) {  // SetNpadJoyHoldType(u64 aruid, s64 hold_type)
+        if (req->data && req->data_size >= 16) {
+            uint64_t hold = 0;
+            memcpy(&hold, req->data + 8, 8);
+            if (hold <= 1) g_hid_joy_hold_type = hold;
+        } else if (req->data && req->data_size >= 8) {
+            uint64_t hold = 0;
+            memcpy(&hold, req->data, 8);
+            if (hold <= 1) g_hid_joy_hold_type = hold;
+        }
         if (g_hid_style_event) kernel_signal(g_hid_style_event);
         return;
     }

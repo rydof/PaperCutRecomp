@@ -70,10 +70,19 @@ int main(void) {
     hid->handler(hid, &req, &resp);
     assert(resp.result == 0 && resp.nobjects == 0);
 
-    req = (IpcReq){.cmd = 100, .data_size = 16};  // SetSupportedNpadStyleSet
+    uint32_t styles_in = 0x1fu;
+    req = (IpcReq){.cmd = 100, .data = (const uint8_t *)&styles_in, .data_size = sizeof styles_in};  // SetSupportedNpadStyleSet
     resp = (IpcResp){0};
     hid->handler(hid, &req, &resp);
     assert(resp.result == 0 && resp.nobjects == 0);
+
+    req = (IpcReq){.cmd = 101};  // GetSupportedNpadStyleSet
+    resp = (IpcResp){0};
+    hid->handler(hid, &req, &resp);
+    assert(resp.result == 0 && resp.nobjects == 0 && resp.data_size == 4);
+    uint32_t styles_out = 0;
+    memcpy(&styles_out, resp.data, sizeof styles_out);
+    assert(styles_out == 0x1fu);
 
     req = (IpcReq){.cmd = 102, .data_size = 16};  // SetSupportedNpadIdType
     resp = (IpcResp){0};
@@ -85,12 +94,33 @@ int main(void) {
     hid->handler(hid, &req, &resp);
     assert(resp.result == 0 && resp.nobjects == 0);
 
-    // SetNpadJoyHoldType (cmd 120) must succeed: nn::hid aborts if this setup call returns an error.
-    uint8_t hold_args[16] = {0};
-    req = (IpcReq){.cmd = 120, .data = hold_args, .data_size = sizeof hold_args};
+    // SetNpadJoyHoldType (cmd 120) takes (u64 aruid, s64 hold_type); GetNpadJoyHoldType (cmd 121) must
+    // return hold_type (0 or 1), NOT the ARUID at offset 0.
+    uint64_t hold_args[2] = {0x1234ull, 1ull};
+    req = (IpcReq){.cmd = 120, .data = (const uint8_t *)hold_args, .data_size = sizeof hold_args};
     resp = (IpcResp){0};
     hid->handler(hid, &req, &resp);
     assert(resp.result == 0 && resp.nobjects == 0);
+
+    req = (IpcReq){.cmd = 121};  // GetNpadJoyHoldType
+    resp = (IpcResp){0};
+    hid->handler(hid, &req, &resp);
+    assert(resp.result == 0 && resp.data_size == 8);
+    uint64_t hold_out = 0;
+    memcpy(&hold_out, resp.data, sizeof hold_out);
+    assert(hold_out == 1ull);
+
+    hold_args[1] = 0ull;
+    req = (IpcReq){.cmd = 120, .data = (const uint8_t *)hold_args, .data_size = sizeof hold_args};
+    resp = (IpcResp){0};
+    hid->handler(hid, &req, &resp);
+    assert(resp.result == 0);
+
+    req = (IpcReq){.cmd = 121};
+    resp = (IpcResp){0};
+    hid->handler(hid, &req, &resp);
+    memcpy(&hold_out, resp.data, sizeof hold_out);
+    assert(hold_out == 0ull);
 
     req = (IpcReq){.cmd = 0};
     resp = (IpcResp){0};

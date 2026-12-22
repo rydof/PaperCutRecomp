@@ -1405,6 +1405,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
     }
     case 0x26:  // Break
         if (x[0] & 0x80000000u) { LOG("[kernel] Break notification %llx\n", (unsigned long long)x[0]); x[0] = R_OK; break; }
+        kernel_log_guest_chain();
         FATAL("svcBreak(reason=%llx, info=%llx, size=%llx) at %llx\n", (unsigned long long)x[0],
               (unsigned long long)x[1], (unsigned long long)x[2], (unsigned long long)pc);
     case 0x27: debug_string(x[0], x[1]); x[0] = R_OK; break;

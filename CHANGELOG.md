@@ -4,6 +4,17 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## Unreleased
 
+## v0.2.7 - 2026-12-22
+
+### Fixed
+- **Background & border texture corruption (`runtime/nvn/vulkan/textures.c`, `runtime/nvn/vulkan/exec_copy.c`, `runtime/nvn/vulkan/vk.h`)**:
+  - Restored native `VkFormat` via `vk_tex_restore_native_format()` when kept `TexBackend` images previously patched for controller-icon atlases (`BC3` -> `RGBA8`) are reused by non-atlas textures, and guarded mip `level > 0` copies from overwriting patched `RGBA8` mipmaps.
+- **"Pair Controllers" `svcBreak` crash & deadlock (`runtime/services/hid.c`, `runtime/services/am.c`)**:
+  - Fixed `SetNpadJoyHoldType` (cmd `120`) to read `hold_type` at offset `8` for 16-byte `{aruid, hold_type}` requests, and implemented `GetSupportedNpadStyleSet` (cmd `101`).
+  - Returned signaled events for `ISelfController` cmd `9` (`GetLibraryAppletLaunchableEvent`) and `ILibraryAppletAccessor` cmd `0` (`GetAppletStateChangedEvent`), and handled `ILibraryAppletAccessor` cmds `10/20/25/30/100/101` (`PopOutData`) and `ILibraryAppletCreator` cmd `10` (`CreateStorage`).
+- **Diagnostics & tests (`runtime/kernel.c`, `tests/test_hid_service.c`, `tests/core_hle/test_os_services.c`)**:
+  - Added `kernel_log_guest_chain()` before `svcBreak` and regression tests for `SetNpadJoyHoldType` and `GetLibraryAppletLaunchableEvent`.
+
 ## v0.2.6 - 2026-12-22
 
 ### Fixed

@@ -65,9 +65,7 @@ Use `PAPERCUT_NVN_UI=1 build/papercut --play` (or `make run`) to launch directly
 
 A 64-bit system with a Vulkan-capable GPU, SDL3, and `shaderc`. Linux is the primary development target; Windows (MSYS2 UCRT64) and macOS (Homebrew + MoltenVK) are also supported.
 
-**Known issues**:
-- Intel UHD 630 on Linux (Mesa ANV, `PAPERCUT_GPU=0`) currently hits `FATAL: vkWaitSemaphores: -4 (device lost)` during startup.
-- Certain in-level background sprites/props currently render with grey horizontal-striped/speckled texture corruption (suspected Tegra block-linear deswizzle or ASTC decode mismatch; foreground gameplay sprites are unaffected).
+**Known issue**: Intel UHD 630 on Linux (Mesa ANV, `PAPERCUT_GPU=0`) currently hits `FATAL: vkWaitSemaphores: -4 (device lost)` during startup.
 
 ### How can I help?
 
