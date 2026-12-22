@@ -18,6 +18,8 @@
     "tools.test_probe",
     "tools.test_probe_e2e",
     "tools.test_repo_safety",
-    "tools.test_status_bars"
+    "tools.test_status_bars",
+    "tools.test_flags_regs",
+    "tools.test_analyze_compare"
   ]
 }
