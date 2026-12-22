@@ -208,13 +208,13 @@ PC_TEST_FORK(core_hle, os_am_applet_apm_lm) {
     req = (IpcReq){.cmd = 20}; resp = (IpcResp){0}; af->handler(af, &req, &resp);
     PC_EQ_U64(get64(resp.data), 0, "EnsureSaveData");
 
-    /* GetDesiredLanguage, cmd 23 ("1.0.0"), cmd 40, cmd 130/140, cmd 210 (signaled event) */
+    /* GetDesiredLanguage, cmd 23 ("1.1.0"), cmd 40, cmd 130/140, cmd 210 (signaled event) */
     setenv("PAPERCUT_LANGUAGE", "fr-CA", 1);
     req = (IpcReq){.cmd = 21}; resp = (IpcResp){0}; af->handler(af, &req, &resp);
     PC_EQ_STR((const char *)resp.data, "fr-CA", "GetDesiredLanguage");
 
     req = (IpcReq){.cmd = 23}; resp = (IpcResp){0}; af->handler(af, &req, &resp);
-    PC_EQ_STR((const char *)resp.data, "1.0.0", "cmd 23 version");
+    PC_EQ_STR((const char *)resp.data, "1.1.0", "cmd 23 version");
 
     req = (IpcReq){.cmd = 40}; resp = (IpcResp){0}; af->handler(af, &req, &resp);
     PC_EQ_U64(resp.data[0], 0, "NotifyRunning");

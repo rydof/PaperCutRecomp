@@ -1,4 +1,4 @@
-"""v1.0.0 layout & game version consistency contract tests."""
+"""Layout & game version consistency contract tests."""
 from __future__ import annotations
 
 import re
@@ -12,9 +12,9 @@ from tools import layout
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GAME_VERSIONS_H = REPO_ROOT / "runtime" / "game_versions.h"
 
-V100_BUILD_ID_HEX = "93a98177f8bc854f"
-V100_BUILD_ID_BYTES = bytes.fromhex(V100_BUILD_ID_HEX) + bytes(24)
-V100_MODULES = ("main", "subsdk0", "subsdk1", "subsdk2", "subsdk3", "subsdk4", "sdk")
+V110_BUILD_ID_HEX = "93a98177f8bc854f"
+V110_BUILD_ID_BYTES = bytes.fromhex(V110_BUILD_ID_HEX) + bytes(24)
+V110_MODULES = ("main", "subsdk0", "subsdk1", "subsdk2", "subsdk3", "subsdk4", "sdk")
 
 
 def _parse_game_versions_h() -> list[tuple[str, str, bool, int, int]]:
@@ -26,7 +26,7 @@ def _parse_game_versions_h() -> list[tuple[str, str, bool, int, int]]:
     return entries
 
 
-def _write_exefs(root: Path, main_id: bytes = V100_BUILD_ID_BYTES, modules=V100_MODULES) -> None:
+def _write_exefs(root: Path, main_id: bytes = V110_BUILD_ID_BYTES, modules=V110_MODULES) -> None:
     root.mkdir(parents=True, exist_ok=True)
     for idx, name in enumerate(modules):
         bid = main_id if name == "main" else ((idx + 1).to_bytes(8, "big") + bytes(24))
@@ -38,8 +38,8 @@ class LayoutVersionContractTests(unittest.TestCase):
         entries = _parse_game_versions_h()
         self.assertEqual(len(entries), 1, "expected 1 entry in runtime/game_versions.h")
         ver, bid, supported, nsub, extra = entries[0]
-        self.assertEqual(ver, "1.0.0")
-        self.assertEqual(bid, V100_BUILD_ID_HEX)
+        self.assertEqual(ver, "1.1.0")
+        self.assertEqual(bid, V110_BUILD_ID_HEX)
         self.assertTrue(supported)
         self.assertEqual(nsub, 5)
         self.assertEqual(extra, 0)
@@ -69,18 +69,18 @@ class LayoutVersionContractTests(unittest.TestCase):
             self.assertIn("subsdk4", str(r1.exception))
 
             exefs_extra = Path(tmp) / "extra5"
-            _write_exefs(exefs_extra, modules=V100_MODULES + ("subsdk5",))
+            _write_exefs(exefs_extra, modules=V110_MODULES + ("subsdk5",))
             with self.assertRaises(layout.LayoutError) as r2:
                 layout.checked(exefs_extra)
             self.assertIn("subsdk5", str(r2.exception))
 
-    def test_c_source_emits_v100_pcgame_version(self) -> None:
+    def test_c_source_emits_v110_pcgame_version(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             exefs = Path(tmp) / "exefs"
             _write_exefs(exefs)
             checked_layout = layout.checked(exefs)
             src = layout.c_source(checked_layout)
-            self.assertIn('const char pcgame_version[] = "1.0.0";', src)
+            self.assertIn('const char pcgame_version[] = "1.1.0";', src)
 
 
 if __name__ == "__main__":

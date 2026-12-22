@@ -1,4 +1,4 @@
-"""Binary patches applied during Snipperclips 1.0.0 code generation."""
+"""Binary patches applied during Snipperclips Plus v1.1.0 code generation."""
 
 PATCHES = {}
 

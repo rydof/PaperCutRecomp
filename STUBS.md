@@ -18,4 +18,4 @@ it with the measured guest contract before claiming the corresponding milestone 
 | NVDRV | generic ioctl success replies for unhandled ioctl IDs (`runtime/services/nvdrv.c:323`) | live trace: `nvdrv` cmd 1 dominates before the fault | Implement the specific ioctl reply contracts identified from the fault/reference analysis. |
 
 A stub returning success is not evidence of a correct implementation. Update this file when a
-stub is replaced or a new one is introduced. See [`tests/BUGS_AND_GAPS.md`](tests/BUGS_AND_GAPS.md) for the full list of 47 tracked runtime bugs, stubs, and v1.1.0/Plus gaps.
+stub is replaced or a new one is introduced. See [`tests/BUGS_AND_GAPS.md`](tests/BUGS_AND_GAPS.md) for the full list of 47 tracked runtime bugs and HLE gaps.

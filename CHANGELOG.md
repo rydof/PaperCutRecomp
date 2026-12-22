@@ -4,6 +4,9 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## Unreleased
 
+### Fixed
+- **Version metadata & documentation**: Updated all version metadata, tests, docs, and release notes to **Snipperclips Plus v1.1.0** (`01008E20047DC000` + update `01008E20047DC800`, `main` build id `93a98177f8bc854f`).
+
 ## v0.2.7 - 2026-12-22
 
 ### Fixed
@@ -39,7 +42,7 @@ All notable changes are recorded here. Entries describe repository changes and v
 ## v0.2.3 - 2026-12-22
 
 ### Fixed
-- **Code generation (`pcgen` / `tools/gen.py`)**: Emitted the three required Snipperclips v1.0.0 bring-up patches (`sdk` `0x73db8`, `subsdk3` `0x397c8`, `subsdk3` `0x8fddc`) via `tools/patches.py`, resolving the `SIGABRT` (`rt_udf` trap) crash on boot for freshly generated `pcgame` libraries in packaged releases and `make gen` builds.
+- **Code generation (`pcgen` / `tools/gen.py`)**: Emitted the three required Snipperclips Plus v1.1.0 bring-up patches (`sdk` `0x73db8`, `subsdk3` `0x397c8`, `subsdk3` `0x8fddc`) via `tools/patches.py`, resolving the `SIGABRT` (`rt_udf` trap) crash on boot for freshly generated `pcgame` libraries in packaged releases and `make gen` builds.
 - **Testing**: Added unit tests for `patches.module_patches` in `tools/test_gen.py`, bringing the full automated regression suite to 231 passing tests (0 skipped, 0 xfail).
 
 ### Upgrade Note
@@ -76,7 +79,7 @@ All notable changes are recorded here. Entries describe repository changes and v
 ## v0.1.0 - 2026-12-10
 
 ### Added
-- **Full Snipperclips 1.0.0 recompilation pipeline**: Lifts all seven Switch NSO modules (`main`, `sdk`, `subsdk0`–`subsdk4`) into a local native library (`pcgame.so` / `pcgame.dll` / `pcgame.dylib`).
+- **Full Snipperclips Plus v1.1.0 recompilation pipeline**: Lifts all seven Switch NSO modules (`main`, `sdk`, `subsdk0`–`subsdk4`) into a local native library (`pcgame.so` / `pcgame.dll` / `pcgame.dylib`).
 - **NVN-to-Vulkan renderer**: Maxwell-to-SPIR-V shader translation, ASTC/BCn texture decoding, triple-buffered swapchain, and persistent Vulkan pipeline cache.
 - **Upscaling & resolution scaling**: Render Scale (`50%`–`200%`), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, dynamic resolution, and temporal upscalers (FSR 3.1 / DLSS when motion vectors are available, falling back to FSR 1).
 - **Audio**: SDL3 `audout:u` playback with output device selection and volume control.

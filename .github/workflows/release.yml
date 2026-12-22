@@ -149,10 +149,10 @@ jobs:
           cat > /tmp/release_notes.md <<EOF
           ## Paper Cut Recomp ${TAG}
 
-          Native static recompilation port of *Snipperclips – Cut it out, together!* (v1.0.0, Nintendo Switch, Unity 5.5 IL2CPP) for **Linux**, **Windows**, and **macOS**.
+          Native static recompilation port of *Snipperclips Plus – Cut it out, together!* (v1.1.0, Nintendo Switch, Unity 5.5 IL2CPP) for **Linux**, **Windows**, and **macOS**.
 
           > **No Nintendo game files, keys, firmware, or generated game code are included.**
-          > Supply your own legally obtained Snipperclips 1.0.0 dump (\`exefs/\` and \`romfs/\`) in the Launcher on first run. Paper Cut uses the bundled \`pcgen\` + \`zig\` toolchain to lift and compile \`pcgame\` locally on your machine — no Python, Clang, or Make installation required.
+          > Supply your own legally obtained Snipperclips Plus v1.1.0 dump (\`exefs/\` and \`romfs/\`) in the Launcher on first run. Paper Cut uses the bundled \`pcgen\` + \`zig\` toolchain to lift and compile \`pcgame\` locally on your machine — no Python, Clang, or Make installation required.
 
           ### Downloads
           - **Linux (x86-64)**: \`PaperCut-${TAG}-x86_64.AppImage\` — Self-contained AppImage (\`chmod +x\` and run). Bundles \`papercut\`, \`pcgen\`, \`zig\`, \`gamelib-src\`, SDL3, and shaderc.
@@ -162,7 +162,7 @@ jobs:
 
           ### First-Time Setup
           1. Launch **Paper Cut** (the Snipperclips-themed Launcher opens automatically).
-          2. Open the **Game Files** tab and select your local folder containing \`exefs/\` and \`romfs/\` (Snipperclips v1.0.0, title id \`01008E20047DC000\`, \`main\` build id \`93a98177f8bc854f\`).
+          2. Open the **Game Files** tab and select your local folder containing \`exefs/\` and \`romfs/\` (Snipperclips Plus v1.1.0, title id \`01008E20047DC000\` + update \`01008E20047DC800\`, \`main\` build id \`93a98177f8bc854f\`).
           3. Click **Generate & Build** — the bundled \`pcgen\` + \`zig cc\` toolchain compiles your local game library automatically.
           4. Click **Play** once the build finishes — Play and Enter unlock automatically when the required files are present. Press **F1** in-game at any time to open the settings overlay.
 
@@ -170,7 +170,7 @@ jobs:
           - **Save Editor & save-slot sync**: The Launcher Save Editor now reads and writes directly to the active \`save-<hash>/\` slot used by the game, and the runtime automatically migrates any \`save.bin\` / \`version.bin\` from the parent \`save/\` folder on first boot.
           - **Full \`-O2\` runtime performance**: All generated game C units in the Launcher builder compile at \`-O2\` for maximum in-game performance, paired with incremental per-source object caching and atomic \`.tmp\` writes so unchanged units are skipped on subsequent builds.
           - **Clean build cancellation & stale build detection**: Cancelling or closing the Launcher terminates the compiler process group cleanly, and \`PCGAME_ABI\` (\`2\`) flags older pre-\`v0.2.4\` \`pcgame\` libraries as **Rebuild Required**.
-          - **Previous \`v0.2.3\` fixes included**: \`pcgen\` / \`tools/gen.py\` automatically emit the three Snipperclips v1.0.0 \`sdk\`/\`subsdk3\` bring-up patches, and \`--launcher\` enables the Vulkan UI backend automatically on Play.
+          - **Previous \`v0.2.3\` fixes included**: \`pcgen\` / \`tools/gen.py\` automatically emit the three Snipperclips Plus v1.1.0 \`sdk\`/\`subsdk3\` bring-up patches, and \`--launcher\` enables the Vulkan UI backend automatically on Play.
 
           > **Upgrading from \`v0.1.0\`–\`v0.2.3\`?** Open the **Game Files** tab in the Launcher and click **Generate & Build Game Code** once to rebuild your local \`pcgame\` library.
 
@@ -183,7 +183,6 @@ jobs:
 
           ### Known Issues
           - Intel UHD 630 on Linux (Mesa ANV) currently hits \`vkWaitSemaphores: -4 (device lost)\` during startup.
-          - Snipperclips 1.1.0 / Plus update is not yet supported (v1.0.0 base game only).
           EOF
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" * --repo "${{ github.repository }}" --clobber

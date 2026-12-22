@@ -15,7 +15,7 @@ MODULES_HI = 0x7080000000
 PAGE = 0x1000
 LOAD_ORDER = ["main"] + [f"subsdk{i}" for i in range(10)] + ["sdk"]
 GAME_SUBSDKS = {"93a98177f8bc854f": [f"subsdk{i}" for i in range(5)]}
-GAME_VERSIONS = {"93a98177f8bc854f": "1.0.0"}
+GAME_VERSIONS = {"93a98177f8bc854f": "1.1.0"}
 
 
 class LayoutError(Exception):

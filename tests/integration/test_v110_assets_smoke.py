@@ -1,4 +1,4 @@
-"""Retail v1.0.0 asset smoke tests (strictly gated on SNIPPERCLIPS_V100_ROMFS)."""
+"""Retail Snipperclips Plus v1.1.0 asset smoke tests (strictly gated on SNIPPERCLIPS_ROMFS)."""
 from __future__ import annotations
 
 import json
@@ -15,8 +15,8 @@ from tests.harness.py_harness import REPO_ROOT, pc_xfail
 from tools import layout as layout_mod
 from tools import probe as probe_mod
 
-V100_ROMFS_RAW = os.environ.get("SNIPPERCLIPS_V100_ROMFS", "").strip()
-HAS_V100_ROMFS = bool(V100_ROMFS_RAW)
+ROMFS_RAW = (os.environ.get("SNIPPERCLIPS_ROMFS") or os.environ.get("SNIPPERCLIPS_V100_ROMFS") or "").strip()
+HAS_ROMFS = bool(ROMFS_RAW)
 
 _BOOT_PROBE_CACHE: dict[tuple[str, str, str], dict] = {}
 
@@ -62,7 +62,7 @@ def _resolve_build_artifact(env_var: str, filename: str) -> Optional[Path]:
 
 
 def _resolve_exefs_dir(romfs_dir: Path) -> Optional[Path]:
-    env_exefs = os.environ.get("SNIPPERCLIPS_V100_EXEFS", "").strip()
+    env_exefs = (os.environ.get("SNIPPERCLIPS_EXEFS") or os.environ.get("SNIPPERCLIPS_V100_EXEFS") or "").strip()
     if env_exefs:
         p = Path(env_exefs)
         return p if p.is_dir() else None
@@ -75,7 +75,7 @@ def _run_headless_boot_once(romfs_dir: Path, exefs_dir: Path, papercut_bin: Path
     if key in _BOOT_PROBE_CACHE:
         return _BOOT_PROBE_CACHE[key]
 
-    with tempfile.TemporaryDirectory(prefix="pc_v100_boot_") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pc_v110_boot_") as tmp:
         tmp_path = Path(tmp)
         if exefs_dir.parent == romfs_dir.parent and exefs_dir.name == "exefs" and romfs_dir.name == "romfs":
             game_root = romfs_dir.parent
@@ -119,10 +119,10 @@ def _run_headless_boot_once(romfs_dir: Path, exefs_dir: Path, papercut_bin: Path
         return report
 
 
-@unittest.skipUnless(HAS_V100_ROMFS, "SNIPPERCLIPS_V100_ROMFS not set")
-class TestV100AssetsSmoke(unittest.TestCase):
-    def test_v100_romfs_structure_and_mount(self) -> None:
-        romfs_dir = Path(V100_ROMFS_RAW)
+@unittest.skipUnless(HAS_ROMFS, "SNIPPERCLIPS_ROMFS not set")
+class TestV110AssetsSmoke(unittest.TestCase):
+    def test_v110_romfs_structure_and_mount(self) -> None:
+        romfs_dir = Path(ROMFS_RAW)
         self.assertTrue(romfs_dir.is_dir(), f"RomFS dir missing: {romfs_dir}")
 
         data_dir = romfs_dir / "Data"
@@ -150,18 +150,18 @@ class TestV100AssetsSmoke(unittest.TestCase):
         self.assertEqual(info["data_off"], 0x200)
         self.assertTrue(info["slices_ok"])
 
-    def test_v100_exefs_layout_and_npdm(self) -> None:
-        romfs_dir = Path(V100_ROMFS_RAW)
+    def test_v110_exefs_layout_and_npdm(self) -> None:
+        romfs_dir = Path(ROMFS_RAW)
         exefs_dir = _resolve_exefs_dir(romfs_dir)
         if exefs_dir is None:
-            self.skipTest("sibling exefs/ or SNIPPERCLIPS_V100_EXEFS not found")
+            self.skipTest("sibling exefs/ or SNIPPERCLIPS_EXEFS not found")
 
         layout = layout_mod.checked(exefs_dir)
         self.assertEqual(len(layout), 7)
         main_entry = next(m for m in layout if m[0] == "main")
         main_build_id = main_entry[3][:16]
         self.assertEqual(main_build_id, "93a98177f8bc854f")
-        self.assertEqual(layout_mod.GAME_VERSIONS.get(main_build_id), "1.0.0")
+        self.assertEqual(layout_mod.GAME_VERSIONS.get(main_build_id), "1.1.0")
 
         npdm_path = exefs_dir / "main.npdm"
         self.assertTrue(npdm_path.is_file(), f"main.npdm missing in {exefs_dir}")
@@ -175,10 +175,10 @@ class TestV100AssetsSmoke(unittest.TestCase):
         self.assertEqual(f"{title_id:016X}", "01008E20047DC000")
 
     def _get_boot_report(self) -> dict:
-        romfs_dir = Path(V100_ROMFS_RAW)
+        romfs_dir = Path(ROMFS_RAW)
         exefs_dir = _resolve_exefs_dir(romfs_dir)
         if exefs_dir is None:
-            self.skipTest("sibling exefs/ or SNIPPERCLIPS_V100_EXEFS not found")
+            self.skipTest("sibling exefs/ or SNIPPERCLIPS_EXEFS not found")
 
         exe_name = "papercut.exe" if sys.platform.startswith("win") else "papercut"
         lib_name = (
@@ -192,7 +192,7 @@ class TestV100AssetsSmoke(unittest.TestCase):
             self.skipTest("papercut or pcgame shared library not built")
         return _run_headless_boot_once(romfs_dir, exefs_dir, papercut_bin, pcgame_lib)
 
-    def test_v100_headless_boot_smoke(self) -> None:
+    def test_v110_headless_boot_smoke(self) -> None:
         report = self._get_boot_report()
         self.assertIsNone(report["fault"])
         self.assertIn(report["exit_reason"], ("TIMEOUT", "CLEAN_EXIT"))
@@ -214,7 +214,7 @@ class TestV100AssetsSmoke(unittest.TestCase):
             f"unexpected unimplemented IPC stubs beyond baseline: {sorted(new_regressions)}",
         )
 
-    def test_v100_no_unimplemented_ipc_stubs(self) -> None:
+    def test_v110_no_unimplemented_ipc_stubs(self) -> None:
         report = self._get_boot_report()
         self.assertEqual(report["progress"]["distinct_unimplemented"], [])
 

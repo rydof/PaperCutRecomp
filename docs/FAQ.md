@@ -6,11 +6,11 @@
 
 ### What is Paper Cut Recomp?
 
-A native static recompilation port of *Snipperclips – Cut it out, together!* (v1.0.0, Nintendo Switch, Unity 5.5 IL2CPP). It translates the game's AArch64 executables into a local native library and runs them with a custom Horizon OS runtime, SDL3 input/audio, and an NVN-to-Vulkan renderer. It is not an emulator.
+A native static recompilation port of *Snipperclips Plus – Cut it out, together!* (v1.1.0, Nintendo Switch, Unity 5.5 IL2CPP). It translates the game's AArch64 executables into a local native library and runs them with a custom Horizon OS runtime, SDL3 input/audio, and an NVN-to-Vulkan renderer. It is not an emulator.
 
 ### Can I play it now?
 
-Yes. Snipperclips 1.0.0 is playable end-to-end on Linux, Windows, and macOS using your own legally obtained extracted game files (`exefs/` and `romfs/`). See [Status](STATUS.md) and [Known Bugs & Gaps](../tests/BUGS_AND_GAPS.md) for the milestone breakdown, known runtime bugs, and unimplemented HLE stubs.
+Yes. Snipperclips Plus v1.1.0 is playable end-to-end on Linux, Windows, and macOS using your own legally obtained extracted game files (`exefs/` and `romfs/`). See [Status](STATUS.md) and [Known Bugs & Gaps](../tests/BUGS_AND_GAPS.md) for the milestone breakdown, known runtime bugs, and unimplemented HLE stubs.
 
 ### What features are included?
 
@@ -28,7 +28,7 @@ It nods to the paper-craft theme of Snipperclips while giving the project its ow
 
 ### Which version is the first target?
 
-The base game (1.0.0), title id `01008E20047DC000`, `main` build id `93a98177f8bc854f`. The 1.1.0 / Plus update (`01008E20047DC800`) is a future target.
+Snipperclips Plus v1.1.0, title id `01008E20047DC000` (with update `01008E20047DC800`), `main` build id `93a98177f8bc854f`. Other releases (such as base 1.0.0 or the original `0100704000B3A000` non-Plus release) are not yet measured.
 
 ### What files does the toolchain expect?
 

@@ -49,10 +49,10 @@
       "ldflags": ["-lm"]
     },
     {
-      "name": "test_v100_dlc_contracts",
+      "name": "test_v110_dlc_contracts",
       "pc_test": true,
       "sources": [
-        "tests/input_vfs/test_v100_dlc_contracts.c",
+        "tests/input_vfs/test_v110_dlc_contracts.c",
         "runtime/services/am.c",
         "runtime/services/fs.c",
         "runtime/services/hid.c",

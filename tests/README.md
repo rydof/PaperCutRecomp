@@ -17,5 +17,5 @@ Run all test suites via `./scripts/run_tests.sh` (auto-discovers `tests/suites/*
   `FAIL <failed> failed, <passed>/<total> passed (<skipped> skipped, <xfail> xfail) in <time>s`
 
 ## Environment & Known Bugs
-- `SNIPPERCLIPS_V100_ROMFS`: Optional path to extracted Snipperclips v1.0.0 RomFS for asset/integration tests (skipped cleanly when unset).
+- `SNIPPERCLIPS_ROMFS`: Optional path to extracted Snipperclips Plus v1.1.0 RomFS for asset/integration tests (`SNIPPERCLIPS_V100_ROMFS` also accepted; skipped cleanly when unset).
 - `PC_XFAIL(suite, name, bug_id, hint)` / `@pc_xfail(bug_id, hint)`: Forked expected-failure markers tracked in `tests/BUGS_AND_GAPS.md`; unexpected passes fail as XPASS.

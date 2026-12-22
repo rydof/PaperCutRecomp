@@ -1256,7 +1256,7 @@ LauncherAction launcher_run(const char *root_dir, char *out_game_dir, size_t out
             if (fonts.title) ImGui::PushFont(fonts.title);
             ImGui::TextColored(PaperColors::InkText, "PaperCut Launcher");
             if (fonts.title) ImGui::PopFont();
-            ImGui::TextColored(PaperColors::MutedInk, "Snipperclips - Cut it out, together! (Recompiled)");
+            ImGui::TextColored(PaperColors::MutedInk, "Snipperclips Plus - Cut it out, together! (Recompiled)");
 
             ImGui::Spacing();
             ImVec4 pill_col = can_play ? PaperColors::PaperTeal : PaperColors::ClipGold;

@@ -2,7 +2,7 @@
 
 [![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/4236-snipperclips-cut-it-out-together/)
 
-**A native static recompilation port of *Snipperclips – Cut it out, together!* (v1.0.0, Nintendo Switch, Unity 5.5 IL2CPP).**
+**A native static recompilation port of *Snipperclips Plus – Cut it out, together!* (v1.1.0, Nintendo Switch, Unity 5.5 IL2CPP).**
 Paper Cut translates the game's own AArch64 Switch executables into a local native library and pairs it with a custom Horizon OS runtime, SDL3 input/audio, and an NVN-to-Vulkan renderer. It runs natively on Linux, Windows (MSYS2 UCRT64), and macOS (Homebrew + MoltenVK).
 
 > [!IMPORTANT]
@@ -15,7 +15,7 @@ Paper Cut translates the game's own AArch64 Switch executables into a local nati
 
 ![Overall milestone progress](docs/media/progress/overall.svg)
 
-Snipperclips v1.0.0 (`01008E20047DC000`, `main` build id `93a98177f8bc854f`) is playable end-to-end with 60 fps gameplay (up to 4K60), audio, persistent saves, upscaling, and dynamic controller prompts. See [Status](docs/STATUS.md) for the milestone breakdown and [evidence log](docs/STATUS.md#evidence-log).
+Snipperclips Plus v1.1.0 (`01008E20047DC000` + update `01008E20047DC800`, `main` build id `93a98177f8bc854f`) is playable end-to-end with 60 fps gameplay (up to 4K60), audio, persistent saves, upscaling, and dynamic controller prompts. See [Status](docs/STATUS.md) for the milestone breakdown and [evidence log](docs/STATUS.md#evidence-log).
 
 ## Features
 
@@ -28,7 +28,7 @@ Snipperclips v1.0.0 (`01008E20047DC000`, `main` build id `93a98177f8bc854f`) is 
 
 ## Quick start
 
-1. Place your extracted Snipperclips 1.0.0 `exefs/` and `romfs/` folders under `extracted/` (see [Game files](docs/game-files.md)).
+1. Place your extracted Snipperclips Plus v1.1.0 `exefs/` and `romfs/` folders under `extracted/` (see [Game files](docs/game-files.md)).
 2. Build the host runtime, generate the local game library, and launch:
 
 ```sh
@@ -38,7 +38,7 @@ make -j$(nproc) pcgame
 make launcher
 ```
 
-You can also launch directly with `PAPERCUT_NVN_UI=1 build/papercut --play` (or `make run`) to skip the launcher, and run the automated test suite with `./scripts/run_tests.sh` (or `make test` for the legacy Makefile targets). See [tests/README.md](tests/README.md) for runner options (`SNIPPERCLIPS_V100_ROMFS`, `--suite`, `--verbose`).
+You can also launch directly with `PAPERCUT_NVN_UI=1 build/papercut --play` (or `make run`) to skip the launcher, and run the automated test suite with `./scripts/run_tests.sh` (or `make test` for the legacy Makefile targets). See [tests/README.md](tests/README.md) for runner options (`SNIPPERCLIPS_ROMFS`, `--suite`, `--verbose`).
 
 See the platform guides for dependencies and setup:
 - [Linux build notes](docs/linux.md)
@@ -48,7 +48,7 @@ See the platform guides for dependencies and setup:
 ## Documentation & contributing
 
 - [Status](docs/STATUS.md) — milestone progress, known limitations, and evidence log
-- [Known Bugs & Gaps](tests/BUGS_AND_GAPS.md) — 47 verified runtime bugs, HLE stubs, and v1.1.0/Plus boundaries tracked as `XFAIL` tests
+- [Known Bugs & Gaps](tests/BUGS_AND_GAPS.md) — 47 verified runtime bugs and HLE gaps (all fixed and covered by regression tests)
 - [Stubs](STUBS.md) — unimplemented services and placeholder HLE responses
 - [FAQ](docs/FAQ.md) — common questions, hardware notes, and known issues
 - [Architecture](docs/architecture.md) — how the recompiler, runtime, services, and renderer fit together

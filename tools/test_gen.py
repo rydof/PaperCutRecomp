@@ -67,7 +67,7 @@ class GeneratorTests(unittest.TestCase):
             self.assertIn("main_fn_addrs, main_fn_ptrs, &main_fn_count", layout_c)
             self.assertIn("const size_t pcgame_module_count", layout_c)
 
-    def test_module_patches_for_snipperclips_v100(self):
+    def test_module_patches_for_snipperclips_v110(self):
         from tools import patches
 
         sdk = patches.module_patches("sdk", "e8486fb9dff8295a557e6039", 0x70025c2000)

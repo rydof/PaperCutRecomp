@@ -35,7 +35,7 @@ extern const ServiceDef __stop_services[];
 KMutex g_klock;
 static KSharedMem g_stub_shmem;
 static uint32_t g_next_handle = 0x3000;
-static const char *g_stub_gamelib_version = "1.0.0";
+static const char *g_stub_gamelib_version = "1.1.0";
 
 const PcGameTables *gamelib_tables(void) {
     static PcGameTables tbl;
@@ -132,7 +132,7 @@ static void rm_rf(const char *path) {
 }
 
 /* ============================================================================
- * 1. Strict v1.0.0 baseline regression checks
+ * 1. Strict v1.1.0 baseline regression checks
  * ============================================================================ */
 
 typedef struct {
@@ -149,17 +149,17 @@ static const GameVersionSpec k_game_versions[] = {
 };
 #undef GV_ENTRY
 
-PC_TEST(input_vfs, v100_game_versions_header_contract) {
+PC_TEST(input_vfs, v110_game_versions_header_contract) {
     size_t count = sizeof k_game_versions / sizeof k_game_versions[0];
     PC_EQ_U64(count, 1, "exactly 1 entry in runtime/game_versions.h");
-    PC_EQ_STR(k_game_versions[0].version, "1.0.0", "version 1.0.0");
-    PC_EQ_STR(k_game_versions[0].build_id, "93a98177f8bc854f", "v1.0.0 main build id");
-    PC_ASSERT(k_game_versions[0].supported == true, "v1.0.0 supported");
+    PC_EQ_STR(k_game_versions[0].version, "1.1.0", "version 1.1.0");
+    PC_EQ_STR(k_game_versions[0].build_id, "93a98177f8bc854f", "v1.1.0 main build id");
+    PC_ASSERT(k_game_versions[0].supported == true, "v1.1.0 supported");
     PC_EQ_INT(k_game_versions[0].subsdks, 5, "5 subsdks (subsdk0..subsdk4)");
     PC_EQ_INT(k_game_versions[0].extra, 0, "extra field == 0");
 }
 
-PC_TEST_FORK(input_vfs, v100_am_display_version_baseline) {
+PC_TEST_FORK(input_vfs, v110_am_display_version_baseline) {
     Service *oe = lookup_registered_service("appletOE");
     PC_ASSERT(oe != NULL, "appletOE registered");
 
@@ -179,7 +179,7 @@ PC_TEST_FORK(input_vfs, v100_am_display_version_baseline) {
     resp = (IpcResp){0};
     app_fn->handler(app_fn, &req, &resp);
     PC_EQ_HEX(resp.result, 0, "GetDisplayVersion result");
-    PC_EQ_STR((const char *)resp.data, "1.0.0", "v1.0.0 display version");
+    PC_EQ_STR((const char *)resp.data, "1.1.0", "v1.1.0 display version");
 }
 
 /* ============================================================================
@@ -187,7 +187,7 @@ PC_TEST_FORK(input_vfs, v100_am_display_version_baseline) {
  * ============================================================================ */
 
 PC_TEST_FORK(input_vfs, bug_dlc_001_am_hardcodes_display_version) {
-    g_stub_gamelib_version = "1.1.0";
+    g_stub_gamelib_version = "1.2.0";
     Service *oe = lookup_registered_service("appletOE");
     PC_ASSERT(oe != NULL, "appletOE registered");
 
@@ -204,7 +204,7 @@ PC_TEST_FORK(input_vfs, bug_dlc_001_am_hardcodes_display_version) {
     req = (IpcReq){.cmd = 23};
     resp = (IpcResp){0};
     app_fn->handler(app_fn, &req, &resp);
-    PC_EQ_STR((const char *)resp.data, "1.1.0", "GetDisplayVersion should reflect loaded v1.1.0/Plus version");
+    PC_EQ_STR((const char *)resp.data, "1.2.0", "GetDisplayVersion should reflect loaded gamelib version");
 }
 
 PC_TEST_FORK(input_vfs, bug_dlc_002_fsp_lacks_patch_and_aoc_storage) {

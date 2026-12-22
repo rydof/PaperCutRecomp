@@ -205,7 +205,7 @@ static void application_functions(Service *s, IpcReq *req, IpcResp *resp) {
         memset(resp->data, 0, 0x10);
         const PcGameTables *tables = gamelib_tables();
         const char *version = (tables && tables->version && tables->version[0])
-                                  ? tables->version : "1.0.0";
+                                  ? tables->version : "1.1.0";
         size_t n = strlen(version);
         if (n > 0x10) n = 0x10;
         memcpy(resp->data, version, n);

@@ -52,6 +52,6 @@
   ],
   "py_tests": [
     "tests.integration.test_e2e_cli_probe",
-    "tests.integration.test_v100_assets_smoke"
+    "tests.integration.test_v110_assets_smoke"
   ]
 }

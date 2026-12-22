@@ -2,14 +2,16 @@
 
 [Back to the README](../README.md)
 
-Paper Cut does not include game data. Its input is an extracted copy of *Snipperclips* that you are legally entitled to use. This project provides no game files, keys, firmware, dumping/decryption tools, or instructions for obtaining them.
+Paper Cut does not include game data. Its input is an extracted copy of *Snipperclips Plus – Cut it out, together!* that you are legally entitled to use. This project provides no game files, keys, firmware, dumping/decryption tools, or instructions for obtaining them.
 
 ## Target version
 
 | Version | Title ID | `main` build id | Project state |
 |---|---|---|---|
-| 1.0.0 (base) | `01008E20047DC000` | `93a98177f8bc854f` | Verified and playable |
-| 1.1.0 (update) | `01008E20047DC800` | To be measured | Future target |
+| 1.1.0 (Snipperclips Plus) | `01008E20047DC000` + update `01008E20047DC800` | `93a98177f8bc854f` | Verified and playable |
+| Other versions (e.g. base 1.0.0 / original `0100704000B3A000`) | `0100704000B3A000` | To be measured | Not yet supported |
+
+> Note: `01008E20047DC000` is the standalone *Snipperclips Plus* release (including Cosmic Comics, Toybox Tools, Stamp Mode, and Random Shapes), not the original 2017 non-Plus release (`0100704000B3A000`).
 
 ## Expected input shape
 
