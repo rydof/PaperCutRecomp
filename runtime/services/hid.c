@@ -500,6 +500,10 @@ __attribute__((weak)) KEvent *kernel_create_event_pair(uint32_t *w, uint32_t *r)
     return NULL;
 }
 
+static uint8_t g_hid_vibration_permitted = 1;
+static uint8_t g_hid_vibration_value[16];
+static uint64_t g_hid_comm_mode;
+
 static void active_vibration_device_list_handler(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     (void)req;
@@ -575,7 +579,10 @@ static void hid_impl(Service *s, IpcReq *req, IpcResp *resp) {
         resp->copy_handles[resp->ncopy++] = g_hid_style_event_r;
         return;
     }
-    case 107: case 125: case 126: case 127: case 128: case 130: case 1000:
+    case 128:  // SetNpadCommunicationMode
+        if (req->data && req->data_size >= 8) g_hid_comm_mode = IN(uint64_t, 0);
+        return;
+    case 107: case 125: case 126: case 127: case 130: case 1000:
         return;
     case 108:
         OUT(uint64_t, 0) = 1;
@@ -585,7 +592,11 @@ static void hid_impl(Service *s, IpcReq *req, IpcResp *resp) {
         OUT(uint64_t, 0) = g_hid_joy_hold_type;
         resp_size(resp, 8);
         return;
-    case 129: case 1001:
+    case 129:  // GetNpadCommunicationMode
+        OUT(uint64_t, 0) = g_hid_comm_mode;
+        resp_size(resp, 8);
+        return;
+    case 1001:
         OUT(int64_t, 0) = 0;
         resp_size(resp, 8);
         return;
@@ -594,17 +605,24 @@ static void hid_impl(Service *s, IpcReq *req, IpcResp *resp) {
         OUT(uint32_t, 4) = 1;
         resp_size(resp, 8);
         return;
+    case 201:  // SendVibrationValue
+        if (req->data && req->data_size >= 24) memcpy(g_hid_vibration_value, req->data + 8, 16);
+        return;
     case 202:  // GetActualVibrationValue
+        memcpy(resp->data, g_hid_vibration_value, 16);
         resp_size(resp, 16);
         return;
     case 203:  // CreateActiveVibrationDeviceList
         ipc_return_object(resp, service_new("IActiveVibrationDeviceList", active_vibration_device_list_handler, NULL));
         return;
+    case 204:  // PermitVibration
+        if (req->data && req->data_size >= 1) g_hid_vibration_permitted = req->data[0] ? 1 : 0;
+        return;
     case 205:  // IsVibrationPermitted
-        OUT(uint8_t, 0) = 1;
+        OUT(uint8_t, 0) = g_hid_vibration_permitted;
         resp_size(resp, 1);
         return;
-    case 201: case 204: case 206: case 207: case 208: case 209: case 210:
+    case 206: case 207: case 208: case 209: case 210:
         return;
     }
     LOG("[hid] cmd %u unsupported\n", req->cmd);

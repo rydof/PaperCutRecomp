@@ -993,4 +993,48 @@ PC_TEST_FORK(input_vfs, bug_hid_004_unplug_p0_keeps_gamepad_controller_type) {
     PC_EQ_INT(after, CTRL_KEYBOARD, "unplugging sole P0 gamepad should revert controller type to Keyboard");
 }
 
+PC_TEST_FORK(input_vfs, hid_vibration_and_comm_mode_state) {
+    Service *hid = hid_service_new();
+    PC_ASSERT(hid != NULL, "hid_service_new");
+
+    uint8_t permit = 0;
+    IpcReq r204 = {.cmd = 204, .data = &permit, .data_size = 1};
+    IpcResp p204 = {0};
+    hid->handler(hid, &r204, &p204);
+    PC_EQ_HEX(p204.result, 0, "PermitVibration(0) succeeds");
+
+    IpcReq r205 = {.cmd = 205};
+    IpcResp p205 = {0};
+    hid->handler(hid, &r205, &p205);
+    PC_EQ_U64(p205.data[0], 0, "IsVibrationPermitted returns 0");
+
+    uint8_t vib_in[24] = {0};
+    vib_in[8] = 0x5A;
+    vib_in[23] = 0xC3;
+    IpcReq r201 = {.cmd = 201, .data = vib_in, .data_size = sizeof vib_in};
+    IpcResp p201 = {0};
+    hid->handler(hid, &r201, &p201);
+    PC_EQ_HEX(p201.result, 0, "SendVibrationValue succeeds");
+
+    IpcReq r202 = {.cmd = 202};
+    IpcResp p202 = {0};
+    hid->handler(hid, &r202, &p202);
+    PC_EQ_HEX(p202.data[0], 0x5Au, "GetActualVibrationValue returns sent value[0]");
+    PC_EQ_HEX(p202.data[15], 0xC3u, "GetActualVibrationValue returns sent value[15]");
+
+    uint64_t mode = 2;
+    IpcReq r128 = {.cmd = 128, .data = (const uint8_t *)&mode, .data_size = 8};
+    IpcResp p128 = {0};
+    hid->handler(hid, &r128, &p128);
+    IpcReq r129 = {.cmd = 129};
+    IpcResp p129 = {0};
+    hid->handler(hid, &r129, &p129);
+    uint64_t got_mode = 0;
+    memcpy(&got_mode, p129.data, 8);
+    PC_EQ_U64(got_mode, 2, "GetNpadCommunicationMode returns 2");
+
+    free((void *)hid->name);
+    free(hid);
+}
+
 PC_MAIN()

@@ -442,7 +442,14 @@ static void save_fs_handler(Service *s, IpcReq *req, IpcResp *resp) {
         break;
     }
     case 14: {  // GetFileTimeStampRaw + x path -> FsTimeStampRaw (0x20)
+        if (!have_path || !map_path(fs, guest, host, sizeof host)) { resp->result = FS_INVALID_ARGUMENT; break; }
+        struct stat st;
+        if (stat(host, &st) != 0) { resp->result = FS_PATH_NOT_FOUND; break; }
         memset(resp->data, 0, 0x20);
+        OUT(uint64_t, 0) = (uint64_t)st.st_ctime;
+        OUT(uint64_t, 8) = (uint64_t)st.st_mtime;
+        OUT(uint64_t, 16) = (uint64_t)st.st_atime;
+        OUT(uint8_t, 24) = 1;  // is_valid
         resp_size(resp, 0x20);
         break;
     }
@@ -452,6 +459,10 @@ static void save_fs_handler(Service *s, IpcReq *req, IpcResp *resp) {
         break;
     case 16:  // GetFileSystemAttribute -> FsFileSystemAttribute
         memset(resp->data, 0, 0x40);
+        OUT(uint8_t, 0) = 1;   // dir_name_length_max_has_value
+        OUT(uint8_t, 1) = 1;   // file_name_length_max_has_value
+        OUT(uint32_t, 8) = 768;   // dir_name_length_max
+        OUT(uint32_t, 12) = 768;  // file_name_length_max
         resp_size(resp, 0x40);
         break;
     default:

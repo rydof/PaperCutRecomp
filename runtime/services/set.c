@@ -39,6 +39,40 @@ void set_impl(Service *s, IpcReq *req, IpcResp *resp) {
         OUT(uint32_t, 0) = AVAILABLE_CODE_COUNT;
         resp_size(resp, 4);
         break;
+    case 3: {  // MakeLanguageCode(s32 index) -> u64
+        int32_t idx = (req->data && req->data_size >= 4) ? IN(int32_t, 0) : -1;
+        if (idx < 0 || (size_t)idx >= LANGUAGE_CODE_COUNT) {
+            resp->result = MAKE_RESULT(105, 1);
+            break;
+        }
+        uint64_t code = 0;
+        memcpy(&code, language_codes[idx], sizeof code);
+        OUT(uint64_t, 0) = code;
+        resp_size(resp, 8);
+        break;
+    }
+    case 4:  // GetRegionCode -> u32 (1 = America)
+        OUT(uint32_t, 0) = 1;
+        resp_size(resp, 4);
+        break;
+    case 5: {  // GetAvailableLanguageCodes2
+        IpcBuf *b = out_buf(req, 0);
+        if (!b || !b->addr) {
+            resp_size(resp, 0x40);
+            return;
+        }
+        uint32_t count = (uint32_t)(b->size / 8);
+        if (count > LANGUAGE_CODE_COUNT) count = (uint32_t)LANGUAGE_CODE_COUNT;
+        uint8_t *out = (uint8_t *)(uintptr_t)b->addr;
+        for (uint32_t i = 0; i < count; i++) memcpy(out + i * 8, language_codes[i], 8);
+        OUT(uint32_t, 0) = count;
+        resp_size(resp, 4);
+        break;
+    }
+    case 6:  // GetAvailableLanguageCodeCount2
+        OUT(uint32_t, 0) = (uint32_t)LANGUAGE_CODE_COUNT;
+        resp_size(resp, 4);
+        break;
     default:
         resp->result = MAKE_RESULT(128, 1);
         break;
@@ -46,3 +80,37 @@ void set_impl(Service *s, IpcReq *req, IpcResp *resp) {
 }
 
 SERVICE("set", set_handler) { set_impl(s, req, resp); }
+
+SERVICE("set:sys", set_sys_handler) {
+    (void)s;
+    switch (req->cmd) {
+    case 3:  // GetFirmwareVersion
+    case 4: {  // GetFirmwareVersion2
+        IpcBuf *b = out_buf(req, 0);
+        if (!b || !b->addr || b->size < 0x100) {
+            resp->result = MAKE_RESULT(105, 1);
+            break;
+        }
+        uint8_t *out = (uint8_t *)(uintptr_t)b->addr;
+        memset(out, 0, 0x100);
+        out[0] = 18;  // major
+        out[1] = 0;   // minor
+        out[2] = 0;   // micro
+        memcpy(out + 8, "NX", 2);
+        memcpy(out + 0x68, "18.0.0", 6);
+        memcpy(out + 0x80, "Nintendo Switch Firmware 18.0.0", 31);
+        break;
+    }
+    case 13:  // GetRegionCode
+        OUT(uint32_t, 0) = 1;
+        resp_size(resp, 4);
+        break;
+    case 23:  // GetColorSetId
+        OUT(uint32_t, 0) = 0;
+        resp_size(resp, 4);
+        break;
+    default:
+        resp->result = MAKE_RESULT(105, 1);
+        break;
+    }
+}

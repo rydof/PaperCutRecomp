@@ -835,14 +835,12 @@ PC_TEST(core_hle, os_vi_invalid_arguments_and_stub_dispatch) {
     req = (IpcReq){.cmd = 999};
     resp = (IpcResp){0};
     disp->handler(disp, &req, &resp);
-    PC_EQ_HEX(resp.result, 0, "display unknown cmd succeeds as stub");
-    PC_EQ_U64(resp.data_size, 0x40, "display unknown cmd returns 0x40 stub");
+    PC_EQ_HEX(resp.result, 0x2ee202, "display unknown cmd returns VI_INVALID_ARGUMENT");
 
     req = (IpcReq){.cmd = 999};
     resp = (IpcResp){0};
     vim->handler(vim, &req, &resp);
-    PC_EQ_HEX(resp.result, 0, "vi:m unknown cmd succeeds as stub");
-    PC_EQ_U64(resp.data_size, 0x40, "vi:m unknown cmd returns 0x40 stub");
+    PC_EQ_HEX(resp.result, 0x2ee202, "vi:m unknown cmd returns VI_INVALID_ARGUMENT");
 
     free((void *)disp->name);
     free(disp);
@@ -1126,8 +1124,7 @@ PC_TEST_FORK(core_hle, vi_registered_services_return_display_service) {
     IpcReq req = {.cmd = 77};
     IpcResp resp = {0};
     vis->handler(vis, &req, &resp);
-    PC_EQ_HEX(resp.result, 0, "vi:s unknown cmd stub result");
-    PC_EQ_U64(resp.data_size, 0x40, "vi:s unknown cmd 0x40 stub payload");
+    PC_EQ_HEX(resp.result, 0x2ee202, "vi:s unknown cmd returns VI_INVALID_ARGUMENT");
     free((void *)vis->name);
     free(vis);
 }
@@ -1547,6 +1544,108 @@ PC_TEST_FORK(core_hle, nvdrv_fd_exhaustion_and_reuse) {
 
     free((void *)nv->name);
     free(nv);
+}
+
+PC_TEST_FORK(core_hle, vi_set_sys_time_apm_am_completeness) {
+    /* vi:m -> IApplicationDisplayService new commands & invalid arg handling */
+    Service *vim = service_lookup("vi:m");
+    PC_ASSERT(vim != NULL, "vi:m lookup");
+    IpcReq r_disp = {.cmd = 1};
+    IpcResp p_disp = {0};
+    vim->handler(vim, &r_disp, &p_disp);
+    PC_EQ_HEX(p_disp.result, 0, "GetDisplayService succeeds");
+    Service *ads = p_disp.objects[0];
+    PC_ASSERT(ads != NULL, "IApplicationDisplayService returned");
+
+    uint8_t list_buf[0x60] = {0};
+    IpcBuf b_list = {.addr = (uint64_t)(uintptr_t)list_buf, .size = sizeof list_buf};
+    IpcReq r1000 = {.cmd = 1000, .b = {b_list}, .nb = 1};
+    IpcResp p1000 = {0};
+    ads->handler(ads, &r1000, &p1000);
+    PC_EQ_HEX(p1000.result, 0, "ListDisplays succeeds");
+    PC_EQ_STR((const char *)list_buf, "Default", "ListDisplays writes Default");
+
+    IpcReq r1011 = {.cmd = 1011};
+    IpcResp p1011 = {0};
+    ads->handler(ads, &r1011, &p1011);
+    PC_EQ_HEX(p1011.result, 0, "OpenDefaultDisplay succeeds");
+    uint64_t disp_id = 0;
+    memcpy(&disp_id, p1011.data, 8);
+    PC_EQ_U64(disp_id, 1, "OpenDefaultDisplay returns id 1");
+
+    IpcReq r1102 = {.cmd = 1102, .data = (const uint8_t *)&disp_id, .data_size = 8};
+    IpcResp p1102 = {0};
+    ads->handler(ads, &r1102, &p1102);
+    PC_EQ_HEX(p1102.result, 0, "GetDisplayResolution(1) succeeds");
+    int64_t w = 0, h = 0;
+    memcpy(&w, p1102.data, 8);
+    memcpy(&h, p1102.data + 8, 8);
+    PC_EQ_U64((uint64_t)w, 1280, "width == 1280");
+    PC_EQ_U64((uint64_t)h, 720, "height == 720");
+
+    uint64_t bad_disp = 99;
+    IpcReq r1020_bad = {.cmd = 1020, .data = (const uint8_t *)&bad_disp, .data_size = 8};
+    IpcResp p1020_bad = {0};
+    ads->handler(ads, &r1020_bad, &p1020_bad);
+    PC_ASSERT(p1020_bad.result != 0, "CloseDisplay rejects bad id");
+
+    IpcReq r_unk = {.cmd = 9999};
+    IpcResp p_unk = {0};
+    ads->handler(ads, &r_unk, &p_unk);
+    PC_ASSERT(p_unk.result != 0, "IApplicationDisplayService unknown cmd returns error");
+
+    /* set cmds 3..6 and set:sys */
+    Service *set = service_lookup("set");
+    int32_t idx = 1;
+    IpcReq rs3 = {.cmd = 3, .data = (const uint8_t *)&idx, .data_size = 4};
+    IpcResp ps3 = {0};
+    set->handler(set, &rs3, &ps3);
+    PC_EQ_HEX(ps3.result, 0, "set MakeLanguageCode(1) succeeds");
+
+    int32_t bad_idx = 999;
+    IpcReq rs3_bad = {.cmd = 3, .data = (const uint8_t *)&bad_idx, .data_size = 4};
+    IpcResp ps3_bad = {0};
+    set->handler(set, &rs3_bad, &ps3_bad);
+    PC_ASSERT(ps3_bad.result != 0, "set MakeLanguageCode(999) fails");
+
+    Service *setsys = service_lookup("set:sys");
+    uint8_t fw[0x100] = {0};
+    IpcBuf b_fw = {.addr = (uint64_t)(uintptr_t)fw, .size = sizeof fw};
+    IpcReq rss3 = {.cmd = 3, .b = {b_fw}, .nb = 1};
+    IpcResp pss3 = {0};
+    setsys->handler(setsys, &rss3, &pss3);
+    PC_EQ_HEX(pss3.result, 0, "set:sys GetFirmwareVersion succeeds");
+    PC_EQ_U64(fw[0], 18, "firmware major == 18");
+
+    /* time:a / time:s + ITimeZoneService cmds 2/3 */
+    Service *ta = service_lookup("time:a");
+    IpcReq rtz = {.cmd = 3};
+    IpcResp ptz = {0};
+    ta->handler(ta, &rtz, &ptz);
+    PC_EQ_HEX(ptz.result, 0, "time:a GetTimeZoneService succeeds");
+    Service *tz = ptz.objects[0];
+    IpcReq rtz2 = {.cmd = 2};
+    IpcResp ptz2 = {0};
+    tz->handler(tz, &rtz2, &ptz2);
+    PC_EQ_HEX(ptz2.result, 0, "GetTotalLocationNameCount succeeds");
+
+    /* apm SetPerformanceConfiguration / GetPerformanceConfiguration */
+    Service *apm = service_lookup("apm");
+    IpcReq rapm0 = {.cmd = 0};
+    IpcResp papm0 = {0};
+    apm->handler(apm, &rapm0, &papm0);
+    Service *apms = papm0.objects[0];
+    uint32_t cfg[2] = {0, 0x12345678u};
+    IpcReq rapms0 = {.cmd = 0, .data = (const uint8_t *)cfg, .data_size = sizeof cfg};
+    IpcResp papms0 = {0};
+    apms->handler(apms, &rapms0, &papms0);
+    PC_EQ_HEX(papms0.result, 0, "apm SetPerformanceConfiguration succeeds");
+    IpcReq rapms1 = {.cmd = 1};
+    IpcResp papms1 = {0};
+    apms->handler(apms, &rapms1, &papms1);
+    uint32_t got_cfg = 0;
+    memcpy(&got_cfg, papms1.data, 4);
+    PC_EQ_HEX(got_cfg, 0x12345678u, "apm GetPerformanceConfiguration returns updated config");
 }
 
 PC_MAIN()

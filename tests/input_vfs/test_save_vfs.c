@@ -1617,4 +1617,52 @@ PC_TEST_FORK(input_vfs, fs_migrates_legacy_parent_save_into_hashed_slot) {
     rm_rf(tmp_root);
 }
 
+PC_TEST_FORK(input_vfs, fs_timestamp_raw_and_fs_attribute) {
+    char tmp_root[256];
+    make_tmp_dir(tmp_root, sizeof tmp_root, "pc-fs-ts");
+    unsetenv("PAPERCUT_EPHEMERAL_SAVE");
+    unsetenv("PAPERCUT_VIRTUAL_TIME");
+    unsetenv("PAPERCUT_PROBE");
+    setenv("PAPERCUT_SAVE_DIR", tmp_root, 1);
+
+    SnipperSaveData d;
+    save_editor_init_default(&d);
+    PC_ASSERT(save_editor_save(tmp_root, &d), "write save.bin");
+
+    Service *fsp = fs_service_new();
+    IpcReq r51 = {.cmd = 51};
+    IpcResp p51 = {0};
+    fsp->handler(fsp, &r51, &p51);
+    PC_EQ_HEX(p51.result, 0, "OpenSaveDataFileSystem succeeds");
+    Service *ifs = p51.objects[0];
+
+    const char *path = "/save.bin";
+    IpcBuf x_ok = {.addr = (uint64_t)(uintptr_t)path, .size = strlen(path) + 1};
+    IpcReq r14 = {.cmd = 14, .x = {x_ok}, .nx = 1};
+    IpcResp p14 = {0};
+    ifs->handler(ifs, &r14, &p14);
+    PC_EQ_HEX(p14.result, 0, "GetFileTimeStampRaw on existing file succeeds");
+    PC_EQ_U64(p14.data[24], 1, "is_valid == 1");
+
+    const char *missing = "/does_not_exist.bin";
+    IpcBuf x_miss = {.addr = (uint64_t)(uintptr_t)missing, .size = strlen(missing) + 1};
+    IpcReq r14_miss = {.cmd = 14, .x = {x_miss}, .nx = 1};
+    IpcResp p14_miss = {0};
+    ifs->handler(ifs, &r14_miss, &p14_miss);
+    PC_ASSERT(p14_miss.result != 0, "GetFileTimeStampRaw on missing file returns error");
+
+    IpcReq r16 = {.cmd = 16};
+    IpcResp p16 = {0};
+    ifs->handler(ifs, &r16, &p16);
+    PC_EQ_HEX(p16.result, 0, "GetFileSystemAttribute succeeds");
+    uint32_t max_name = 0;
+    memcpy(&max_name, p16.data + 8, 4);
+    PC_EQ_U64(max_name, 768, "dir_name_length_max == 768");
+
+    ifs->on_close(ifs);
+    free((void *)fsp->name);
+    free(fsp);
+    rm_rf(tmp_root);
+}
+
 PC_MAIN()

@@ -94,12 +94,25 @@ static void common_state_getter(Service *s, IpcReq *req, IpcResp *resp) {
     }
 }
 
+static uint8_t g_idle_time_detection_ext;
+static uint32_t g_apm_perf_config = 0x92220008u;
+
 static void self_controller(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     switch (req->cmd) {
     case 0: LOG("[am] application requested exit\n"); exit(0);
     case 9: resp->copy_handles[resp->ncopy++] = new_signaled_event(); break;  // GetLibraryAppletLaunchableEvent
+    case 11: case 12: case 13: case 14: case 15: case 16: case 19: case 50:
+        resp->result = 0;
+        break;
     case 40: OUT(uint64_t, 0) = 1; resp_size(resp, 8); break;  // CreateManagedDisplayLayer
+    case 62:  // SetIdleTimeDetectionExtension
+        if (req->data && req->data_size >= 4) g_idle_time_detection_ext = (uint8_t)IN(uint32_t, 0);
+        break;
+    case 63:  // GetIdleTimeDetectionExtension
+        OUT(uint32_t, 0) = g_idle_time_detection_ext;
+        resp_size(resp, 4);
+        break;
     case 69: OUT(uint8_t, 0) = 0; resp_size(resp, 1); break;
     default: UNHANDLED("ISelfController");
     }
@@ -208,6 +221,11 @@ static void application_functions(Service *s, IpcReq *req, IpcResp *resp) {
         resp_size(resp, 0x10);
         break;
     }
+    case 22:  // SetTerminateResult
+    case 66:  // SetGamePlayRecordingState
+    case 67:  // IsGamePlayRecordingSupported
+        resp->result = 0;
+        break;
     case 40: OUT(uint8_t, 0) = 0; resp_size(resp, 1); break;  // NotifyRunning
     case 130: case 140: resp->copy_handles[resp->ncopy++] = new_event(); break;
     // GetHealthWarningDisappearedSystemEvent: BOTW 1.8.2 waits on it before its first frame; there is no
@@ -242,7 +260,7 @@ static void library_applet_creator(Service *s, IpcReq *req, IpcResp *resp) {
         ipc_return_object(resp, service_new("ILibraryAppletAccessor", library_applet_accessor, NULL));
         return;
     }
-    if (req->cmd == 10) {  // CreateStorage(int64_t size)
+    if (req->cmd == 10 || req->cmd == 11) {  // CreateStorage / CreateTransferMemoryStorage(int64_t size)
         int64_t sz = (req->data && req->data_size >= 8) ? IN(int64_t, 0) : 0;
         if (sz < 0 || sz > (16ll << 20)) {
             resp->result = MAKE_RESULT(128, 1);
@@ -356,7 +374,18 @@ SERVICE("appletOE", applet_oe) {
 // ------------------------------------------------------------------ apm
 static void apm_session(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
-    if (req->cmd == 1) { OUT(uint32_t, 0) = 0x92220008; resp_size(resp, 4); }  // GetPerformanceConfiguration
+    switch (req->cmd) {
+    case 0:  // SetPerformanceConfiguration(u32 mode, u32 config)
+        if (req->data && req->data_size >= 8) g_apm_perf_config = IN(uint32_t, 4);
+        break;
+    case 1:  // GetPerformanceConfiguration
+        OUT(uint32_t, 0) = g_apm_perf_config;
+        resp_size(resp, 4);
+        break;
+    default:
+        resp->result = MAKE_RESULT(128, 1);
+        break;
+    }
 }
 
 SERVICE("apm", apm) {
@@ -489,6 +518,23 @@ static void time_zone_service(Service *s, IpcReq *req, IpcResp *resp) {
         snprintf((char *)resp->data, 0x24, "%s", "UTC");
         resp_size(resp, 0x24);
         break;
+    case 2:  // GetTotalLocationNameCount -> s32
+        OUT(int32_t, 0) = 1;
+        resp_size(resp, 4);
+        break;
+    case 3: {  // LoadLocationNameList(s32 index) -> s32 count + B: LocationName[0x24]
+        IpcBuf *b = out_buf(req, 0);
+        if (!b || !b->addr || b->size < 0x24) {
+            resp->result = MAKE_RESULT(128, 1);
+            break;
+        }
+        uint8_t name[0x24] = {0};
+        snprintf((char *)name, sizeof name, "%s", "UTC");
+        memcpy((void *)(uintptr_t)b->addr, name, sizeof name);
+        OUT(int32_t, 0) = 1;
+        resp_size(resp, 4);
+        break;
+    }
     case 100:  // ToCalendarTime
     case 101: {  // ToCalendarTimeWithMyRule
         int64_t pt = (req->data && req->data_size >= 8) ? IN(int64_t, 0) : (int64_t)time(NULL);
@@ -501,7 +547,7 @@ static void time_zone_service(Service *s, IpcReq *req, IpcResp *resp) {
     }
 }
 
-SERVICE("time:u", time_u_service) {
+static void time_u_impl(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     switch (req->cmd) {
     case 0:  // GetStandardUserSystemClock
@@ -520,6 +566,10 @@ SERVICE("time:u", time_u_service) {
         break;
     }
 }
+
+SERVICE("time:u", time_u_service) { time_u_impl(s, req, resp); }
+SERVICE("time:a", time_a_service) { time_u_impl(s, req, resp); }
+SERVICE("time:s", time_s_service) { time_u_impl(s, req, resp); }
 
 // ------------------------------------------------------------------ nifm:u
 #define NIFM_NO_NETWORK MAKE_RESULT(110, 112)
