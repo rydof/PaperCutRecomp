@@ -50,7 +50,7 @@ int main(void) {
     nv->handler(nv, &req, &resp);
     assert(resp.result == 0 && resp.data_size >= 8);
     uint32_t fd = get32(resp.data);
-    assert(fd == 0);
+    assert(fd != 0);
 
     // Build the 0xb0 ioctl wrapper; the payload is a separate 0xa0 buffer.
     uint8_t *wrapper = mem;
@@ -60,6 +60,7 @@ int main(void) {
     for (unsigned i = 0; i < 0xa0; i += 4) put32(inner + i, 0xa5a5a5a5u);
 
     uint8_t scalar[12] = {0};
+    put32(scalar + 0, fd);
     put32(scalar + 4, 0xc0b04705u);
     req = (IpcReq){0};
     req.cmd = 1;
@@ -154,7 +155,9 @@ int main(void) {
     // and the SDK aborts instead of reaching the next present stage.
     assert(event->signaled);
 
-    req = (IpcReq){.cmd = 2};
+    uint8_t close_req[4];
+    put32(close_req, fd);
+    req = (IpcReq){.cmd = 2, .data = close_req, .data_size = sizeof close_req};
     resp = (IpcResp){0};
     nv->handler(nv, &req, &resp);
     assert(resp.result == 0);
