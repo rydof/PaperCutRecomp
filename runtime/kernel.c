@@ -25,6 +25,7 @@
 #define R_INVALID_HANDLE 0xE401
 #define R_INVALID_STATE 0xFA01
 #define R_INVALID_ADDRESS 0xCC01
+#define R_INVALID_SIZE 0xCA01
 #define R_NOT_FOUND 0xF201
 #define R_INVALID_ENUM 0xF001
 #define R_OUT_OF_RESOURCE 0xD001
@@ -508,6 +509,37 @@ static bool region_remove(uint64_t addr) {  // (false: no region starts there)
         }
     }
     return false;
+}
+
+static bool valid_guest_range(uint64_t addr, uint64_t size, uint32_t *err) {
+    if ((addr & 0xFFFull) || addr < GUEST_LO || addr >= GUEST_HI) { *err = R_INVALID_ADDRESS; return false; }
+    if ((size & 0xFFFull) || size == 0 || addr + size < addr || addr + size > GUEST_HI) {
+        *err = R_INVALID_SIZE;
+        return false;
+    }
+    return true;
+}
+
+static void region_set_perm(uint64_t addr, uint64_t size, uint32_t perm) {
+    uint64_t end = addr + size;
+    for (int i = 0; i < nregions; i++) {
+        Region *r = &regions[i];
+        uint64_t r_end = r->addr + r->size;
+        if (r_end <= addr || r->addr >= end) continue;
+        uint64_t ov_lo = r->addr > addr ? r->addr : addr;
+        uint64_t ov_hi = r_end < end ? r_end : end;
+        if (ov_lo == r->addr && ov_hi == r_end) {
+            r->perm = perm;
+        } else {
+            Region orig = *r;
+            memmove(&regions[i], &regions[i + 1], (nregions - i - 1) * sizeof(Region));
+            nregions--;
+            if (orig.addr < ov_lo) region_add_impl(orig.addr, ov_lo - orig.addr, orig.type, orig.perm, false);
+            region_add_impl(ov_lo, ov_hi - ov_lo, orig.type, perm, false);
+            if (ov_hi < r_end) region_add_impl(ov_hi, r_end - ov_hi, orig.type, orig.perm, false);
+            i = -1;
+        }
+    }
 }
 
 static void query_memory(uint64_t addr, uint64_t out) {
@@ -1218,8 +1250,23 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         x[1] = HEAP_BASE;
         break;
     }
-    case 0x02: case 0x03: x[0] = R_OK; break;  // SetMemoryPermission / SetMemoryAttribute
-    case 0x04:  // MapMemory(dst, src, size): src is inaccessible while mapped, so copying is equivalent
+    case 0x02: {  // SetMemoryPermission(addr, size, perm)
+        uint32_t err = R_OK;
+        if (!valid_guest_range(x[0], x[1], &err)) { x[0] = err; break; }
+        uint32_t perm = (uint32_t)x[2];
+        if (perm != 0 && perm != 1 && perm != 3 && perm != 5) { x[0] = R_INVALID_ENUM; break; }
+        region_set_perm(x[0], x[1], perm);
+        x[0] = R_OK;
+        break;
+    }
+    case 0x03: {  // SetMemoryAttribute(addr, size, mask, attr)
+        uint32_t err = R_OK;
+        if (!valid_guest_range(x[0], x[1], &err)) { x[0] = err; break; }
+        x[0] = R_OK;
+        break;
+    }
+    case 0x04: {  // MapMemory(dst, src, size): src is inaccessible while mapped, so copying is equivalent
+        if (!x[0] || !x[1] || !x[2]) { x[0] = R_INVALID_ADDRESS; break; }
         kernel_watch_write("MapMemory", x[0], x[2]);
         kernel_trace_context();
         trace_mem(x[0], x[2], "MapMemory");
@@ -1227,12 +1274,15 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         region_add(x[0], x[2], 0xB, 3);
         x[0] = R_OK;
         break;
-    case 0x05:  // UnmapMemory(dst, src, size): copy back
+    }
+    case 0x05: {  // UnmapMemory(dst, src, size): copy back
+        if (!x[0] || !x[1] || !x[2]) { x[0] = R_INVALID_ADDRESS; break; }
         kernel_watch_write("UnmapMemory", x[1], x[2]);
         memcpy((void *)x[1], (void *)x[0], x[2]);
         if (region_remove(x[0])) plat_decommit(x[0], x[2]);  // (gone for the game: its pages go back to the OS, not kept committed at every address it maps)
         x[0] = R_OK;
         break;
+    }
     case 0x06:  // QueryMemory(out_info, _, addr)
         query_memory(x[2], x[0]);
         x[0] = R_OK;
@@ -1334,7 +1384,14 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         x[0] = R_OK;
         break;
     }
-    case 0x14: region_remove(x[1]); x[0] = R_OK; break;  // UnmapSharedMemory
+    case 0x14: {  // UnmapSharedMemory(handle, addr, size)
+        KObject *o = handle_get((uint32_t)x[0]);
+        if (!o || o->type != KOBJ_SHMEM) { x[0] = R_INVALID_HANDLE; break; }
+        if (!x[1] || !x[2]) { x[0] = R_INVALID_ADDRESS; break; }
+        region_remove(x[1]);
+        x[0] = R_OK;
+        break;
+    }
     case 0x15: {  // CreateTransferMemory(_, addr, size, perm)
         KTransferMem *t = calloc(1, sizeof *t);
         t->obj.type = KOBJ_TMEM;
@@ -1425,6 +1482,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         case 7: case 22: v = heap_size + 0x4000000; break;
         case 8: v = 0; break;
         case 9: v = 0; break;
+        case 10: v = rt_ticks(); break;  // TotalThreadTick
         case 11: v = probe_random(); break;
         case 12: v = GUEST_LO; break;
         case 13: v = GUEST_HI - GUEST_LO; break;
@@ -1432,9 +1490,26 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         case 15: v = STACK_SIZE; break;
         case 16: case 17: v = 0; break;
         case 18: v = g_program_id; break;  // ProgramId (main.npdm)
+        case 19:
+            if (x[3] == 0) v = 0x80;
+            else if (x[3] == 1) v = 0x81;
+            else r = R_INVALID_ENUM;
+            break;
         // UserExceptionContextAddress: a zeroed page at the top of the TLS region. BOTW 1.8.2's
         // nn::os::SetDyingMessageRegion stores its dying-message pointer at +0x1c0 there.
         case 20: v = TLS_BASE + TLS_SIZE - 0x1000; break;
+        case 23: v = 1; break;  // IsSvcPermitted
+        case 26: {  // ResourceLimit
+            static uint32_t reslimit_handle;
+            if (!reslimit_handle) {
+                KObject *rl = calloc(1, sizeof *rl);
+                rl->type = KOBJ_RESLIMIT;
+                reslimit_handle = kernel_new_handle(rl);
+            }
+            v = reslimit_handle;
+            break;
+        }
+        case 27: v = 0; break;  // IdleTickCount
         case 28: v = 0; break;  // AliasRegionExtraSize (HOS 18+; BOTW 1.8.2's SDK asks): none
         default: r = R_INVALID_ENUM; LOG("[kernel] GetInfo unknown id %u/%llu\n", id0, (unsigned long long)x[3]);
         }
@@ -1442,16 +1517,35 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         x[1] = v;
         break;
     }
-    case 0x2C:  // MapPhysicalMemory(addr, size)
+    case 0x2C: {  // MapPhysicalMemory(addr, size)
+        uint32_t err = R_OK;
+        if (!valid_guest_range(x[0], x[1], &err)) { x[0] = err; break; }
         LOG("[kernel] MapPhysicalMemory %llx+%llx\n", (unsigned long long)x[0], (unsigned long long)x[1]);
         memset((void *)x[0], 0, x[1]);
         region_add(x[0], x[1], 0x7, 3);
         x[0] = R_OK;
         break;
-    case 0x2D:  // UnmapPhysicalMemory
+    }
+    case 0x2D: {  // UnmapPhysicalMemory(addr, size)
+        uint32_t err = R_OK;
+        if (!valid_guest_range(x[0], x[1], &err)) { x[0] = err; break; }
         region_remove(x[0]);
         x[0] = R_OK;
         break;
+    }
+    case 0x2E:  // GetResourceLimitLimitValue(_, reslimit, resource)
+    case 0x2F:  // GetResourceLimitCurrentValue(_, reslimit, resource)
+    case 0x37: {  // GetResourceLimitPeakValue(_, reslimit, resource)
+        KObject *o = handle_get((uint32_t)x[1]);
+        if (!o || o->type != KOBJ_RESLIMIT) { x[0] = R_INVALID_HANDLE; break; }
+        uint32_t res = (uint32_t)x[2];
+        if (res > 4) { x[0] = R_INVALID_ENUM; break; }
+        const uint64_t limits[5] = {HEAP_MAX, 96, 512, 64, 512};
+        uint64_t cur[5] = {heap_size, 1, 0, 0, 0};
+        x[0] = R_OK;
+        x[1] = (imm == 0x2E) ? limits[res] : cur[res];
+        break;
+    }
     case 0x32: {  // SetThreadActivity(handle, activity): 0 runnable, 1 paused
         uint32_t h = (uint32_t)x[0] == PSEUDO_THREAD ? kernel_current_thread_handle() : (uint32_t)x[0];
         KObject *o = handle_get(h);
@@ -1520,6 +1614,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
     }
     case 0x34: x[0] = svc_wait_for_address(x[0], (uint32_t)x[1], (int32_t)x[2], (int64_t)x[3]); break;
     case 0x35: x[0] = svc_signal_to_address(x[0], (uint32_t)x[1], (int32_t)x[2], (int32_t)x[3]); break;
+    case 0x36: x[0] = R_OK; break;  // SynchronizePreemptionState
     case 0x45: {  // CreateEvent -> w1 writable, w2 readable
         KObject *ev = calloc(1, sizeof *ev);
         ev->type = KOBJ_EVENT;

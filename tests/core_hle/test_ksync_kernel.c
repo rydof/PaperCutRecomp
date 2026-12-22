@@ -832,9 +832,9 @@ PC_TEST_FORK(core_hle, kernel_get_info_all_ids_and_virtual_time) {
     g_program_id = 0x01008E20047DC000ull;
 
     static const uint32_t valid_ids[] = {
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 22, 28
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 26, 27, 28
     };
-    static const uint32_t invalid_ids[] = {10, 19, 23, 24, 25, 26, 27, 29, 999};
+    static const uint32_t invalid_ids[] = {24, 25, 29, 999};
 
     for (size_t i = 0; i < sizeof valid_ids / sizeof *valid_ids; i++) {
         c.x[1] = valid_ids[i];
@@ -916,6 +916,112 @@ PC_TEST_FORK(core_hle, thread_svcs_reject_non_thread_handle_type) {
     c.x[1] = ev_r;
     rt_svc(&c, 0x0C, 0); /* GetThreadPriority on KEvent */
     PC_EQ_HEX(c.x[0], R_INVALID_HANDLE, "GetThreadPriority must reject KEvent handle");
+}
+
+PC_TEST_FORK(core_hle, svc_memory_permission_attribute_and_bounds) {
+    kernel_reset();
+    kernel_init();
+    Cpu c = {0};
+
+    c.x[1] = 0x200000ull; /* 2 MiB heap */
+    rt_svc(&c, 0x01, 0);
+    PC_EQ_HEX(c.x[0], R_OK_SVC, "SetHeapSize(2MiB) succeeds");
+    uint64_t heap_base = c.x[1];
+
+    /* SetMemoryPermission on middle 4 KiB splits the region and updates perm */
+    c.x[0] = heap_base + 0x1000ull;
+    c.x[1] = 0x1000ull;
+    c.x[2] = 1; /* R */
+    rt_svc(&c, 0x02, 0);
+    PC_EQ_HEX(c.x[0], R_OK_SVC, "SetMemoryPermission(R) on subrange succeeds");
+
+    uint64_t qinfo[5] = {0};
+    c.x[0] = (uint64_t)(uintptr_t)qinfo;
+    c.x[2] = heap_base + 0x1000ull;
+    rt_svc(&c, 0x06, 0);
+    PC_EQ_HEX(c.x[0], R_OK_SVC, "QueryMemory on split subrange succeeds");
+    PC_EQ_U64(qinfo[0], heap_base + 0x1000ull, "split region starts at subrange");
+    PC_EQ_U64(qinfo[1], 0x1000ull, "split region size is 4 KiB");
+    PC_EQ_U64(qinfo[3], 1ull, "split region perm is R (1)");
+
+    /* Invalid perm, unaligned addr, zero size, out-of-bounds */
+    c.x[0] = heap_base; c.x[1] = 0x1000ull; c.x[2] = 7;
+    rt_svc(&c, 0x02, 0);
+    PC_EQ_HEX(c.x[0], R_INVALID_ENUM, "SetMemoryPermission rejects invalid perm 7");
+
+    c.x[0] = heap_base + 1; c.x[1] = 0x1000ull; c.x[2] = 3;
+    rt_svc(&c, 0x02, 0);
+    PC_EQ_HEX(c.x[0], R_INVALID_ADDRESS, "SetMemoryPermission rejects unaligned addr");
+
+    c.x[0] = heap_base; c.x[1] = 0; c.x[2] = 3;
+    rt_svc(&c, 0x02, 0);
+    PC_EQ_HEX(c.x[0], 0xCA01u, "SetMemoryPermission rejects zero size");
+
+    /* SetMemoryAttribute bounds */
+    c.x[0] = heap_base; c.x[1] = 0x1000ull; c.x[2] = 0; c.x[3] = 0;
+    rt_svc(&c, 0x03, 0);
+    PC_EQ_HEX(c.x[0], R_OK_SVC, "SetMemoryAttribute on valid range succeeds");
+
+    c.x[0] = 0x1000ull; c.x[1] = 0x1000ull;
+    rt_svc(&c, 0x03, 0);
+    PC_EQ_HEX(c.x[0], R_INVALID_ADDRESS, "SetMemoryAttribute rejects address below GUEST_LO");
+
+    /* SynchronizePreemptionState */
+    rt_svc(&c, 0x36, 0);
+    PC_EQ_HEX(c.x[0], R_OK_SVC, "SynchronizePreemptionState returns R_OK");
+}
+
+PC_TEST_FORK(core_hle, svc_get_info_and_resource_limit) {
+    kernel_reset();
+    kernel_init();
+    Cpu c = {0};
+
+    c.x[1] = 10; c.x[2] = 0; c.x[3] = 0; /* TotalThreadTick */
+    rt_svc(&c, 0x29, 0);
+    PC_EQ_HEX(c.x[0], R_OK_SVC, "GetInfo(10 TotalThreadTick) succeeds");
+
+    c.x[1] = 19; c.x[2] = 0; c.x[3] = 0; /* InitialProcessIdRange lo */
+    rt_svc(&c, 0x29, 0);
+    PC_EQ_HEX(c.x[0], R_OK_SVC, "GetInfo(19, 0) succeeds");
+    PC_EQ_U64(c.x[1], 0x80ull, "InitialProcessIdRange lo == 0x80");
+
+    c.x[1] = 19; c.x[2] = 0; c.x[3] = 2;
+    rt_svc(&c, 0x29, 0);
+    PC_EQ_HEX(c.x[0], R_INVALID_ENUM, "GetInfo(19, 2) rejects invalid id1");
+
+    c.x[1] = 23; c.x[2] = 0; c.x[3] = 0; /* IsSvcPermitted */
+    rt_svc(&c, 0x29, 0);
+    PC_EQ_HEX(c.x[0], R_OK_SVC, "GetInfo(23 IsSvcPermitted) succeeds");
+    PC_EQ_U64(c.x[1], 1ull, "IsSvcPermitted == 1");
+
+    c.x[1] = 26; c.x[2] = 0; c.x[3] = 0; /* ResourceLimit */
+    rt_svc(&c, 0x29, 0);
+    PC_EQ_HEX(c.x[0], R_OK_SVC, "GetInfo(26 ResourceLimit) succeeds");
+    uint32_t rl = (uint32_t)c.x[1];
+    PC_ASSERT(rl != 0, "ResourceLimit handle is non-zero");
+
+    for (uint32_t res = 0; res <= 4; res++) {
+        c.x[1] = rl; c.x[2] = res;
+        rt_svc(&c, 0x2E, 0); /* GetResourceLimitLimitValue */
+        PC_EQ_HEX(c.x[0], R_OK_SVC, "GetResourceLimitLimitValue succeeds");
+        PC_ASSERT(c.x[1] > 0, "resource limit > 0");
+
+        c.x[1] = rl; c.x[2] = res;
+        rt_svc(&c, 0x2F, 0); /* GetResourceLimitCurrentValue */
+        PC_EQ_HEX(c.x[0], R_OK_SVC, "GetResourceLimitCurrentValue succeeds");
+
+        c.x[1] = rl; c.x[2] = res;
+        rt_svc(&c, 0x37, 0); /* GetResourceLimitPeakValue */
+        PC_EQ_HEX(c.x[0], R_OK_SVC, "GetResourceLimitPeakValue succeeds");
+    }
+
+    c.x[1] = rl; c.x[2] = 5;
+    rt_svc(&c, 0x2E, 0);
+    PC_EQ_HEX(c.x[0], R_INVALID_ENUM, "GetResourceLimitLimitValue rejects resource > 4");
+
+    c.x[1] = 0xDEADBEEFu; c.x[2] = 0;
+    rt_svc(&c, 0x2F, 0);
+    PC_EQ_HEX(c.x[0], R_INVALID_HANDLE, "GetResourceLimitCurrentValue rejects invalid handle");
 }
 
 PC_MAIN()

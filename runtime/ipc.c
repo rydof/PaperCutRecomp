@@ -127,7 +127,9 @@ Service *service_lookup(const char *name) {
     return s;
 }
 
-void ipc_return_object(IpcResp *resp, Service *s) { resp->objects[resp->nobjects++] = s; }
+void ipc_return_object(IpcResp *resp, Service *s) {
+    if (resp->nobjects < 8) resp->objects[resp->nobjects++] = s;
+}
 
 // Guest threads send requests at the same time, with no kernel lock held (SendSyncRequest), and the clones of a domain
 // session share its object table: the table's slots and the services' reference counts change under this lock. Two
@@ -184,8 +186,15 @@ SERVICE("sm:", sm_handler) {
     (void)s;
     switch (req->cmd) {
     case 0:  // RegisterClient
+    case 2:  // RegisterService
+    case 3:  // UnregisterService
+    case 4:  // DetachClient
         break;
     case 1: {  // GetServiceHandle(name)
+        if (req->data_size < 8 || req->data[0] == 0) {
+            resp->result = MAKE_RESULT(21, 6);
+            break;
+        }
         char name[9] = {0};
         memcpy(name, req->data, 8);
         LOG("[sm] GetService %s\n", name);
@@ -195,6 +204,8 @@ SERVICE("sm:", sm_handler) {
     }
     default:
         LOG("[sm] unknown cmd %u\n", req->cmd);
+        resp->result = MAKE_RESULT(21, 7);
+        break;
     }
 }
 

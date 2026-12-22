@@ -912,4 +912,31 @@ PC_TEST_FORK(core_hle, setjmp_slot_reuse_over_256) {
     }
 }
 
+PC_TEST_FORK(core_hle, sm_service_validation_and_commands) {
+    uint32_t sm_h = ipc_connect_named_port("sm:");
+    PC_ASSERT(sm_h != 0, "ConnectToNamedPort(sm:) succeeds");
+
+    uint8_t tls[0x100];
+    Cpu c = {0};
+    c.tpidrro = (uint64_t)(uintptr_t)tls;
+
+    /* Empty service name rejected */
+    uint8_t empty_name[8] = {0};
+    build_cmif_msg(tls, 4, 1, empty_name, 8, false, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0);
+    PC_EQ_HEX(ipc_handle_request(&c, sm_h), 0u, "sm: GetServiceHandle IPC transport succeeds");
+    PC_EQ_HEX(((uint32_t *)tls)[6], (6u << 9) | 21u, "sm: GetServiceHandle rejects empty name");
+
+    /* RegisterService / UnregisterService / DetachClient succeed */
+    for (uint32_t cmd = 2; cmd <= 4; cmd++) {
+        build_cmif_msg(tls, 4, cmd, empty_name, 8, false, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0);
+        PC_EQ_HEX(ipc_handle_request(&c, sm_h), 0u, "sm: cmds 2..4 succeed");
+        PC_EQ_HEX(((uint32_t *)tls)[6], 0u, "sm: cmds 2..4 result == 0");
+    }
+
+    /* Unknown sm: command returns error */
+    build_cmif_msg(tls, 4, 99, NULL, 0, false, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0, NULL, 0);
+    PC_EQ_HEX(ipc_handle_request(&c, sm_h), 0u, "sm: unknown cmd IPC transport succeeds");
+    PC_EQ_HEX(((uint32_t *)tls)[6], (7u << 9) | 21u, "sm: unknown cmd returns MAKE_RESULT(21, 7)");
+}
+
 PC_MAIN()
