@@ -1,6 +1,6 @@
 # Paper Cut Recomp
 
-[![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/4236-snipperclips-cut-it-out-together/)
+[![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/4236-snipperclips-plus-cut-it-out-together/)
 
 **A native static recompilation port of *Snipperclips Plus – Cut it out, together!* (v1.1.0, Nintendo Switch, Unity 5.5 IL2CPP).**
 Paper Cut translates the game's own AArch64 Switch executables into a local native library and pairs it with a custom Horizon OS runtime, SDL3 input/audio, and an NVN-to-Vulkan renderer. It runs natively on Linux, Windows (MSYS2 UCRT64), and macOS (Homebrew + MoltenVK).
