@@ -4,14 +4,22 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## Unreleased
 
+### Added
+- **Kernel & IPC completeness (`runtime/kernel.c`, `runtime/kernel.h`, `runtime/ipc.c`)**:
+  - Implemented `SetMemoryPermission` region splitting + `QueryMemory` round-trip, `SetMemoryAttribute`/`UnmapSharedMemory`/`MapPhysicalMemory`/`UnmapPhysicalMemory` validation, `GetInfo` IDs `10`/`19`/`23`/`26`/`27`, `GetResourceLimit{Limit,Current,Peak}Value`, `SynchronizePreemptionState`, and `sm:` `cmds 0..4` + empty-name/unknown-command validation.
+- **NVN texel transfers & `ReportValue` (`runtime/nvn/tegra.c`, `runtime/nvn/objects.c`, `runtime/nvn/cmdbuf.c`)**:
+  - Added `tegra_swizzle_region` / `tegra_deswizzle_region` and unified full/partial/strided `nvnTextureWriteTexels{,Strided}` and `nvnTextureReadTexels{,Strided}`, plus `nvnCommandBufferReportValue`.
+- **Expanded test suite (`287/287` gated, `283/287` ungated CI)**:
+  - Added unit tests across `tests/core_hle/`, `tests/gfx_audio/`, `tests/input_vfs/`, and `tools/` covering kernel SVCs, IPC/`sm:`, `vi`/`set`/`set:sys`/`time:a`/`time:s`/`nifm:u`/`bsd:u`/`fs`/`am`/`apm`/`hid`/`nvdrv`/`audout:u`, `runtime/gamelib.c`/`boot_stubs.c`/`prof_stub.c`/`build_progress.c`, `tegra_swizzle_region`/`ReadTexels`/`WriteTexels`/`ReportValue`, `spirv`/`exec_feedback`/`window_size`, and Python toolchain modules (`flags`, `regs`, `passes`, `analyze`, `compare_trace`, `inspect_frame`, `patches`, `lift`).
+
 ### Fixed
-- **Horizon OS HLE services (`runtime/services/am.c`, `runtime/services/nvdrv.c`, `runtime/services/set.c`, `runtime/services/audio.c`)**:
-  - Replaced `minimal_service` (`time:u`, `nifm:u`, `bsd:u`) with `ISystemClock`/`ISteadyClock`/`ITimeZoneService`, `IGeneralService`, and `bsd:u` socket/client error handlers.
+- **Horizon OS HLE services (`runtime/services/vi.c`, `set.c`, `fs.c`, `am.c`, `hid.c`, `nvdrv.c`, `audio.c`)**:
+  - Replaced `minimal_service` (`time:u`, `nifm:u`, `bsd:u`) with `ISystemClock`/`ISteadyClock`/`ITimeZoneService`, `IGeneralService`, and `bsd:u` socket/client error handlers; added `time:a`/`time:s` and `set:sys`.
+  - Expanded `vi` (`IApplicationDisplayService` + `IHOSBinderDriver` without stubbing `dispdrv`, strict `VI_INVALID_ARGUMENT` on unknown commands), `fs` (`GetFileTimeStampRaw`, `GetFileSystemAttribute`), `am`/`apm` state, `hid` vibration/comm-mode state, `nvdrv` fd tracking, and `audout:u` `ResetAudioOutPlayedSampleCount`.
   - Replaced `generic_ok` on `IAudioController`, `IDisplayController`, `IProcessWindingController`, and `IDebugFunctions` with explicit handlers.
-  - Hardened `nvdrv` fd tracking/validation and added `set` (`GetLanguageCode`/`GetAvailableLanguageCodeCount`) and `audout:u` (`ResetAudioOutPlayedSampleCount`) commands.
 - **CI & documentation (`.github/workflows/ci.yml`, `README.md`, `STUBS.md`, `docs/STATUS.md`, `docs/FAQ.md`)**:
   - Expanded CI to run `./scripts/run_tests.sh` + `python3 tools/status_bars.py --check` on Linux and portable host unit tests (`core_hle,gfx_audio,input_vfs`) on Windows (MSYS2 UCRT64) and macOS.
-  - Verified 0 `Unsupported` opcodes across all 7 NSOs (6,514,238 `.text` words) and clean Intel UHD 630 (`PAPERCUT_GPU=0`) boot (`deepest_stage=first_present`, `fault=null`).
+  - Verified 0 `Unsupported` opcodes across all 7 NSOs (6,514,238 `.text` words) and clean live Vulkan gameplay on both Intel UHD 630 (`PAPERCUT_GPU=0`) and NVIDIA Quadro T1000 (`PAPERCUT_GPU=1`).
 - **Version metadata & documentation**: Updated all version metadata, tests, docs, and release notes to **Snipperclips Plus v1.1.0** (`01008E20047DC000` + update `01008E20047DC800`, `main` build id `93a98177f8bc854f`).
 
 ## v0.2.7 - 2026-12-22
