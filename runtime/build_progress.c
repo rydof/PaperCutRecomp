@@ -187,35 +187,3 @@ bool pc_build_progress_active(PcBuildPhase phase) {
 bool pc_build_ready(bool has_exefs, bool has_romfs, bool has_pcgame, bool build_running) {
     return has_exefs && has_romfs && has_pcgame && !build_running;
 }
-
-bool pc_build_unit_needs_o0(const char *c_path, size_t max_func_lines, size_t *out_max_lines) {
-    if (out_max_lines) *out_max_lines = 0;
-    if (!c_path || !*c_path) return false;
-    FILE *f = fopen(c_path, "rb");
-    if (!f) return false;
-
-    char buf[1024];
-    size_t peak = 0;
-    size_t cur = 0;
-    bool in_fn = false;
-    bool at_line_start = true;
-
-    while (fgets(buf, sizeof(buf), f)) {
-        size_t len = strlen(buf);
-        bool has_nl = (len > 0 && buf[len - 1] == '\n');
-        if (at_line_start &&
-            (strncmp(buf, "void f_", 7) == 0 || strncmp(buf, "static void f_", 14) == 0)) {
-            if (in_fn && cur > peak) peak = cur;
-            cur = has_nl ? 1 : 0;
-            in_fn = true;
-        } else if (in_fn && has_nl) {
-            cur++;
-        }
-        at_line_start = has_nl;
-    }
-    if (in_fn && cur > peak) peak = cur;
-    fclose(f);
-
-    if (out_max_lines) *out_max_lines = peak;
-    return peak >= max_func_lines;
-}

@@ -716,7 +716,7 @@ struct BuildState {
                 scan_hdrs(gen_dir);
 
                 std::string flags_stamp = std::string("-std=c11 -D_GNU_SOURCE ") + arch_flag + pic_flag +
-                                          "-fno-strict-aliasing -fwrapv o0_4000 abi=" + std::to_string(PCGAME_ABI);
+                                          "-fno-strict-aliasing -fwrapv -O2 abi=" + std::to_string(PCGAME_ABI);
                 fs::path stamp_path = obj_dir / "build_flags.stamp";
                 bool incremental_ok = false;
                 {
@@ -777,15 +777,8 @@ struct BuildState {
                             }
 
                             if (!up_to_date) {
-                                size_t peak_lines = 0;
-                                bool use_o0 = pc_build_unit_needs_o0(srcs[idx].string().c_str(), 4000, &peak_lines);
-                                const char *opt_flag = use_o0 ? "-O0 " : "-O2 ";
-                                if (use_o0) {
-                                    append_fn("Compiling " + srcs[idx].filename().string() +
-                                              " with -O0 (large function: " + std::to_string(peak_lines) + " lines)");
-                                }
                                 fs::path obj_tmp = obj_dir / (obj_name + ".tmp");
-                                std::string ccmd = "\"" + zig_bin.string() + "\" cc -std=c11 -D_GNU_SOURCE " + opt_flag +
+                                std::string ccmd = "\"" + zig_bin.string() + "\" cc -std=c11 -D_GNU_SOURCE -O2 " +
                                                    arch_flag + pic_flag + "-fno-strict-aliasing -fwrapv -I\"" +
                                                    gamelib_src.string() + "\" -I\"" + gen_dir.string() +
                                                    "\" -c \"" + srcs[idx].string() + "\" -o \"" + obj_tmp.string() + "\" 2>&1";

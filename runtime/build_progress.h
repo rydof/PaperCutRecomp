@@ -1,7 +1,6 @@
 #pragma once
 
 #include <stdbool.h>
-#include <stddef.h>
 
 typedef enum {
     PC_BUILD_IDLE = 0,
@@ -31,4 +30,3 @@ float pc_build_progress_overall(const PcBuildProgress *p);
 const char *pc_build_progress_phase_label(PcBuildPhase phase);
 bool pc_build_progress_active(PcBuildPhase phase);
 bool pc_build_ready(bool has_exefs, bool has_romfs, bool has_pcgame, bool build_running);
-bool pc_build_unit_needs_o0(const char *c_path, size_t max_func_lines, size_t *out_max_lines);

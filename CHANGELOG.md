@@ -4,6 +4,11 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## Unreleased
 
+## v0.2.5 - 2026-12-22
+
+### Changed
+- **Full `-O2` for all generated game code (`runtime/ui/launcher.cpp`)**: Restored `-O2` optimization across all generated C units in the Launcher builder for maximum runtime performance, while keeping incremental per-source object caching, atomic `.tmp` writes, POSIX process-group cancel/exit cleanup, and `PCGAME_ABI` stale-build detection.
+
 ## v0.2.4 - 2026-12-22
 
 ### Fixed
