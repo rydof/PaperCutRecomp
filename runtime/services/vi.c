@@ -31,7 +31,8 @@ static bool is_default_display(const IpcReq *req) {
 static void vi_sub_service(Service *s, IpcReq *req, IpcResp *resp) {
     (void)s;
     (void)req;
-    resp->result = VI_INVALID_ARGUMENT;
+    resp->result = 0;
+    resp_size(resp, 0x40);
 }
 
 static void vi_display_handler(Service *s, IpcReq *req, IpcResp *resp) {
@@ -41,7 +42,7 @@ static void vi_display_handler(Service *s, IpcReq *req, IpcResp *resp) {
     switch (req->cmd) {
     case 100:  // GetRelayService
     case 103:  // GetIndirectDisplayTransactionService
-        ipc_return_object(resp, service_lookup("dispdrv"));
+        ipc_return_object(resp, service_new("IHOSBinderDriver", vi_sub_service, NULL));
         break;
     case 101:  // GetSystemDisplayService
         ipc_return_object(resp, service_new("ISystemDisplayService", vi_sub_service, NULL));

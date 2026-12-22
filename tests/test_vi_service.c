@@ -22,6 +22,19 @@ void ipc_return_object(IpcResp *resp, Service *s) {
     resp->objects[resp->nobjects++] = s;
 }
 
+KEvent *kernel_create_event_pair(uint32_t *w, uint32_t *r) {
+    if (w) *w = 1;
+    if (r) *r = 2;
+    return NULL;
+}
+KMutex g_klock = KMUTEX_INIT;
+void kmutex_unlock(KMutex *m) { (void)m; }
+void klock(void) {}
+#undef kunlock
+void kunlock(void) {}
+#undef kernel_signal
+void kernel_signal(KObject *o) { (void)o; }
+
 static uint32_t read_u32(const uint8_t *p) {
     uint32_t v;
     memcpy(&v, p, sizeof v);
