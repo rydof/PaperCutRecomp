@@ -49,7 +49,7 @@ changing a percentage or weight, run `python3 tools/status_bars.py`; use
 | | Work area | Progress | Weight | Evidence boundary |
 |---|---|---|---|---|
 | ✅ | **NVN startup** | ![100%](media/progress/100.svg) | x3 | NVN bootstrap, queues, pools, and sync primitives run live |
-| 🔧 | **Objects and command buffers** | ![95%](media/progress/95.svg) | x3 | Command buffers, render scale (50%–200%), FSR 1/3.1, DLSS, icon patching, 4K60 uploads, full + partial + strided `nvnTextureWriteTexels{,Strided}`/`ReadTexels{,Strided}` via `tegra_swizzle_region`/`tegra_deswizzle_region`, and `nvnCommandBufferReportValue` work; remaining: guest motion vectors for FSR 3.1/DLSS |
+| 🔧 | **Objects and command buffers** | ![95%](media/progress/95.svg) | x3 | Command buffers, render scale (50%–200%), FSR 1, RCAS, icon patching, 4K60 uploads, full + partial + strided `nvnTextureWriteTexels{,Strided}`/`ReadTexels{,Strided}` via `tegra_swizzle_region`/`tegra_deswizzle_region`, and `nvnCommandBufferReportValue` work; remaining: unused transform-feedback/separate-sampler NVN stubs |
 | 🔧 | **Shader translation** | ![90%](media/progress/90.svg) | x2 | Maxwell-to-SPIR-V translation with persistent Vulkan pipeline cache; truncated `<0x80` shader blobs are rejected before header reads |
 | ✅ | **First presented frame** | ![100%](media/progress/100.svg) | x2 | Verified 1920x1080 and 3840x2160 (4K60) frames presented on Vulkan |
 
@@ -104,5 +104,5 @@ separate kinds of evidence; none is a substitute for another.
 ## Next evidence to collect
 
 1. Keep the 47-bug regression suite green.
-2. Measure non-Plus / v1.0.0 releases and guest motion-vector support for FSR 3.1/DLSS.
+2. Measure non-Plus / v1.0.0 releases.
 3. Expand automated CI and cross-platform test coverage across Linux, Windows, and macOS.

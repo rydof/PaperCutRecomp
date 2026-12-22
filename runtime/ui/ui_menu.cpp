@@ -426,8 +426,6 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
                 int up_count = 0;
                 up_labels[up_count] = "Off";   up_vals[up_count++] = UPSCALE_OFF;
                 up_labels[up_count] = "FSR 1"; up_vals[up_count++] = UPSCALE_FSR1;
-                if (fsr3_available())    { up_labels[up_count] = "FSR 3"; up_vals[up_count++] = UPSCALE_FSR3; }
-                if (vk_dlss_available()) { up_labels[up_count] = "DLSS";  up_vals[up_count++] = UPSCALE_DLSS; }
                 int cur_up = 0;
                 for (int i = 0; i < up_count; i++) {
                     if (g_settings.upscaler == up_vals[i]) { cur_up = i; break; }

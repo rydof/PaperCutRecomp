@@ -173,6 +173,21 @@ static void test_corrupt_and_unknown_keys(void) {
     assert(g_settings.gpu_preference == GPU_PREF_INTEGRATED);
     assert(g_settings.perf_overlay == PERF_FULL);
 
+    /* Legacy temporal upscaler values normalize to FSR 1 */
+    f = fopen(path, "w");
+    assert(f != NULL);
+    fprintf(f, "upscaler=fsr3\n");
+    fclose(f);
+    settings_load();
+    assert(g_settings.upscaler == UPSCALE_FSR1);
+
+    f = fopen(path, "w");
+    assert(f != NULL);
+    fprintf(f, "upscaler=dlss\n");
+    fclose(f);
+    settings_load();
+    assert(g_settings.upscaler == UPSCALE_FSR1);
+
     f = fopen(path, "w");
     assert(f != NULL);
     fprintf(f, "gpu_preference=dgpu\n");

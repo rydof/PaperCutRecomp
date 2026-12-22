@@ -15,7 +15,7 @@ Yes. Snipperclips Plus v1.1.0 is playable end-to-end on Linux, Windows, and macO
 ### What features are included?
 
 - **60 fps gameplay** (up to 4K60 on capable GPUs) with Vulkan rendering and persistent pipeline caching.
-- **Upscaling & resolution scaling**: Render Scale (`50%`–`200%`), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, dynamic resolution, and FSR 3.1 / DLSS (falling back to FSR 1 when motion vectors are unavailable).
+- **Upscaling & resolution scaling**: Render Scale (`50%`–`200%`), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, and dynamic resolution (temporal upscaling is intentionally out of scope for this 2D game).
 - **Audio**: SDL3 `audout:u` playback with device selection and volume control.
 - **Controls & dynamic prompts**: SDL3 keyboard and gamepad support, interactive key remapping with conflict swapping, automatic controller detection, and live paper-craft button/keycap icons (Keyboard, Xbox, PlayStation, Switch Pro, Joy-Con).
 - **Launcher & in-game menu**: Snipperclips-themed Launcher (`--launcher`) with in-launcher codegen and Save Editor tab, plus an F1 in-game settings menu (`papercut.ini`), persistent saves, GPU selector, and live `perfmon` HUD.

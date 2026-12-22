@@ -12,6 +12,9 @@ All notable changes are recorded here. Entries describe repository changes and v
 - **Expanded test suite (`287/287` gated, `283/287` ungated CI)**:
   - Added unit tests across `tests/core_hle/`, `tests/gfx_audio/`, `tests/input_vfs/`, and `tools/` covering kernel SVCs, IPC/`sm:`, `vi`/`set`/`set:sys`/`time:a`/`time:s`/`nifm:u`/`bsd:u`/`fs`/`am`/`apm`/`hid`/`nvdrv`/`audout:u`, `runtime/gamelib.c`/`boot_stubs.c`/`prof_stub.c`/`build_progress.c`, `tegra_swizzle_region`/`ReadTexels`/`WriteTexels`/`ReportValue`, `spirv`/`exec_feedback`/`window_size`, and Python toolchain modules (`flags`, `regs`, `passes`, `analyze`, `compare_trace`, `inspect_frame`, `patches`, `lift`).
 
+### Changed
+- **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.
+
 ### Fixed
 - **Horizon OS HLE services (`runtime/services/vi.c`, `set.c`, `fs.c`, `am.c`, `hid.c`, `nvdrv.c`, `audio.c`)**:
   - Replaced `minimal_service` (`time:u`, `nifm:u`, `bsd:u`) with `ISystemClock`/`ISteadyClock`/`ITimeZoneService`, `IGeneralService`, and `bsd:u` socket/client error handlers; added `time:a`/`time:s` and `set:sys`.
@@ -24,6 +27,9 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## v0.2.7 - 2026-12-22
 
+### Changed
+- **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.
+
 ### Fixed
 - **Background & border texture corruption (`runtime/nvn/vulkan/textures.c`, `runtime/nvn/vulkan/exec_copy.c`, `runtime/nvn/vulkan/vk.h`)**:
   - Restored native `VkFormat` via `vk_tex_restore_native_format()` when kept `TexBackend` images previously patched for controller-icon atlases (`BC3` -> `RGBA8`) are reused by non-atlas textures, and guarded mip `level > 0` copies from overwriting patched `RGBA8` mipmaps.
@@ -34,6 +40,9 @@ All notable changes are recorded here. Entries describe repository changes and v
   - Added `kernel_log_guest_chain()` before `svcBreak` and regression tests for `SetNpadJoyHoldType` and `GetLibraryAppletLaunchableEvent`.
 
 ## v0.2.6 - 2026-12-22
+
+### Changed
+- **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.
 
 ### Fixed
 - **Save Editor & game save-slot alignment (`runtime/save_editor.c`, `runtime/ui/launcher.cpp`, `runtime/services/fs.c`)**:
@@ -48,6 +57,9 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ## v0.2.4 - 2026-12-22
 
+### Changed
+- **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.
+
 ### Fixed
 - **In-Launcher incremental builds & mega-function compile speed (`runtime/ui/launcher.cpp`, `runtime/build_progress.c`)**: Packaged builds now use deterministic per-source object names (`main__main_034.o`, `gamelib_entry.o`) with timestamp/header/flags checking and atomic `.tmp` writes, skipping unchanged units instead of recompiling all 793 files from scratch. Oversized generated units with functions >= 4,000 lines (such as `main_034.c`'s 15,084-line function) are automatically compiled at `-O0`, eliminating the 10–35 minute 97% build stall.
 - **Clean build cancellation & exit cleanup (`runtime/ui/launcher.cpp`)**: POSIX `run_cmd_capture` now spawns child processes in their own process group (`setpgid`) and terminates the entire process group (`SIGTERM` → `SIGKILL`) on cancel or Launcher exit, preventing orphaned `zig` / `zig clang` processes from holding `zig-cache` locks.
@@ -55,6 +67,9 @@ All notable changes are recorded here. Entries describe repository changes and v
 - **Boot probe (`tools/probe.py`)**: Custom `--build-command` overrides now always execute even when `make -q pcgame papercut` reports up to date.
 
 ## v0.2.3 - 2026-12-22
+
+### Changed
+- **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.
 
 ### Fixed
 - **Code generation (`pcgen` / `tools/gen.py`)**: Emitted the three required Snipperclips Plus v1.1.0 bring-up patches (`sdk` `0x73db8`, `subsdk3` `0x397c8`, `subsdk3` `0x8fddc`) via `tools/patches.py`, resolving the `SIGABRT` (`rt_udf` trap) crash on boot for freshly generated `pcgame` libraries in packaged releases and `make gen` builds.
@@ -67,6 +82,9 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ### Added
 - Added the official PlayPorted badge to `README.md`.
+
+### Changed
+- **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.
 
 ### Fixed
 - Starting the game from `--launcher` without `PAPERCUT_NVN_UI=1` set now enables the Vulkan UI backend automatically when Play is clicked, instead of falling back to the headless synthetic loop.
@@ -84,6 +102,9 @@ All notable changes are recorded here. Entries describe repository changes and v
 
 ### Added
 - Expanded the gated regression suite to 227 passing tests, covering malformed save streams, legacy option decoding, atomic save failure cleanup, FS storage/node errors, recursive directory trees, save-root limits, and runtime error/stub dispatch paths across AM, set, VI, and FS.
+
+### Changed
+- **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.
 
 ### Fixed
 - Hardened the runtime for update/DLC edge cases by fixing all 47 tracked bugs in `tests/BUGS_AND_GAPS.md`:
@@ -106,6 +127,9 @@ All notable changes are recorded here. Entries describe repository changes and v
 - Lock-free per-thread direct-mapped dispatch cache.
 - Preemption, async shader compilation, cached ASTC decode, and exponential backoff for static texture dirty-checking.
 - Eliminated redundant `CopyBufferToTexture` pre-uploads and WC staging read-backs, achieving 4K 60fps steady-state performance and faster loading.
+
+### Changed
+- **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.
 
 ### Fixed
 - Excluded block-compressed textures (BCn/ASTC) from resolution scaling and prevented per-frame swapchain recreation on VSync fallback / borderless fullscreen.

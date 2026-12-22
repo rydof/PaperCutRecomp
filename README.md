@@ -21,7 +21,7 @@ Snipperclips Plus v1.1.0 (`01008E20047DC000` + update `01008E20047DC800`, `main`
 
 - **Static recompilation**: Lifts all seven Switch NSO modules (`main`, `sdk`, `subsdk0`–`subsdk4`) into a local native shared library (`pcgame.so` / `pcgame.dll` / `pcgame.dylib`).
 - **NVN-to-Vulkan renderer**: Translates Maxwell shaders to SPIR-V with persistent Vulkan pipeline caching, ASTC/BCn texture decoding, triple-buffered swapchain, and 4K 60fps performance.
-- **Upscaling & resolution scaling**: Render Scale (`50%`–`200%` supersampling/downscaling), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, dynamic resolution, and temporal upscalers (FSR 3.1 / DLSS when motion vectors are available, falling back to FSR 1).
+- **Upscaling & resolution scaling**: Render Scale (`50%`–`200%` supersampling/downscaling), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, and dynamic resolution. Temporal upscaling (FSR 3.1 / DLSS) is intentionally out of scope for this 2D paper-craft game.
 - **Audio**: SDL3 `audout:u` playback with output device selection and volume control.
 - **Input & dynamic prompts**: SDL3 keyboard and gamepad support, interactive key remapping with conflict swapping, automatic controller detection, and live paper-craft button/keycap icon patching (Keyboard, Xbox, PlayStation, Switch Pro, Joy-Con).
 - **Launcher & in-game menu**: Snipperclips-themed Launcher (`--launcher`) with in-launcher code generation and a Save Editor tab, plus an F1 in-game settings menu (`papercut.ini`), persistent saves, GPU selector, and live performance HUD overlay (`perfmon`).

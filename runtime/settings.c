@@ -197,8 +197,8 @@ static void settings_apply_kv(const char *key, const char *val) {
         if (strcmp(val, "off") == 0 || strcmp(val, "0") == 0) g_settings.upscaler = UPSCALE_OFF;
         else if (strcmp(val, "metalfx") == 0 || strcmp(val, "1") == 0) g_settings.upscaler = UPSCALE_METALFX;
         else if (strcmp(val, "fsr1") == 0 || strcmp(val, "2") == 0) g_settings.upscaler = UPSCALE_FSR1;
-        else if (strcmp(val, "fsr3") == 0 || strcmp(val, "3") == 0) g_settings.upscaler = UPSCALE_FSR3;
-        else if (strcmp(val, "dlss") == 0 || strcmp(val, "4") == 0) g_settings.upscaler = UPSCALE_DLSS;
+        else if (strcmp(val, "fsr3") == 0 || strcmp(val, "3") == 0) g_settings.upscaler = UPSCALE_FSR1;
+        else if (strcmp(val, "dlss") == 0 || strcmp(val, "4") == 0) g_settings.upscaler = UPSCALE_FSR1;
         else if (strcmp(val, "fsr4") == 0 || strcmp(val, "5") == 0) g_settings.upscaler = UPSCALE_FSR4;
         else if (strcmp(val, "xess") == 0 || strcmp(val, "6") == 0) g_settings.upscaler = UPSCALE_XESS;
     } else if (strcmp(key, "upscale_quality") == 0) {

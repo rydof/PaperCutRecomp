@@ -11,7 +11,7 @@ Paper Cut statically recompiles Snipperclips' AArch64 Switch executables into C,
 3. **Lift & generate (`tools/lifter.py`, `tools/gen.py`, `tools/gamelib_entry.c`)**: Translates AArch64 instructions across all seven modules into C and emits dispatch tables.
 4. **Load & execute (`runtime/main.c`, `runtime/loader.c`, `runtime/dispatch.c`, `runtime/gamelib.c`)**: Reserves guest address space, loads `pcgame`, maps NSOs, resolves imports, and dispatches guest calls through a lock-free per-thread direct-mapped cache.
 5. **Horizon OS services (`runtime/kernel.c`, `runtime/ksync.c`, `runtime/ipc.c`, `runtime/services/`)**: Handles threads, sync primitives, HIPC/CMIF messages, and Android Binder HLE (`runtime/hle/binder.c`).
-6. **Render & present (`runtime/nvn/`)**: Translates NVN command buffers and Maxwell shaders into Vulkan/SPIR-V, decodes ASTC/BCn textures, patches dynamic controller icons, applies optional upscaling (Render Scale, FSR 1, FSR 3.1, DLSS, RCAS), and presents via SDL3.
+6. **Render & present (`runtime/nvn/`)**: Translates NVN command buffers and Maxwell shaders into Vulkan/SPIR-V, decodes ASTC/BCn textures, patches dynamic controller icons, applies optional upscaling (Render Scale, FSR 1, RCAS), and presents via SDL3.
 
 ## Where to find each subsystem
 
