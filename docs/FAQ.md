@@ -65,8 +65,6 @@ Use `PAPERCUT_NVN_UI=1 build/papercut --play` (or `make run`) to launch directly
 
 A 64-bit system with a Vulkan-capable GPU, SDL3, and `shaderc`. Linux is the primary development target; Windows (MSYS2 UCRT64) and macOS (Homebrew + MoltenVK) are also supported.
 
-**Known issue**: Intel UHD 630 on Linux (Mesa ANV, `PAPERCUT_GPU=0`) currently hits `FATAL: vkWaitSemaphores: -4 (device lost)` during startup.
-
 ### How can I help?
 
 Read [CONTRIBUTING.md](../CONTRIBUTING.md), test on your hardware, or open an issue with logs if you hit a bug.

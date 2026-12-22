@@ -5,6 +5,13 @@ All notable changes are recorded here. Entries describe repository changes and v
 ## Unreleased
 
 ### Fixed
+- **Horizon OS HLE services (`runtime/services/am.c`, `runtime/services/nvdrv.c`, `runtime/services/set.c`, `runtime/services/audio.c`)**:
+  - Replaced `minimal_service` (`time:u`, `nifm:u`, `bsd:u`) with `ISystemClock`/`ISteadyClock`/`ITimeZoneService`, `IGeneralService`, and `bsd:u` socket/client error handlers.
+  - Replaced `generic_ok` on `IAudioController`, `IDisplayController`, `IProcessWindingController`, and `IDebugFunctions` with explicit handlers.
+  - Hardened `nvdrv` fd tracking/validation and added `set` (`GetLanguageCode`/`GetAvailableLanguageCodeCount`) and `audout:u` (`ResetAudioOutPlayedSampleCount`) commands.
+- **CI & documentation (`.github/workflows/ci.yml`, `README.md`, `STUBS.md`, `docs/STATUS.md`, `docs/FAQ.md`)**:
+  - Expanded CI to run `./scripts/run_tests.sh` + `python3 tools/status_bars.py --check` on Linux and portable host unit tests (`core_hle,gfx_audio,input_vfs`) on Windows (MSYS2 UCRT64) and macOS.
+  - Verified 0 `Unsupported` opcodes across all 7 NSOs (6,514,238 `.text` words) and clean Intel UHD 630 (`PAPERCUT_GPU=0`) boot (`deepest_stage=first_present`, `fault=null`).
 - **Version metadata & documentation**: Updated all version metadata, tests, docs, and release notes to **Snipperclips Plus v1.1.0** (`01008E20047DC000` + update `01008E20047DC800`, `main` build id `93a98177f8bc854f`).
 
 ## v0.2.7 - 2026-12-22

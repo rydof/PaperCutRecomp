@@ -11,7 +11,7 @@ changing a percentage or weight, run `python3 tools/status_bars.py`; use
 
 ✅ verified · 🔧 in progress · 🗺️ planned · ⛔ blocked
 
-**Current boundary: Snipperclips Plus v1.1.0 (`01008E20047DC000` + update `01008E20047DC800`, `main` build id `93a98177f8bc854f90a34b2947fddaf2`) is playable end-to-end on Linux, Windows, and macOS, with all 47 tracked runtime bugs and HLE gaps in [`tests/BUGS_AND_GAPS.md`](../tests/BUGS_AND_GAPS.md) fixed.** Against the user's local Snipperclips Plus v1.1.0 files, all seven modules are lifted, compiled into `pcgame`, and run at 60 fps (up to 4K60) with Vulkan rendering, Maxwell-to-SPIR-V shaders, SDL3 audio (`audout:u`), persistent saves + Save Editor, Launcher & F1 settings menu, upscaling/render scale (FSR 1, FSR 3.1, DLSS, RCAS), interactive key remapping, and dynamic paper-craft controller/keycap icons. Known remaining gaps: Intel UHD 630 (Mesa ANV) hits `vkWaitSemaphores: -4 (device lost)` during startup; and the automated audit (`./scripts/run_tests.sh`) passes `233/233 (0 skipped, 0 xfail)` with `SNIPPERCLIPS_ROMFS`.
+**Current boundary: Snipperclips Plus v1.1.0 (`01008E20047DC000` + update `01008E20047DC800`, `main` build id `93a98177f8bc854f90a34b2947fddaf2`) is playable end-to-end on Linux, Windows, and macOS, with all 47 tracked runtime bugs and HLE gaps in [`tests/BUGS_AND_GAPS.md`](../tests/BUGS_AND_GAPS.md) fixed.** Against the user's local Snipperclips Plus v1.1.0 files, all seven modules are lifted, compiled into `pcgame`, and run at 60 fps (up to 4K60) with Vulkan rendering, Maxwell-to-SPIR-V shaders, SDL3 audio (`audout:u`), persistent saves + Save Editor, Launcher & F1 settings menu, upscaling/render scale (FSR 1, FSR 3.1, DLSS, RCAS), interactive key remapping, and dynamic paper-craft controller/keycap icons. Both Intel UHD 630 (`PAPERCUT_GPU=0`, Mesa ANV) and NVIDIA Quadro T1000 Mobile (`PAPERCUT_GPU=1`) boot cleanly (`deepest_stage=first_present`, `fault=null`). Known remaining gaps: guest motion vectors for FSR 3.1/DLSS, unmeasured non-Plus/v1.0.0 releases, and newer Horizon OS commands not reached by Snipperclips Plus v1.1.0; the automated audit (`./scripts/run_tests.sh`) passes `233/233 (0 skipped, 0 xfail)` with `SNIPPERCLIPS_ROMFS`.
 
 ### Recompiler and game code (30%)
 
@@ -19,16 +19,16 @@ changing a percentage or weight, run `python3 tools/status_bars.py`; use
 |---|---|---|---|---|
 | ✅ | **NSO parsing** | ![100%](media/progress/100.svg) | x3 | Synthetic bounds tests pass; all seven Snipperclips Plus v1.1.0 modules parsed locally for layout and generation |
 | ✅ | **Module layout** | ![100%](media/progress/100.svg) | x3 | Local layout matched all seven expected modules and main build id `93a98177f8bc854f` |
-| 🔧 | **Lift every module** | ![95%](media/progress/95.svg) | x3 | All seven modules lift and run the full game; rare unused opcodes remain trap-guarded |
+| ✅ | **Lift every module** | ![100%](media/progress/100.svg) | x3 | All 7 Snipperclips Plus v1.1.0 NSOs (6,514,238 `.text` words) lift with 0 `Unsupported` opcodes in `generated/*/*.c` |
 | ✅ | **Generated game library** | ![100%](media/progress/100.svg) | x2 | Local `pcgame` shared library compiles and loads across Linux, Windows, and macOS |
-| 🔧 | **Instruction coverage** | ![90%](media/progress/90.svg) | x2 | Covers full gameplay path; remaining trap placeholders are audited as encountered |
+| ✅ | **Instruction coverage** | ![100%](media/progress/100.svg) | x2 | 0 `Unsupported` opcodes across all 7 NSOs (161 `rt_udf` sites = 118 data/padding words + 43 intentional guest `udf` traps) |
 
 ### Runtime foundation (25%)
 
 | | Work area | Progress | Weight | Evidence boundary |
 |---|---|---|---|---|
 | 🔧 | **Kernel and SVC** | ![85%](media/progress/85.svg) | x3 | Guest threads, sync, TLS, heap, and virtual-time mode run full gameplay; audited `ldxp`/`stxp` atomicity, `SetHeapSize` alignment, `CloseHandle`/handle-type checks, and `setjmp` slot reuse are fixed |
-| 🔧 | **IPC** | ![85%](media/progress/85.svg) | x3 | Live HIPC serves core services; audited `SFCI`/descriptor/TLS bounds, domain refcount/root-close UAF, and minimal `time:u`, `nifm:u`, `bsd:u` boot services are fixed |
+| 🔧 | **IPC** | ![90%](media/progress/90.svg) | x3 | Live HIPC serves core services; audited `SFCI`/descriptor/TLS bounds, domain refcount/root-close UAF, and `time:u`/`nifm:u`/`bsd:u` services (replacing `minimal_service`) are fixed |
 | 🔧 | **Loader and dispatch** | ![95%](media/progress/95.svg) | x3 | Seven NSOs map and relocate; lock-free per-thread direct-mapped dispatch cache |
 | 🔧 | **Host import support** | ![85%](media/progress/85.svg) | x2 | Required runtime imports resolved for boot/play; audited `rt_setjmp_slot` cap, shifted `svc_name()` trace table, and `binder` `QUEUE_BUFFER` reply are fixed |
 | ✅ | **Game-library boundary** | ![100%](media/progress/100.svg) | x2 | Generated library ABI validated across Linux, Windows, and macOS |
@@ -39,10 +39,10 @@ changing a percentage or weight, run `python3 tools/status_bars.py`; use
 |---|---|---|---|---|
 | 🔧 | **File system** | ![85%](media/progress/85.svg) | x3 | Live `fsp-srv` serves RomFS, persistent saves, `Rename`, and NRBF save editing; `IDirectory` cursor, `CreateSaveData`, recursive dir ops, patch/AOC storage, and `FsSaveDataAttribute` routing are fixed |
 | 🔧 | **Input** | ![85%](media/progress/85.svg) | x2 | SDL3 keyboard/gamepad, remapping, detection, and Npad HLE work for Snipperclips Plus v1.1.0; disconnected attr/battery, handheld shmem sync, `SL`/`SR` mappings, unplug fallback, and HID style/hold/assignment tracking are fixed |
-| 🔧 | **Audio** | ![85%](media/progress/85.svg) | x2 | SDL3 `audout:u` playback, device selection, and volume work; stopped-output pump, queue overflow, flush release, >8 close, volume validation, and unknown-command handling are fixed; remaining: newer Horizon audio command coverage |
+| 🔧 | **Audio** | ![90%](media/progress/90.svg) | x2 | SDL3 `audout:u` playback, device selection, `ResetAudioOutPlayedSampleCount`, and volume work; stopped-output pump, queue overflow, flush release, >8 close, volume validation, and unknown-command handling are fixed; remaining: newer Horizon audio command coverage |
 | 🔧 | **Display** | ![90%](media/progress/90.svg) | x2 | VI (`vi:m`) + Android Binder HLE + SDL3/Vulkan triple-buffered swapchain; `vi:u`/`vi:s` delegate to `vi:m` and `binder` `QUEUE_BUFFER` returns `QueueBufferOutput` + `NO_ERROR` |
-| 🔧 | **Applet lifecycle** | ![80%](media/progress/80.svg) | x1 | Applet proxy supports full boot/play; `IStorageAccessor` bounds, `lm` packet validation, `ILibraryAppletCreator` accessor, and `gamelib`-derived display version are fixed |
-| 🔧 | **Time and settings** | ![80%](media/progress/80.svg) | x1 | `set` cmd 1, `papercut.ini` persistence, virtual-time mode, `set` command/byte-size checks, and `time:u`/`nifm:u`/`bsd:u` boot services work; remaining: full newer Horizon service surface |
+| 🔧 | **Applet lifecycle** | ![85%](media/progress/85.svg) | x1 | Applet proxy supports full boot/play; `IStorageAccessor` bounds, `lm` packet validation, `ILibraryAppletCreator` accessor, explicit `IAudioController`/`IDisplayController`/`IProcessWindingController`/`IDebugFunctions` handlers, and `gamelib`-derived display version are fixed |
+| 🔧 | **Time and settings** | ![90%](media/progress/90.svg) | x1 | `set` (`GetLanguageCode`/`GetAvailableLanguageCodeCount`), `papercut.ini` persistence, virtual-time mode, `set` command/byte-size checks, and `time:u` (`ISystemClock`/`ISteadyClock`/`ITimeZoneService`), `nifm:u` (`IGeneralService`), `bsd:u` services work; remaining: full newer Horizon service surface |
 
 ### Graphics (NVN → Vulkan) (15%)
 
@@ -103,5 +103,5 @@ separate kinds of evidence; none is a substitute for another.
 ## Next evidence to collect
 
 1. Keep the 47-bug regression suite green.
-2. Investigate Intel UHD 630 (Mesa ANV, `PAPERCUT_GPU=0`) `vkWaitSemaphores: -4 (device lost)` during startup.
+2. Measure non-Plus / v1.0.0 releases and guest motion-vector support for FSR 3.1/DLSS.
 3. Expand automated CI and cross-platform test coverage across Linux, Windows, and macOS.
