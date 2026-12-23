@@ -217,6 +217,7 @@ static void frame_split_log(void) {
     #undef FS
 }
 
+static void texture_finalized(NvnTexture *t, uint32_t inits);
 static void qop_run(const QOp *o) {
     switch (o->op) {
     case QOP_EXEC:
@@ -229,7 +230,7 @@ static void qop_run(const QOp *o) {
         backend_present(o->p);
         if (frame_split()) frame_split_log();
         break;
-    case QOP_TEXTURE_FINALIZE: backend_texture_destroyed(o->p); ((NvnTexture *)o->p)->finalized = true; break;
+    case QOP_TEXTURE_FINALIZE: backend_texture_destroyed(o->p); texture_finalized(o->p, (uint32_t)o->a); break;
     case QOP_SYNC_FREE: free(o->p); break;
     }
 }
@@ -425,11 +426,23 @@ NVN(nvnMemoryPoolInitialize) {
     SET_HOST(A(0), p);
     RET(1);
 }
+// Host textures stay until a reboot (nvnTextureFinalize) and name their pool: so does the record of a pool that had
+// any. Freed, the next pool could be allocated in its place, and a texture initialized in that one was then taken for
+// the old one (texture_key) and reported the old guest pool: Unity frees a texture's memory through
+// nvnTextureGetMemoryPool, so it freed it in a pool that was gone (a crash in its bookkeeping, or another texture's
+// memory given away).
+static NvnPool *g_pools_gone;
+static pthread_mutex_t g_pools_gone_lock = PTHREAD_MUTEX_INITIALIZER;
 NVN(nvnMemoryPoolFinalize) {
     NvnPool *p = HOST(NvnPool, A(0));
-    if (p) cmdbuf_pool_gone(p->storage, p->storage + p->size);  // (the command lists recorded in it die with it)
-    free(p);
     SET_HOST(A(0), 0);
+    if (!p) return;
+    cmdbuf_pool_gone(p->storage, p->storage + p->size);  // (the command lists recorded in it die with it)
+    if (!p->has_textures) { free(p); return; }
+    pthread_mutex_lock(&g_pools_gone_lock);
+    p->next_gone = g_pools_gone;
+    g_pools_gone = p;
+    pthread_mutex_unlock(&g_pools_gone_lock);
 }
 NVN(nvnMemoryPoolSetDebugLabel) { (void)c; }
 NVN(nvnMemoryPoolMap) { RET(HOST(NvnPool, A(0))->storage); }
@@ -617,6 +630,7 @@ static NvnTexture *texture_from_builder(uint64_t b) {
     t->stride = G(uint64_t, b, 0x30);
     uint64_t pool = G(uint64_t, b, 0x38);
     t->pool = pool ? HOST(NvnPool, pool) : NULL;
+    if (t->pool) t->pool->has_textures = true;
     t->pool_guest = pool;
     t->pool_offset = G(uint64_t, b, 0x40);
     t->addr = t->pool ? t->pool->storage + t->pool_offset : 0;
@@ -735,6 +749,11 @@ RT_ON_RESET(tex_set_reset) {  // (after the renderer's reset: no image is left)
     g_tex_by_key = NULL;
     g_tex_cap = g_tex_n = 0;
     g_key_cap = g_key_n = 0;
+    while (g_pools_gone) {
+        NvnPool *p = g_pools_gone;
+        g_pools_gone = p->next_gone;
+        free(p);
+    }
 }
 
 NVN(nvnTextureInitialize) {
@@ -750,6 +769,7 @@ NVN(nvnTextureInitialize) {
         free(t);
         t = had;
         t->finalized = false;  // (initialized again: finalizing it is the game's to do once more)
+        t->inits++;
     } else {
         tex_set_put((uintptr_t)t);
         if (same) key_put(t);
@@ -772,6 +792,14 @@ NvnTexture *nvn_texture_host(uint64_t guest) {
     return known ? (NvnTexture *)h : NULL;
 }
 
+// The finalize of a texture has run. By then the game may have initialized the same one again (the submission thread
+// can be a frame behind): that one is alive, and marked finalized the renderer would let its image go while in use.
+static void texture_finalized(NvnTexture *t, uint32_t inits) {
+    pthread_mutex_lock(&g_tex_lock);
+    if (t->inits == inits) t->finalized = true;
+    pthread_mutex_unlock(&g_tex_lock);
+}
+
 // Only the renderer's image goes; the host object stays, and so does the guest object's pointer to it. BOTW copies
 // NVNtexture objects and finalizes one copy while it keeps drawing with another, and keeps texture pool entries
 // registered with finalized textures: on hardware those just go on reading the texture's memory. (A texture
@@ -781,6 +809,7 @@ NVN(nvnTextureFinalize) {
     if (!t) return;
     pthread_mutex_lock(&g_tex_lock);
     bool known = tex_set_has((uintptr_t)t);
+    uint32_t inits = known ? t->inits : 0;
     pthread_mutex_unlock(&g_tex_lock);
     if (!known) {
         static int logged;
@@ -788,9 +817,9 @@ NVN(nvnTextureFinalize) {
                               (unsigned long long)A(0), (unsigned long long)(uintptr_t)t, (unsigned long long)c->x[30]);
         return;
     }
-    if (async_exec()) { queue_put(QOP_TEXTURE_FINALIZE, 0, t); return; }  // (after the lists submitted before it)
+    if (async_exec()) { queue_put(QOP_TEXTURE_FINALIZE, inits, t); return; }  // (after the lists submitted before it)
     backend_texture_destroyed(t);
-    t->finalized = true;
+    texture_finalized(t, inits);
 }
 NVN(nvnTextureSetDebugLabel) {
     NvnTexture *t = HOST(NvnTexture, A(0));

@@ -1,34 +1,33 @@
 # Changelog
 
-All notable changes are recorded here. Entries describe repository changes and verified project milestones.
+Notable changes to Paper Cut Recomp, newest release first.
 
 ## Unreleased
 
 ### Added
-- **Kernel & IPC completeness (`runtime/kernel.c`, `runtime/kernel.h`, `runtime/ipc.c`)**:
-  - Implemented `SetMemoryPermission` region splitting + `QueryMemory` round-trip, `SetMemoryAttribute`/`UnmapSharedMemory`/`MapPhysicalMemory`/`UnmapPhysicalMemory` validation, `GetInfo` IDs `10`/`19`/`23`/`26`/`27`, `GetResourceLimit{Limit,Current,Peak}Value`, `SynchronizePreemptionState`, and `sm:` `cmds 0..4` + empty-name/unknown-command validation.
-- **NVN texel transfers & `ReportValue` (`runtime/nvn/tegra.c`, `runtime/nvn/objects.c`, `runtime/nvn/cmdbuf.c`)**:
-  - Added `tegra_swizzle_region` / `tegra_deswizzle_region` and unified full/partial/strided `nvnTextureWriteTexels{,Strided}` and `nvnTextureReadTexels{,Strided}`, plus `nvnCommandBufferReportValue`.
-- **Expanded test suite (`287/287` gated, `283/287` ungated CI)**:
-  - Added unit tests across `tests/core_hle/`, `tests/gfx_audio/`, `tests/input_vfs/`, and `tools/` covering kernel SVCs, IPC/`sm:`, `vi`/`set`/`set:sys`/`time:a`/`time:s`/`nifm:u`/`bsd:u`/`fs`/`am`/`apm`/`hid`/`nvdrv`/`audout:u`, `runtime/gamelib.c`/`boot_stubs.c`/`prof_stub.c`/`build_progress.c`, `tegra_swizzle_region`/`ReadTexels`/`WriteTexels`/`ReportValue`, `spirv`/`exec_feedback`/`window_size`, and Python toolchain modules (`flags`, `regs`, `passes`, `analyze`, `compare_trace`, `inspect_frame`, `patches`, `lift`).
+
+- **Kernel and IPC**: memory permission and attribute changes, further `GetInfo` and resource-limit queries, `SynchronizePreemptionState`, and full `sm:` command validation.
+- **System services**: clock and time-zone services (`time:u`, `time:a`, `time:s`), `nifm:u`, `bsd:u`, and `set:sys`. `vi`, `fs`, `am`, `apm`, `hid`, `nvdrv`, and `audout:u` cover more commands and return errors for unknown ones.
+- **NVN**: partial and strided texture reads and writes, and `ReportValue`.
+- **Tests**: the suite now has 299 tests, 4 of which need local game files. CI runs all suites on Linux, the host unit tests on macOS, and the import binding and recompiler tests on Windows.
 
 ### Changed
-- **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.
+
+- **Upscaling options** are now Off, FSR 1, and RCAS, alongside render scale from 50% to 200%. FSR 3.1 and DLSS were removed from the settings because the game provides no motion vectors; settings files that select them use FSR 1.
+- **Uncapped presentation** falls back to FIFO pacing when the driver does not support `MAILBOX`.
+- **Documentation** was revised throughout. Platform support is now described by what has been verified.
 
 ### Fixed
-- **Horizon OS HLE services (`runtime/services/vi.c`, `set.c`, `fs.c`, `am.c`, `hid.c`, `nvdrv.c`, `audio.c`)**:
-  - Replaced `minimal_service` (`time:u`, `nifm:u`, `bsd:u`) with `ISystemClock`/`ISteadyClock`/`ITimeZoneService`, `IGeneralService`, and `bsd:u` socket/client error handlers; added `time:a`/`time:s` and `set:sys`.
-  - Expanded `vi` (`IApplicationDisplayService` + `IHOSBinderDriver` without stubbing `dispdrv`, strict `VI_INVALID_ARGUMENT` on unknown commands), `fs` (`GetFileTimeStampRaw`, `GetFileSystemAttribute`), `am`/`apm` state, `hid` vibration/comm-mode state, `nvdrv` fd tracking, and `audout:u` `ResetAudioOutPlayedSampleCount`.
-  - Replaced `generic_ok` on `IAudioController`, `IDisplayController`, `IProcessWindingController`, and `IDebugFunctions` with explicit handlers.
-- **CI & documentation (`.github/workflows/ci.yml`, `README.md`, `STUBS.md`, `docs/STATUS.md`, `docs/FAQ.md`)**:
-  - Expanded CI to run `./scripts/run_tests.sh` + `python3 tools/status_bars.py --check` on Linux and portable host unit tests (`core_hle,gfx_audio,input_vfs`) on Windows (MSYS2 UCRT64) and macOS.
-  - Verified 0 `Unsupported` opcodes across all 7 NSOs (6,514,238 `.text` words) and clean live Vulkan gameplay on both Intel UHD 630 (`PAPERCUT_GPU=0`) and NVIDIA Quadro T1000 (`PAPERCUT_GPU=1`).
-- **Version metadata & documentation**: Updated all version metadata, tests, docs, and release notes to **Snipperclips Plus v1.1.0** (`01008E20047DC000` + update `01008E20047DC800`, `main` build id `93a98177f8bc854f`).
+
+- **Torn sprites, letters, and faces**: striped pencil erasers, garbled banner letters, and stretched or missing eyes. The runtime reported the game's frame fence one frame early, so the game overwrote sprite vertices that the GPU was still reading. The fence is now reported on time. `PAPERCUT_GPU_OVERLAP=1` restores the old behavior.
+- **Game imports on Windows and macOS**: the runtime looked its own functions up in an empty table on these systems, so the game's imports were not connected.
+- **Windows build** and the tests on Linux and macOS, which had stopped compiling after v0.2.7.
+- **Freeze during garbage collection**: pausing a thread that was asleep, or about to sleep, in `WaitSynchronization` waited forever.
+- **Crash while a stage loads**: the record of a finalized memory pool was freed while textures still referred to it, so the game could be given a pool that no longer existed.
+- **Reused textures**: a finalize request still in the queue no longer marks a texture as finalized if the game has initialized it again.
+- **Reused images** that had been patched for controller icons get their original format back, and the guest heap is prepared for the GPU on the first frame.
 
 ## v0.2.7 - 2026-12-22
-
-### Changed
-- **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.
 
 ### Fixed
 - **Background & border texture corruption (`runtime/nvn/vulkan/textures.c`, `runtime/nvn/vulkan/exec_copy.c`, `runtime/nvn/vulkan/vk.h`)**:
@@ -126,7 +125,7 @@ All notable changes are recorded here. Entries describe repository changes and v
 ### Performance
 - Lock-free per-thread direct-mapped dispatch cache.
 - Preemption, async shader compilation, cached ASTC decode, and exponential backoff for static texture dirty-checking.
-- Eliminated redundant `CopyBufferToTexture` pre-uploads and WC staging read-backs, achieving 4K 60fps steady-state performance and faster loading.
+- Eliminated redundant `CopyBufferToTexture` pre-uploads and WC staging read-backs, for faster loading. (The 4K 60 fps originally stated here was not reproduced on 2026-12-23; see [Status](docs/STATUS.md#performance).)
 
 ### Changed
 - **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.

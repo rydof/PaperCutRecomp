@@ -36,9 +36,9 @@ class StatusBarTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "0.svg"
             write_progress_svg(path, 50)
-            first = path.read_text()
+            first = path.read_text(encoding="utf-8")
             write_progress_svg(path, 50)
-            self.assertEqual(path.read_text(), first)
+            self.assertEqual(path.read_text(encoding="utf-8"), first)
             self.assertIn("#f3ead8", first)
             self.assertIn("#29251f", first)
             self.assertIn("#c45b42", first)
@@ -107,7 +107,7 @@ class StatusBarTests(unittest.TestCase):
             root = Path(temp)
             status_path = root / "STATUS.md"
             output_dir = root / "progress"
-            status_path.write_text(SAMPLE_STATUS)
+            status_path.write_text(SAMPLE_STATUS, encoding="utf-8")
 
             missing = sync_progress(status_path, output_dir, check=True)
             self.assertIn(output_dir / "overall.svg", missing)
@@ -115,12 +115,12 @@ class StatusBarTests(unittest.TestCase):
 
             self.assertEqual(sync_progress(status_path, output_dir), [])
             target = output_dir / "overall.svg"
-            original = target.read_text()
-            target.write_text("stale")
+            original = target.read_text(encoding="utf-8")
+            target.write_text("stale", encoding="utf-8")
             stale = sync_progress(status_path, output_dir, check=True)
             self.assertIn(target, stale)
-            self.assertEqual(target.read_text(), "stale")
-            self.assertNotEqual(original, target.read_text())
+            self.assertEqual(target.read_text(encoding="utf-8"), "stale")
+            self.assertNotEqual(original, target.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

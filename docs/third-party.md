@@ -1,45 +1,39 @@
-# Inspirations, references, and licenses
+# Third-party code and references
 
 [Back to the README](../README.md)
 
-## Project inspiration
+## Adapted and bundled code
 
-- **[Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp)** by Revivedx
-  (MIT) — an inspiration for exploring static recompilation. Paper Cut's target analysis,
-  Snipperclips bring-up, tests, and runtime are developed for this project.
+| Project | License | Use in Paper Cut |
+|---|---|---|
+| [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp) by Revivedx and contributors, revision `394b002716a32c5b2719fe01b76fc4626e92b5f5` | MIT | Origin of `runtime/romfs_image.c` and of the runtime and NVN-to-Vulkan architecture. Adapted files keep the MIT notice. |
+| [Dear ImGui](https://github.com/ocornut/imgui) (`third_party/imgui/`) | MIT | Launcher and F1 menu |
+| [AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK) (`third_party/FidelityFX/`) | MIT | FSR and RCAS. The FSR 3.1 upscaler is bundled but not offered in the settings. |
 
-## Bundled & adapted components
-
-- **[Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp)** by Revivedx and
-  contributors (MIT), source revision `394b002716a32c5b2719fe01b76fc4626e92b5f5` —
-  `runtime/romfs_image.c` and the NVN-to-Vulkan / runtime architecture roots. Adapted files
-  retain the MIT notice.
-- **[Dear ImGui](https://github.com/ocornut/imgui)** (`third_party/imgui/`, MIT) —
-  powers the Paper Cut Launcher and F1 in-game settings overlay.
-- **[AMD FidelityFX SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK)**
-  (`third_party/FidelityFX/`, MIT) — powers FSR 1, FSR 3.1, and RCAS upscaling/sharpening.
+The analysis of Snipperclips, its bring-up, and its tests were done for this project.
 
 ## Technical references
 
-- **[LAS Recomp](https://github.com/peiikai/LASRecomp)** by peiikai (MIT) — background
-  on static recompilation.
-- **[Ryujinx](https://github.com/Ryujinx/Ryujinx)** (MIT) — an instruction-format
-  reference.
-- **[TotK Recomp](https://github.com/valentderah/totk-pc-recomp)** by Valiantsin Dzerakh
-  (MIT) — a reference for register and flag handling in generated code.
-- **[Switchbrew](https://switchbrew.org)** — Switch system documentation.
-- **[Ghidra](https://github.com/NationalSecurityAgency/ghidra)** and the
-  **[Switch Loader](https://github.com/Adubbz/Ghidra-Switch-Loader)** — reverse-engineering
-  tools; neither is bundled.
+| Project | License | Reference for |
+|---|---|---|
+| [LAS Recomp](https://github.com/peiikai/LASRecomp) by peiikai | MIT | Static recompilation |
+| [TotK Recomp](https://github.com/valentderah/totk-pc-recomp) by Valiantsin Dzerakh | MIT | Register and flag handling in generated code |
+| [Ryujinx](https://github.com/Ryujinx/Ryujinx) | MIT | Instruction formats |
+| [Switchbrew](https://switchbrew.org) | – | Switch system documentation |
+| [Ghidra](https://github.com/NationalSecurityAgency/ghidra) and the [Switch Loader](https://github.com/Adubbz/Ghidra-Switch-Loader) | – | Reverse-engineering tools; not bundled |
 
-## Runtime & build dependencies
+## Dependencies
 
-- **SDL3** (zlib) — windowing, input, and audio playback.
-- **Vulkan Loader / MoltenVK** (Apache-2.0) & **Vulkan Memory Allocator** (MIT) — GPU rendering and memory management.
-- **shaderc** (Apache-2.0) & **zlib** (zlib) — SPIR-V shader compilation and compression.
-- **Python tooling**: `lz4` (BSD), `capstone` (BSD), and `unicorn` (GPL-2.0).
+| Dependency | License | Use |
+|---|---|---|
+| SDL3 | zlib | Windowing, input, and audio |
+| Vulkan Loader and MoltenVK | Apache-2.0 | Graphics |
+| Vulkan Memory Allocator | MIT | GPU memory management |
+| shaderc | Apache-2.0 | SPIR-V compilation |
+| zlib | zlib | Compression |
+| `lz4`, `capstone` (Python) | BSD | Code generation |
+| `unicorn` (Python) | GPL-2.0 | Code generation and its tests |
 
-## Data that is never bundled
+## Never bundled
 
-No Nintendo game code, assets, fonts, keys, or firmware. Generated game code and builds
-made from a player's own files are for that player's own use only.
+Nintendo game code, assets, fonts, keys, and firmware are never included. Generated game code and builds made from a player's files are for that player's own use.

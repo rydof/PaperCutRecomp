@@ -7,15 +7,10 @@
 #include "ipc.h"
 #include "trace.h"
 
-#ifdef __APPLE__
-extern const ServiceDef __start_services[] __asm__("section$start$__DATA$__services");
-extern const ServiceDef __stop_services[] __asm__("section$end$__DATA$__services");
-#elif defined(__linux__)
-extern const ServiceDef __start_services[], __stop_services[];  // (ELF: defined by the linker)
-#else
+#if !defined(__APPLE__) && !defined(__linux__)
 // PE/COFF: .svc$a < .svc$m (entries, ipc.h) < .svc$z (the linker sorts by the text after '$')
-__attribute__((section(".svc$a"), used)) static const ServiceDef __start_services[1];
-__attribute__((section(".svc$z"), used)) static const ServiceDef __stop_services[1];
+__attribute__((section(".svc$a"), used)) const ServiceDef __start_services[1] = {{NULL, NULL}};
+__attribute__((section(".svc$z"), used)) const ServiceDef __stop_services[1] = {{NULL, NULL}};
 #endif
 
 static void trace_hex(char *out, size_t out_size, size_t *used, const uint8_t *data, size_t size) {

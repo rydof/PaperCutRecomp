@@ -21,8 +21,6 @@
 extern Service *hid_service_new(void);
 extern void hid_shmem_on_map(KSharedMem *s);
 
-extern const ServiceDef __start_services[];
-extern const ServiceDef __stop_services[];
 
 #define HID_SHMEM_SIZE  0x40000u
 #define HID_NPAD_BASE   0x9a00u

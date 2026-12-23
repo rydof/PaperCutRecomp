@@ -342,10 +342,12 @@ static inline uint64_t rt_fcmp_s(Cpu *c, float a, float b) {
 #if !defined(__cplusplus) && !defined(__aarch64__)
     return cmp_s(c, a, b);
 #elif defined(__aarch64__)
+    (void)c;
     uint64_t nzcv;
     __asm__("fcmp %s1, %s2\n\tmrs %0, nzcv" : "=r"(nzcv) : "w"(a), "w"(b));
     return nzcv;
 #else
+    (void)c;
     return a == b ? 0x60000000ull : a < b ? 0x80000000ull : a > b ? 0x20000000ull : 0x30000000ull;
 #endif
 }

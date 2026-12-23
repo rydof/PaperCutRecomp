@@ -188,3 +188,9 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
   - Added `vk_tex_for_full_copy()` in `runtime/nvn/vulkan/textures.c` / `vk.h` and used it in `exec_copy.c:copy_buffer_to_texture()` when overwriting a full texture (`level=0`, full WxH, single mip), skipping redundant `upload_texture()` (`hash_full` + `tegra_deswizzle` + `vkCmdCopyBufferToImage`) of uninitialized guest memory.
   - Headless 1080p loading benchmark improved: `upload` 338.8→205.1 MB (-40%), `tex upload` 297→7 ms (-97.6%), loading p95 33.60→21.48 ms (-36%), p99 60.95→31.36 ms (-49%), max hitch 259.95→134.56 ms (-48%), >20ms frames 85→28 (-67%).
   - Updated `controller_icons.c` keyboard keycaps to high-contrast dark charcoal (`#1C1E26`) with crisp white outer rim and pure white (`#FFFFFF`) glyph + drop shadow so letters stay readable on light/dark backgrounds and under Unity vertex-color tinting; added contrast assertion in `test_controller_icons.c`.
+- **2026-12-23 (Playtest fixes and documentation review)**:
+  - Frame fence reported on time (`PAPERCUT_GPU_OVERLAP` off by default): small vertex fetches overwritten under the GPU went from about 1 in 10 to 0 of 810,000.
+  - Fixed a freeze in `svcSetThreadActivity` and a use of finalized memory pools; added regression tests. Local suite: 293 of 293 with game files.
+  - Repaired CI on Linux, Windows, and macOS. The macOS tests exposed an empty host function table on macOS and Windows: game imports were never bound there. Fixed and tested on both.
+  - Open: a thin red line seen in one frame under heavy load.
+  - Revised all current documents and moved the obsolete `handoff.md` to `docs/superpowers/handoffs/2026-11-30-first-game-frame.md`; its name differed from `HANDOFF.md` only by case, which breaks checkouts on Windows and macOS.

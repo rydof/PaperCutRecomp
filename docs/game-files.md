@@ -1,21 +1,20 @@
-# Local game files
+# Game files
 
 [Back to the README](../README.md)
 
-Paper Cut does not include game data. Its input is an extracted copy of *Snipperclips Plus – Cut it out, together!* that you are legally entitled to use. This project provides no game files, keys, firmware, dumping/decryption tools, or instructions for obtaining them.
+Paper Cut does not include game data. It needs an extracted copy of *Snipperclips Plus – Cut it out, together!* that you are legally entitled to use. This project does not provide game files, keys, firmware, or dumping or decryption tools, and does not explain how to obtain them.
 
-## Target version
+## Supported version
 
-| Version | Title ID | `main` build id | Project state |
+| Release | Title ID | `main` build ID | Support |
 |---|---|---|---|
-| 1.1.0 (Snipperclips Plus) | `01008E20047DC000` + update `01008E20047DC800` | `93a98177f8bc854f` | Verified and playable |
-| Other versions (e.g. base 1.0.0 / original `0100704000B3A000`) | `0100704000B3A000` | To be measured | Not yet supported |
+| Snipperclips Plus v1.1.0 | `01008E20047DC000` + update `01008E20047DC800` | `93a98177f8bc854f` | Supported; full playthrough pending |
+| Snipperclips Plus v1.0.0 | `01008E20047DC000` | Not measured | Not supported |
+| *Snipperclips* (original release) | `0100704000B3A000` | Not measured | Not supported |
 
-> Note: `01008E20047DC000` is the standalone *Snipperclips Plus* release (including Cosmic Comics, Toybox Tools, Stamp Mode, and Random Shapes), not the original 2017 non-Plus release (`0100704000B3A000`).
+## Folder layout
 
-## Expected input shape
-
-Place your extracted `exefs/` and `romfs/` directories under `extracted/` (or choose a custom directory in the Launcher or via CLI argument):
+Place `exefs/` and `romfs/` under `extracted/`, or choose another folder in the launcher:
 
 ```text
 extracted/
@@ -27,19 +26,24 @@ extracted/
     └── Data/
 ```
 
-Keep files from different versions separate. Input files remain local and must never be committed or attached to issues or pull requests.
+Keep files from different game versions in separate folders.
 
-## Generating the local game library
+## Generating the game library
 
-- `python3 tools/layout.py <your-exefs-directory>` prints the layout for recognized modules.
-- `make gen` reads `extracted/exefs` by default and writes the lifted C sources into `generated/`. You can also trigger code generation directly from the Paper Cut Launcher.
-- `make pcgame` compiles `generated/` into `build/pcgame.so` (`.dll` on Windows, `.dylib` on macOS).
-- The Launcher tracks generation, compilation, and linking as staged progress with an overall percentage. Play stays disabled until `exefs/main`, `romfs/`, and the built `pcgame` library are present and no build is running.
+The launcher can do this for you and shows its progress. **Play** stays disabled until `exefs/main`, `romfs/`, and the game library are present and no build is running.
 
-## Keeping data local
+From the command line:
+
+| Command | Result |
+|---|---|
+| `python3 tools/layout.py <exefs folder>` | Prints the module layout and build IDs |
+| `make gen` | Translates `extracted/exefs/` into C under `generated/` |
+| `make pcgame` | Compiles `generated/` into `build/pcgame.so` (`.dll` on Windows, `.dylib` on macOS) |
+
+## Data safety
 
 - Never commit or upload game files, assets, fonts, keys, firmware, extracted data, or generated game code.
-- `generated/` and `build/` are local build outputs and must not be shared.
-- Saves are the player's own and are never committed.
+- Do not share `generated/` or a `build/` folder that contains the game library.
+- Do not commit saves.
 
-See [Contributing](../CONTRIBUTING.md) for all repository data-safety rules.
+See [Contributing](../CONTRIBUTING.md) for the complete rules.

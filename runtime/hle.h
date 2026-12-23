@@ -25,6 +25,17 @@ typedef struct { const char *name; HostFn fn; } HleImplEntry;
         HLE_CAT(hle_entry_, __LINE__) = {sym, fn};                                          \
     static void fn(Cpu *c)
 
+// All HLE_FUNC entries of the program: [start, stop), which may hold entries without a name.
+#ifdef __APPLE__
+extern const HleImplEntry __start_hle_impls[] __asm__("section$start$__DATA$__hle_impls");
+extern const HleImplEntry __stop_hle_impls[] __asm__("section$end$__DATA$__hle_impls");
+#elif defined(__linux__)
+extern const HleImplEntry __start_hle_impls[] __attribute__((weak));  // (NULL in a program without entries)
+extern const HleImplEntry __stop_hle_impls[] __attribute__((weak));
+#else
+extern const HleImplEntry __start_hle_impls[1], __stop_hle_impls[1];
+#endif
+
 void binder_hle_init(void);  // install the host BpBinder::transact address override
 
 // Per-boot host state. RT_ON_RESET(fn) { ... } runs when the game is torn down for an in-place reboot (back to the

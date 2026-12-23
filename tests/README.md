@@ -1,21 +1,58 @@
-# PaperCutRecomp Test Runner
+# Test guide
 
-Run all test suites via `./scripts/run_tests.sh` (auto-discovers `tests/suites/*.json` and resolves `tools/venv/bin/python` across worktrees).
+Run every suite from the repository root:
 
-## CLI Options
-- `--suite <name>`: Run only selected suite(s) (repeatable or comma-separated; exits 2 on unknown suite).
-- `--filter <pattern>`: Substring or glob matched against `<suite>::<test>`.
-- `--verbose`: Print incremental build info, test stdout/stderr, all test lines, and uncapped failures.
-- `--list`: List matching tests without executing them.
-- `--self-test-fail`: Run synthetic failure verifier (exits 1).
+```sh
+./scripts/run_tests.sh
+```
 
-## Output Contract (Default `--agent` Mode)
-- Zero unexpected failures (exit 0), exactly one line:
-  `PASS <passed>/<total> (<skipped> skipped, <xfail> xfail) in <time>s`
-- One or more failures (exit 1), only failing lines (identical errors capped at 5 + suppression note) and summary:
-  `FAIL <suite>::<test> | <file>:<line> | <concise_diff_or_error> | hint=<1-line_cause>`
-  `FAIL <failed> failed, <passed>/<total> passed (<skipped> skipped, <xfail> xfail) in <time>s`
+The runner reads the suite definitions in `tests/suites/*.json`. `make test` runs the older Makefile targets; the `legacy` suite covers most of the same programs.
 
-## Environment & Known Bugs
-- `SNIPPERCLIPS_ROMFS`: Optional path to extracted Snipperclips Plus v1.1.0 RomFS for asset/integration tests (`SNIPPERCLIPS_V100_ROMFS` also accepted; skipped cleanly when unset).
-- `PC_XFAIL(suite, name, bug_id, hint)` / `@pc_xfail(bug_id, hint)`: Forked expected-failure markers tracked in `tests/BUGS_AND_GAPS.md`; unexpected passes fail as XPASS.
+| Suite | Covers |
+|---|---|
+| `core_hle` | Kernel, IPC, loader, and system services |
+| `gfx_audio` | NVN, shader translation, texture formats, and audio |
+| `input_vfs` | Input, settings, saves, and the file system |
+| `integration` | Command-line runs, the boot probe, and checks against local game files |
+| `toolchain` | The Python recompiler and repository tools |
+| `legacy` | The original Makefile test programs |
+
+## Options
+
+| Option | Effect |
+|---|---|
+| `--suite <name>` | Run only the named suites (repeat it or separate names with commas) |
+| `--filter <pattern>` | Run tests whose `<suite>::<test>` name matches a substring or glob |
+| `--list` | List matching tests without running them |
+| `--jobs <n>` | Set the number of parallel workers |
+| `--verbose` | Show build output, test output, and every failure |
+| `--self-test-fail` | Check that the runner reports failures |
+
+## Tests that need game files
+
+Some tests read the extracted game and are skipped unless you set its path:
+
+```sh
+SNIPPERCLIPS_ROMFS="$PWD/extracted/romfs" ./scripts/run_tests.sh
+```
+
+CI has no game files, so it runs without them.
+
+## Output
+
+By default the runner prints one line on success and exits with 0:
+
+```text
+PASS <passed>/<total> (<skipped> skipped, <xfail> xfail) in <time>s
+```
+
+On failure it prints one line per failing test and a summary, and exits with 1:
+
+```text
+FAIL <suite>::<test> | <file>:<line> | <error> | hint=<cause>
+FAIL <failed> failed, <passed>/<total> passed (<skipped> skipped, <xfail> xfail) in <time>s
+```
+
+## Known failures
+
+Mark a known bug with `PC_XFAIL(suite, name, bug_id, hint)` in C or `@pc_xfail(bug_id, hint)` in Python, and add it to [Bugs and gaps](BUGS_AND_GAPS.md). A marked test that starts passing is reported as a failure, so the marker is removed when the bug is fixed.

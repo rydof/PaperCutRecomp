@@ -1,5 +1,7 @@
 # Handoff: Snipperclips Plus static recompilation — first real in-game frame
 
+> Archived working note from 2026-11-30, kept unchanged for reference. For the current state, see [Status](../../STATUS.md).
+
 ## 1. Master prompt from the user
 
 Preserved verbatim from the session checkpoint:

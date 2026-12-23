@@ -5,6 +5,7 @@
 #include "runtime/nvn/tegra.h"
 #include "runtime/nvn/controller_icons.h"
 #include "runtime/nvn/vulkan/tex_geometry.h"
+#include "runtime/nvn/vulkan/overlap.h"
 #include "runtime/compat/game_sites.h"
 #include "runtime/compat/output_scale.h"
 #include "runtime/compat/perfmon.h"
@@ -40,7 +41,12 @@ static int g_renderer_wait_calls = 0;
 static uint64_t g_last_wait_seq = 0;
 
 void backend_init(void) { g_backend_init_calls++; }
-void backend_execute(uint64_t handle) { g_backend_exec_calls++; g_last_exec_handle = handle; }
+static _Atomic bool g_exec_hold;  // backend_execute waits while set: what is queued after it stays queued
+void backend_execute(uint64_t handle) {
+    for (int i = 0; g_exec_hold && i < 10000; i++) usleep(200);  // (2 s at most: a broken test must not hang)
+    g_backend_exec_calls++;
+    g_last_exec_handle = handle;
+}
 void backend_present(NvnTexture *tex) { g_backend_present_calls++; g_last_presented_tex = tex; g_present_count++; }
 void backend_texture_destroyed(NvnTexture *tex) { g_backend_tex_destroyed_calls++; g_last_destroyed_tex = tex; }
 void backend_pool_written(uint64_t addr, uint64_t size) {
@@ -105,12 +111,10 @@ static uint64_t g_oom_add_pool = 0;
 static uint64_t g_oom_add_off = 0;
 static uint64_t g_oom_add_size = 0;
 
-typedef struct { const char *name; HostFn fn; } HleImplView;
-extern const HleImplView __start_hle_impls[] __attribute__((weak));
-extern const HleImplView __stop_hle_impls[] __attribute__((weak));
-
 static HostFn find_nvn(const char *name) {
-    for (const HleImplView *p = __start_hle_impls; p < __stop_hle_impls; p++) {
+    const HleImplEntry *start = __start_hle_impls, *stop = __stop_hle_impls;
+    __asm__("" : "+r"(start), "+r"(stop));
+    for (const HleImplEntry *p = start; p < stop; p++) {
         if (p->name && strcmp(p->name, name) == 0) return p->fn;
     }
     PC_ASSERT(false, name);
@@ -172,6 +176,48 @@ static uint8_t *alloc_guest_window(size_t size) {
         if (p != MAP_FAILED) return (uint8_t *)p;
     }
     return NULL;
+}
+
+// ---- texture and memory pool lifetimes
+// Unity deletes a texture's memory with nvnTextureGetMemoryPool / GetMemoryOffset, then finalizes the pool once its last
+// texture is gone and makes another one over the same memory for the next stage.
+static uint64_t pool_over(uint64_t dev, uint64_t mpb, uint64_t pool, uint64_t storage, uint64_t size) {
+    call_nvn1("nvnMemoryPoolBuilderSetDefaults", mpb);
+    call_nvn2("nvnMemoryPoolBuilderSetDevice", mpb, dev);
+    call_nvn3("nvnMemoryPoolBuilderSetStorage", mpb, storage, size);
+    return call_nvn2("nvnMemoryPoolInitialize", pool, mpb);
+}
+static uint64_t bc3_in_pool(uint64_t dev, uint64_t tb, uint64_t tex, uint64_t pool, uint64_t offset) {
+    call_nvn2("nvnTextureBuilderSetDevice", tb, dev);
+    call_nvn1("nvnTextureBuilderSetDefaults", tb);
+    call_nvn2("nvnTextureBuilderSetTarget", tb, 1);
+    call_nvn3("nvnTextureBuilderSetSize2D", tb, 128, 128);
+    call_nvn2("nvnTextureBuilderSetFormat", tb, 0x44);
+    call_nvn3("nvnTextureBuilderSetStorage", tb, pool, offset);
+    return call_nvn2("nvnTextureInitialize", tex, tb);
+}
+
+// (in its own process, and before every other test: objects.c settles once whether the queue has a thread)
+PC_TEST_FORK(gfx_audio, nvn_queued_finalize_spares_texture_initialized_again) {
+    setenv("PAPERCUT_ASYNC_EXEC", "1", 1);
+    uint8_t *gw = alloc_guest_window(0x200000);
+    PC_ASSERT(gw != NULL, "guest window");
+    uint64_t g = (uint64_t)(uintptr_t)gw, dev = g, mpb = g + 0x100, tb = g + 0x200, tex = g + 0x400, queue = g + 0x600;
+    PC_EQ_U64(pool_over(dev, mpb, g + 0x1000, g + 0x10000, 0x40000), 1, "pool init");
+    PC_EQ_U64(bc3_in_pool(dev, tb, tex, g + 0x1000, 0), 1, "texture init");
+    NvnTexture *t = nvn_texture_host(tex);
+    uint64_t list = 0x1234;
+    g_exec_hold = true;  // the submission thread is behind: the finalize below stays queued
+    call_nvn3("nvnQueueSubmitCommands", queue, 1, (uint64_t)(uintptr_t)&list);
+    call_nvn1("nvnTextureFinalize", tex);
+    PC_EQ_U64(bc3_in_pool(dev, tb, tex, g + 0x1000, 0), 1, "initialized again meanwhile");
+    PC_ASSERT(nvn_texture_host(tex) == t, "the same host texture is taken again");
+    g_exec_hold = false;
+    call_nvn1("nvnQueueFinish", queue);
+    PC_ASSERT(!t->finalized, "the live texture is not marked finalized by the older call");
+    call_nvn1("nvnTextureFinalize", tex);
+    call_nvn1("nvnQueueFinish", queue);
+    PC_ASSERT(t->finalized, "its own finalize still marks it");
 }
 
 // ---- objects.c tests ----
@@ -912,6 +958,46 @@ PC_TEST_FORK(gfx_audio, nvn_texture_partial_strided_rw_and_report_value) {
     crv.x[2] = (uint64_t)(uintptr_t)&report_buf;
     find_nvn("nvnCommandBufferReportValue")(&crv);
     PC_EQ_U64(report_buf, 0xCAFEBABEu, "nvnCommandBufferReportValue writes 64-bit value");
+}
+
+PC_TEST(gfx_audio, nvn_texture_reports_the_pool_it_was_made_in) {
+    uint8_t *gw = alloc_guest_window(0x200000);
+    PC_ASSERT(gw != NULL, "guest window");
+    uint64_t g = (uint64_t)(uintptr_t)gw, dev = g, mpb = g + 0x100, tb = g + 0x200, tex = g + 0x400, storage = g + 0x10000;
+    // the same texture made again and again in the same memory, each time in a new pool at another guest address
+    for (int i = 0; i < 16; i++) {
+        uint64_t pool = g + 0x1000 + (uint64_t)i * 0x100;
+        PC_EQ_U64(pool_over(dev, mpb, pool, storage, 0x100000), 1, "pool init");
+        PC_EQ_U64(bc3_in_pool(dev, tb, tex, pool, 0x2000), 1, "texture init");
+        PC_EQ_HEX(call_nvn1("nvnTextureGetMemoryPool", tex), pool, "the live pool, not one finalized before");
+        PC_EQ_HEX(call_nvn1("nvnTextureGetMemoryOffset", tex), 0x2000, "offset in it");
+        call_nvn1("nvnTextureFinalize", tex);
+        call_nvn1("nvnMemoryPoolFinalize", pool);
+    }
+}
+
+PC_TEST(gfx_audio, nvn_texture_outlives_its_memory_pool) {
+    uint8_t *gw = alloc_guest_window(0x200000);
+    PC_ASSERT(gw != NULL, "guest window");
+    uint64_t g = (uint64_t)(uintptr_t)gw, dev = g, mpb = g + 0x100, tb = g + 0x200, tex = g + 0x400;
+    PC_EQ_U64(pool_over(dev, mpb, g + 0x1000, g + 0x10000, 0x40000), 1, "pool init");
+    PC_EQ_U64(bc3_in_pool(dev, tb, tex, g + 0x1000, 0), 1, "texture init");
+    NvnTexture *t = nvn_texture_host(tex);
+    PC_ASSERT(t && t->pool, "host texture");
+    call_nvn1("nvnMemoryPoolFinalize", g + 0x1000);
+    // the renderer still reads t->pool (a texture pool entry can name the texture after this): another pool must not
+    // have taken the record's place
+    for (int i = 0; i < 8; i++) PC_EQ_U64(pool_over(dev, mpb, g + 0x2000 + (uint64_t)i * 0x100, g + 0x80000, 0x1000), 1, "pool init");
+    PC_EQ_HEX(t->pool->storage, g + 0x10000, "storage of the texture's own pool");
+    PC_EQ_U64(t->pool->size, 0x40000, "size of the texture's own pool");
+}
+
+// The game rewrites its sprites' vertices as soon as its frame fence is done, and the GPU reads them in place: told so
+// a frame early, it changed one in ten of them under the GPU (torn letters, pencils and faces).
+PC_TEST(gfx_audio, frame_fence_is_not_reported_early_by_default) {
+    PC_ASSERT(!gpu_overlap_wanted(NULL), "the game's fence waits for the GPU unless asked otherwise");
+    PC_ASSERT(!gpu_overlap_wanted("0"), "PAPERCUT_GPU_OVERLAP=0");
+    PC_ASSERT(gpu_overlap_wanted("1"), "PAPERCUT_GPU_OVERLAP=1 still turns it on");
 }
 
 PC_MAIN()
