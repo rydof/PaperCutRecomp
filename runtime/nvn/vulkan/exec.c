@@ -12869,7 +12869,8 @@ void backend_execute(uint64_t handle) {
     if (prof) cum_exec += SDL_GetTicksNS() - prof_t0_;
     static int sync_submit = -1;
     if (sync_submit < 0) sync_submit = getenv("PAPERCUT_SYNC_SUBMIT") ? 1 : 0;
-    if (sync_submit) renderer_flush();
+    extern bool nvn_async_held(void);
+    if (sync_submit || nvn_async_held()) renderer_flush();
     else renderer_submit();
     gpu_unlock();
     {   // PAPERCUT_RT_SHOT=<path>: capture a real 1920x1080 colour render target after its draws. The headless

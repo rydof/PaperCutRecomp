@@ -32,6 +32,8 @@ void kmutex_unlock(KMutex *m) { (void)m; }
 void kernel_signal(KObject *o) { o->signaled = true; }
 uint64_t plat_now_ns(void) { return g_mock_now_ns; }
 bool kernel_virtual_time_enabled(void) { return g_vtime_on; }
+static int g_off_cores_calls;
+void kernel_thread_off_cores(void) { g_off_cores_calls++; }
 uint64_t kernel_virtual_now_ns(void) { return g_vtime_ns; }
 
 Service *service_new(const char *name, ServiceHandler handler, void *state) {
@@ -144,6 +146,27 @@ PC_TEST_FORK(gfx_audio, audio_list_and_open_rates_channels) {
         close_audio_out(ao);
     }
     munmap(gw, 0x10000);
+}
+
+// The game's mixer thread needs up to 27 ms for a block of sound: on the core it shares with the game's other threads
+// it held up every fourth frame. In virtual time threads keep taking turns, so that runs repeat exactly.
+static int off_cores_calls_after_append(bool virtual_time) {
+    uint8_t *gw = alloc_guest_buf(0x10000);
+    PC_ASSERT(gw != NULL, "guest window");
+    Service *out = open_audio_out(gw, 48000, 2, NULL);
+    PC_ASSERT(out != NULL, "audio out");
+    g_vtime_on = virtual_time;
+    g_off_cores_calls = 0;
+    PC_EQ_U64(append_audio_buf(out, 3, 0x1234, (uint64_t *)(gw + 0x1000), gw + 0x2000, 0x400), 0, "append");
+    g_vtime_on = false;
+    close_audio_out(out);
+    return g_off_cores_calls;
+}
+PC_TEST_FORK(gfx_audio, thread_feeding_audio_out_runs_beside_the_cores) {
+    PC_ASSERT(off_cores_calls_after_append(false) > 0, "off the cores");
+}
+PC_TEST_FORK(gfx_audio, thread_feeding_audio_out_keeps_its_core_in_virtual_time) {
+    PC_EQ_U64((uint64_t)off_cores_calls_after_append(true), 0, "off the cores");
 }
 
 PC_TEST_FORK(gfx_audio, audio_state_buffers_pump_volume_device) {
