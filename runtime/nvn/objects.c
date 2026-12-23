@@ -188,8 +188,18 @@ static int g_q_presents, g_q_ahead = 1;
 static pthread_mutex_t g_q_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_q_work = PTHREAD_COND_INITIALIZER, g_q_progress = PTHREAD_COND_INITIALIZER;
 
+// PAPERCUT_ASYNC_FROM=<frame>: submissions run synchronously until that frame and as configured from there on. A virtual
+// time run boots the same way every time only in synchronous mode, so this gives an asynchronous run whose frames can be
+// compared with those of a synchronous one.
+static uint64_t g_async_from = ~0ull, g_async_presents;
+bool nvn_async_held(void) {
+    if (g_async_from == ~0ull) { const char *e = getenv("PAPERCUT_ASYNC_FROM"); g_async_from = e ? strtoull(e, NULL, 0) : 0; }
+    return g_async_presents < g_async_from;
+}
+
 static bool async_exec(void) {
     static int on = -1;
+    if (nvn_async_held()) return false;
     if (on < 0) {
         const char *e = getenv("PAPERCUT_ASYNC_EXEC");
         if (e) on = atoi(e) != 0;
@@ -571,7 +581,12 @@ NVN(nvnTextureBuilderGetPackagedTextureLayout) {
 }
 NVN(nvnTextureBuilderGetGLTextureName) { RET(TB(uint32_t, 0x58)); }
 NVN(nvnTextureBuilderGetSparseTileLayout) { RET(0); }
-NVN(nvnTextureBuilderGetZCullStorageSize) { RET(0); }
+// ZCull data is never saved here (nvnCommandBufferSaveZCullData does nothing), but the size must not be 0. Unity asks for
+// this much of its mesh memory for each depth target; for 0 bytes its allocator (0x70007eb5f8) returns the start of a
+// buffer in use and records that buffer's size as 0. Meshes loaded later are then put on top of ones in use: missing
+// eyes, stray lines, stretched shapes.
+#define ZCULL_STORAGE_SIZE 0x1000
+NVN(nvnTextureBuilderGetZCullStorageSize) { RET(ZCULL_STORAGE_SIZE); }
 NVN(nvnTextureBuilderGetStorageClass) { RET(0); }
 NVN(nvnTextureBuilderGetRawStorageClass) { RET(0); }
 
@@ -849,7 +864,7 @@ NVN(nvnTextureGetViewOffset) { RET(0); }
 NVN(nvnTextureGetStorageClass) { RET(0); }
 NVN(nvnTextureGetRawStorageClass) { RET(0); }
 NVN(nvnTextureGetSparseTileLayout) { RET(0); }
-NVN(nvnTextureGetZCullStorageSize) { RET(0); }
+NVN(nvnTextureGetZCullStorageSize) { RET(ZCULL_STORAGE_SIZE); }
 // Whether two textures are the same texture for the hardware (shape, format, swizzle, storage): NVN compares the
 // objects' state, not their addresses. agl builds a texture's NVNtexture again whenever its data is set and keeps
 // the texture pool slot when the new one compares equal (its slot holder, 0x7000ec33f0 in 1.9.0). BOTW's cuttable
@@ -1368,6 +1383,7 @@ NVN(nvnQueuePresentTexture) {
         dynamic_res_tick(ps.fps, ps.fps_generated, ps.fps_generated > 0);
     }
     TL("present (backend)");
+    g_async_presents++;
     if (async_exec()) {
         if (i >= 0 && i < w->num) queue_put(QOP_PRESENT, 0, HOST(NvnTexture, w->textures[i]));
         TL("present queued");

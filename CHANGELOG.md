@@ -2,6 +2,17 @@
 
 Notable changes to Paper Cut Recomp, newest release first.
 
+## Unreleased
+
+### Fixed
+
+- **Corrupted meshes after loading a stage**: missing eyes, stray lines, and stretched shapes, most often in the balloon stage. The runtime reported a ZCull storage size of 0, for which the game's allocator handed out memory that a mesh was still using.
+- **Uneven frame rate**: the game's audio mixer ran on the same emulated core as every other game thread and held up about a quarter of all frames. It now runs beside the emulated cores. In the three stages measured, the average rose from 54-58 to 60 fps and the 99th percentile frame time fell from 37-44 to 17 ms.
+
+### Added
+
+- **Debugging**: `PAPERCUT_EPHEMERAL_SAVE=0` lets virtual-time runs use the save directory, and `PAPERCUT_ASYNC_FROM=<frame>` starts asynchronous command execution at a given frame.
+
 ## v0.2.8 - 2026-12-23
 
 ### Added

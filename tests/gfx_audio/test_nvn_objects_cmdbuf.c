@@ -1000,4 +1000,16 @@ PC_TEST(gfx_audio, frame_fence_is_not_reported_early_by_default) {
     PC_ASSERT(gpu_overlap_wanted("1"), "PAPERCUT_GPU_OVERLAP=1 still turns it on");
 }
 
+// Unity reserves this much of its mesh memory for every depth target it creates. Told 0, its allocator returns the
+// address of a mesh buffer in use and sets that buffer's recorded size to 0: other meshes then land on top of it.
+PC_TEST(gfx_audio, zcull_storage_size_is_never_zero) {
+    uint8_t *gw = alloc_guest_window(0x200000);
+    PC_ASSERT(gw != NULL, "guest window");
+    uint64_t g = (uint64_t)(uintptr_t)gw, dev = g, mpb = g + 0x100, tb = g + 0x200, tex = g + 0x400;
+    PC_EQ_U64(pool_over(dev, mpb, g + 0x1000, g + 0x10000, 0x40000), 1, "pool init");
+    PC_EQ_U64(bc3_in_pool(dev, tb, tex, g + 0x1000, 0), 1, "texture init");
+    PC_ASSERT(call_nvn1("nvnTextureGetZCullStorageSize", tex) != 0, "texture");
+    PC_ASSERT(call_nvn1("nvnTextureBuilderGetZCullStorageSize", tb) != 0, "texture builder");
+}
+
 PC_MAIN()

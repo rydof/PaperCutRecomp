@@ -499,6 +499,13 @@ static bool env_is_one(const char *name) {
     return v && strcmp(v, "1") == 0;
 }
 
+// Deterministic runs start from an empty save; PAPERCUT_EPHEMERAL_SAVE=0 makes them use PAPERCUT_SAVE_DIR instead.
+static bool save_is_ephemeral(void) {
+    const char *v = getenv("PAPERCUT_EPHEMERAL_SAVE");
+    if (v && *v) return strcmp(v, "1") == 0;
+    return env_is_one("PAPERCUT_VIRTUAL_TIME") || env_is_one("PAPERCUT_PROBE");
+}
+
 #define MAX_CREATED_SAVE_ROOTS 16
 static char g_created_save_roots[MAX_CREATED_SAVE_ROOTS][SAVEFS_PATH_MAX];
 static size_t g_created_save_root_count;
@@ -549,9 +556,7 @@ static void copy_file_if_exists(const char *src_path, const char *dst_path) {
 static Service *open_save_data_file_system(const uint8_t *data, size_t data_size) {
     SaveFs *fs = calloc(1, sizeof *fs);
     if (!fs) return NULL;
-    bool ephemeral = env_is_one("PAPERCUT_VIRTUAL_TIME") ||
-                     env_is_one("PAPERCUT_PROBE") ||
-                     env_is_one("PAPERCUT_EPHEMERAL_SAVE");
+    bool ephemeral = save_is_ephemeral();
     if (ephemeral) {
         const char *tmp = getenv("TMPDIR");
         if (!tmp || !*tmp) tmp = "/tmp";
@@ -611,8 +616,7 @@ static void fsp_srv_impl(Service *s, IpcReq *req, IpcResp *resp) {
     case 1:  // SetCurrentProcess
         break;
     case 22: {  // CreateSaveDataFileSystem(attr, creation_info, meta) -> Result only
-        if (env_is_one("PAPERCUT_VIRTUAL_TIME") || env_is_one("PAPERCUT_PROBE") ||
-            env_is_one("PAPERCUT_EPHEMERAL_SAVE")) {
+        if (save_is_ephemeral()) {
             break;  // ephemeral save data is created fresh per process
         }
         char root[SAVEFS_PATH_MAX];

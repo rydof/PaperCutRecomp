@@ -31,6 +31,7 @@
 
 __attribute__((weak)) bool kernel_virtual_time_enabled(void) { return false; }
 __attribute__((weak)) uint64_t kernel_virtual_now_ns(void) { return 0; }
+__attribute__((weak)) void kernel_thread_off_cores(void) {}
 
 typedef struct {
     uint64_t tag;
@@ -482,6 +483,10 @@ static void audio_out_impl(Service *s, IpcReq *req, IpcResp *resp) {
         break;
     case 3:
     case 7: {  // AppendAudioOutBuffer / AppendAudioOutBufferAuto
+        // The thread that feeds the output is the game's mixer (FMOD's "audio out thread"), above every other thread of
+        // the game: it held the one core they share for up to 27 ms a block of sound, and a quarter of all frames came
+        // late (55 fps with nothing else to do). Beside the cores it holds up nobody.
+        if (!kernel_virtual_time_enabled()) kernel_thread_off_cores();
         uint64_t tag = req->data_size >= 8 ? IN(uint64_t, 0) : 0;
         if (!tag && req->na && req->a[0].addr >= GUEST_LO && req->a[0].addr < GUEST_HI) {
             tag = req->a[0].addr;

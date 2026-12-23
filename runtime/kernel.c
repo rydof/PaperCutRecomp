@@ -277,10 +277,10 @@ static void core_release(KThread *t) {
 
 // A thread that does a coprocessor's work runs beside the four cores, as on the console: the in-process audio
 // renderer (runtime/services/audio.c) is the audio DSP's. Waiting for a core token behind the game's threads, it
-// fell tens of milliseconds behind and the sound broke up.
+// fell tens of milliseconds behind and the sound broke up. The boot probe runs its threads in a fixed order: none leaves.
 void kernel_thread_off_cores(void) {
     KThread *t = t_cur;
-    if (!t) return;
+    if (!t || probe_serial()) return;
     core_release(t);
     t->off_cores = true;
 }
