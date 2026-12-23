@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@unittest.skipIf(os.name == "nt", "the probe controls the game through POSIX process groups")
 class ProbeEndToEndTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

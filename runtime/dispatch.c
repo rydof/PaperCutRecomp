@@ -25,12 +25,10 @@ typedef struct { const char *name; HostFn fn; } HleSlot;
 static HleSlot hle_slots[MAX_HLE];
 static int hle_count;
 
-typedef struct { const char *name; HostFn fn; } HleImpl;
-#ifdef __linux__
-extern const HleImpl __start_hle_impls[] __attribute__((weak));
-extern const HleImpl __stop_hle_impls[] __attribute__((weak));
-#else
-static const HleImpl __start_hle_impls[1], __stop_hle_impls[1];
+#if !defined(__APPLE__) && !defined(__linux__)
+// PE/COFF: the linker sorts .hle$a < .hle$m (the entries) < .hle$z by suffix.
+__attribute__((section(".hle$a"), used)) const HleImplEntry __start_hle_impls[1] = {{NULL, NULL}};
+__attribute__((section(".hle$z"), used)) const HleImplEntry __stop_hle_impls[1] = {{NULL, NULL}};
 #endif
 
 HostFn hle_lookup_impl(const char *name) {
@@ -46,9 +44,10 @@ HostFn hle_lookup_impl(const char *name) {
         const char *hid_hle = getenv("PAPERCUT_HID_HLE");
         if (!hid_hle || !*hid_hle || !strcmp(hid_hle, "0")) return NULL;
     }
-    const HleImpl *start = __start_hle_impls, *stop = __stop_hle_impls;
+    const HleImplEntry *start = __start_hle_impls, *stop = __stop_hle_impls;
+    __asm__("" : "+r"(start), "+r"(stop));  // separate objects: keep the compiler from reasoning about them
     if (!start || !stop) return NULL;
-    for (const HleImpl *p = start; p < stop; p++)
+    for (const HleImplEntry *p = start; p < stop; p++)
         if (p->name && !strcmp(p->name, name)) return p->fn;
     return NULL;
 }

@@ -41,5 +41,22 @@ class CompileCommand(unittest.TestCase):
         self.assertIn("-lshaderc_shared", command())
 
 
+
+class CompileErrorSummary(unittest.TestCase):
+    def test_apple_link_error_names_the_symbols(self):
+        out = """a.c:5:11: warning: unused variable 'x' [-Wunused-variable]
+Undefined symbols for architecture arm64:
+  "_foo", referenced from:
+      _main in a-123.o
+  "_bar", referenced from:
+      _main in a-123.o
+ld: symbol(s) not found for architecture arm64"""
+        self.assertEqual(run_tests._extract_compile_error(out, ["a.c"]), ("a.c:1", "undefined symbols: _foo, _bar"))
+
+    def test_elf_link_error_names_the_symbols(self):
+        out = "/usr/bin/ld: a.o: in function `main':\na.c:(.text+0x5): undefined reference to `foo'"
+        self.assertEqual(run_tests._extract_compile_error(out, ["a.c"]), ("a.c:1", "undefined symbols: foo"))
+
+
 if __name__ == "__main__":
     unittest.main()

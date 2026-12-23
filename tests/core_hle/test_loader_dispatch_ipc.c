@@ -916,7 +916,7 @@ PC_TEST_FORK(core_hle, sm_service_validation_and_commands) {
     uint32_t sm_h = ipc_connect_named_port("sm:");
     PC_ASSERT(sm_h != 0, "ConnectToNamedPort(sm:) succeeds");
 
-    uint8_t tls[0x100];
+    _Alignas(16) uint8_t tls[0x100];  // (as a guest thread's: the reply's place depends on it)
     Cpu c = {0};
     c.tpidrro = (uint64_t)(uintptr_t)tls;
 

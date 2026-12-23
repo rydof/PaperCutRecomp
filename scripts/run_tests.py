@@ -91,6 +91,17 @@ def _pkg_config(flag: str, pkg: str) -> tuple[str, ...]:
     return ()
 
 
+@lru_cache(maxsize=None)
+def _brew_prefix() -> str:
+    """Homebrew's folder on macOS (its headers and libraries are on no default path), else ""."""
+    if sys.platform != "darwin":
+        return ""
+    try:
+        return subprocess.run(["brew", "--prefix"], capture_output=True, text=True, check=False).stdout.strip()
+    except OSError:
+        return ""
+
+
 def _gc_flags() -> list[str]:
     if sys.platform == "darwin":
         return ["-ffunction-sections", "-fdata-sections", "-Wl,-dead_strip"]
@@ -118,12 +129,15 @@ def _choose_compiler(entry: dict) -> str:
 def _build_compile_cmd(entry: dict, out_bin: Path) -> tuple[str, list[str], list[str]]:
     compiler = _choose_compiler(entry)
     cflags = _arch_flags() + list(entry.get("cflags", []))
+    brew = _brew_prefix()
+    if brew:
+        cflags.append(f"-I{brew}/include")
     for pkg in entry.get("pkg_cflags", []):
         cflags.extend(_pkg_config("--cflags", pkg))
     if entry.get("needs_vk_stub"):
         cflags.extend(["-idirafter", str(VK_STUB_DIR.relative_to(REPO_ROOT))])
 
-    link_flags: list[str] = []
+    link_flags: list[str] = [f"-L{brew}/lib"] if brew else []
     if entry.get("gc_sections"):
         link_flags.extend(_gc_flags())
     for pkg in entry.get("pkg_libs", []):
@@ -213,6 +227,10 @@ def _extract_compile_error(output: str, sources: list[str]) -> tuple[str, str]:
                 rel = path
             return f"{rel}:{lineno}", _sanitize(msg)
     first_src = sources[0] if sources else "<unknown>"
+    symbols = re.findall(r'^\s*"([^"]+)", referenced from:|undefined reference to [`\']([^\']+)\'', output, re.M)
+    if symbols:
+        names = dict.fromkeys(apple or elf for apple, elf in symbols)
+        return f"{first_src}:1", _sanitize("undefined symbols: " + ", ".join(names))
     last_line = next((l.strip() for l in output.splitlines() if l.strip()), "compile failed")
     return f"{first_src}:1", _sanitize(last_line)
 
@@ -487,7 +505,7 @@ def _discover_manifests() -> dict[str, SuiteManifest]:
         manifests[suite_name] = SuiteManifest(
             name=suite_name,
             path=path,
-            helpers=list(data.get("helpers", [])),
+            helpers=[h for h in data.get("helpers", []) if not (h.get("posix_only") and os.name == "nt")],
             c_tests=list(data.get("c_tests", [])),
             py_tests=py_tests,
         )

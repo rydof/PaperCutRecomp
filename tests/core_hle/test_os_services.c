@@ -17,6 +17,8 @@
 #include "runtime/trace.h"
 #include "tests/harness/pc_test.h"
 
+void kernel_log_guest_chain(void) {}  // (nvdrv.c refers to it weakly, which the macOS linker still wants defined)
+
 /* Declarations for runtime functions under test */
 extern void set_impl(Service *s, IpcReq *req, IpcResp *resp);
 extern void nvdrv_impl(Service *s, IpcReq *req, IpcResp *resp);

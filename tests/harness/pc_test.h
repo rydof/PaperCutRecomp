@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <inttypes.h>
 #include <math.h>
+#include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -25,6 +26,37 @@
 // Linux only: elsewhere the address is a hint, which the kernel follows when the range is free.
 #ifndef MAP_FIXED_NOREPLACE
 #define MAP_FIXED_NOREPLACE 0
+#endif
+
+#ifdef __APPLE__  // (macOS has no barriers)
+typedef struct {
+    pthread_mutex_t lock;
+    pthread_cond_t cond;
+    unsigned count, waiting, round;
+} pthread_barrier_t;
+static inline int pthread_barrier_init(pthread_barrier_t *b, const void *attr, unsigned count) {
+    (void)attr;
+    b->count = count;
+    b->waiting = b->round = 0;
+    pthread_mutex_init(&b->lock, NULL);
+    return pthread_cond_init(&b->cond, NULL);
+}
+static inline int pthread_barrier_wait(pthread_barrier_t *b) {
+    pthread_mutex_lock(&b->lock);
+    unsigned round = b->round;
+    if (++b->waiting == b->count) {
+        b->waiting = 0;
+        b->round++;
+        pthread_cond_broadcast(&b->cond);
+    }
+    while (round == b->round) pthread_cond_wait(&b->cond, &b->lock);
+    pthread_mutex_unlock(&b->lock);
+    return 0;
+}
+static inline int pthread_barrier_destroy(pthread_barrier_t *b) {
+    pthread_cond_destroy(&b->cond);
+    return pthread_mutex_destroy(&b->lock);
+}
 #endif
 
 #ifdef __cplusplus

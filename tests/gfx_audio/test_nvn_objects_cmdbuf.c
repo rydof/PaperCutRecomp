@@ -111,12 +111,10 @@ static uint64_t g_oom_add_pool = 0;
 static uint64_t g_oom_add_off = 0;
 static uint64_t g_oom_add_size = 0;
 
-typedef struct { const char *name; HostFn fn; } HleImplView;
-extern const HleImplView __start_hle_impls[] __attribute__((weak));
-extern const HleImplView __stop_hle_impls[] __attribute__((weak));
-
 static HostFn find_nvn(const char *name) {
-    for (const HleImplView *p = __start_hle_impls; p < __stop_hle_impls; p++) {
+    const HleImplEntry *start = __start_hle_impls, *stop = __stop_hle_impls;
+    __asm__("" : "+r"(start), "+r"(stop));
+    for (const HleImplEntry *p = start; p < stop; p++) {
         if (p->name && strcmp(p->name, name) == 0) return p->fn;
     }
     PC_ASSERT(false, name);

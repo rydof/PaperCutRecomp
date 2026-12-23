@@ -80,9 +80,6 @@ void nvn_sync_in_list(uint64_t guest) { (void)guest; }
 
 extern Service *hid_service_new(void);
 
-extern const HleImplEntry __start_hle_impls[] __attribute__((weak));
-extern const HleImplEntry __stop_hle_impls[] __attribute__((weak));
-
 static HostFn find_hle_fn(const char *name) {
     const HleImplEntry *start = __start_hle_impls;
     const HleImplEntry *stop = __stop_hle_impls;
