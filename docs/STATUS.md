@@ -6,14 +6,14 @@
 
 The game boots, plays, and saves on Linux. Testing so far covers the menus and a selection of early stages. The full game is expected to be playable, but this is an assumption until a complete playthrough confirms it. The game has been run on an NVIDIA Quadro T1000 Mobile and an Intel UHD 630. Windows and macOS packages are published with each release, but gameplay on them has not been recorded here yet.
 
-Automated tests on the Linux development machine: 293 pass with local game files; 289 pass and 4 are skipped without them. CI is currently failing; see below.
+Automated tests on the Linux development machine: 293 pass with local game files; 289 pass and 4 are skipped without them. CI passes on Linux, Windows, and macOS. Windows runs the import binding test and the recompiler's tests only, because the C suites need `fork` and `mmap`.
 
 ## Known issues
 
 | Issue | Details |
 |---|---|
 | Brief rendering glitch | A thin red line appeared next to a character in one screenshot, under heavy CPU load at 200% render scale. It has not been seen again in 26 further stage visits under the same load, and its cause is not known. |
-| CI fails on every platform | Since 2026-12-22, after v0.2.7. Windows: `runtime/services/am.c` does not compile (`localtime_r`, `gmtime_r`, and `tm_zone` are missing). macOS: 12 test programs do not compile (warnings treated as errors in `runtime/cpu.h`, and `MAP_FIXED_NOREPLACE`). Linux: 3 test programs do not link (`-lshaderc_shared` and an atomics symbol). |
+| Windows and macOS packages up to v0.2.7 | The runtime looked its own functions up in an empty table on these systems, so the game's imports were not connected and the game is not expected to run. Fixed on the development branch, where CI tests it on both systems; no package contains the fix yet. |
 | Full playthrough | Not yet carried out. Later stages, stage completion across all worlds, and the ending are untested. |
 | Windows and macOS gameplay | Not recorded. |
 | Multiplayer matches | Player selection opens, but a full Party or Blitz match, which needs at least two controllers, has not been verified. |
@@ -117,12 +117,11 @@ Newest first. Entries record what was observed on that date and are not updated 
 
 ## Next steps
 
-1. Repair CI on all three platforms, starting with the Windows build.
-2. Find the cause of the rendering glitch listed under known issues.
-3. Complete a full playthrough on Linux and record the result.
-4. Record gameplay on Windows and macOS.
-5. Verify a full multiplayer match with two or more controllers.
-6. Measure Snipperclips Plus v1.0.0.
+1. Find the cause of the rendering glitch listed under known issues.
+2. Complete a full playthrough on Linux and record the result.
+3. Publish packages with the import fix, and record gameplay on Windows and macOS.
+4. Verify a full multiplayer match with two or more controllers.
+5. Measure Snipperclips Plus v1.0.0.
 
 ## Maintaining this page
 

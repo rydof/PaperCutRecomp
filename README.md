@@ -23,10 +23,10 @@ Snipperclips Plus v1.1.0 boots, plays, and saves on Linux, which is the primary 
 | Platform | Release package | Tests run by CI | Gameplay |
 |---|---|---|---|
 | Linux (x86-64) | AppImage | All suites | Selected stages verified on NVIDIA and Intel GPUs |
-| Windows (x64) | Zip | Host unit tests | Not yet recorded |
+| Windows (x64) | Zip | Import binding and recompiler tests | Not yet recorded |
 | macOS (Apple silicon) | Disk image | Host unit tests | Not yet recorded |
 
-The development branch currently fails CI on all three platforms and does not compile on Windows; see the [known issues](docs/STATUS.md#known-issues).
+The Windows and macOS packages up to v0.2.7 are not expected to run the game: their runtime did not connect the game's imports to its own functions. The development branch fixes this; see the [known issues](docs/STATUS.md#known-issues).
 
 ## Features
 

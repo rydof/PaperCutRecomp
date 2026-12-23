@@ -5,7 +5,7 @@
 Windows builds use Clang in the MSYS2 **UCRT64** environment. Gameplay on Windows has not been recorded in the [evidence log](STATUS.md#evidence-log) yet.
 
 > [!WARNING]
-> The development branch does not currently compile on Windows; see the [known issues](STATUS.md#known-issues). The v0.2.7 release predates this problem.
+> The Windows packages up to v0.2.7 are not expected to run the game: their runtime did not connect the game's imports to its own functions. Build the development branch instead; see the [known issues](STATUS.md#known-issues).
 
 ## Dependencies
 
@@ -48,8 +48,11 @@ This produces `build/papercut.exe` and `build/pcgame.dll`. Use `--play` instead 
 
 ## Tests
 
-CI is set up to run the host unit tests:
+CI checks that the game's imports bind to the runtime, and runs the recompiler's tests with a regular Windows Python (the requirements are in `requirements-tools.txt`):
 
 ```sh
-python3 scripts/run_tests.py --suite core_hle,gfx_audio,input_vfs
+mingw32-make test-hle-binding
+python scripts/run_tests.py --suite toolchain
 ```
+
+The C suites need `fork` and `mmap` and do not run on Windows.

@@ -191,5 +191,6 @@ Format: iteration, fingerprint, deepest_stage, distinct_services, change & reaso
 - **2026-12-23 (Playtest fixes and documentation review)**:
   - Frame fence reported on time (`PAPERCUT_GPU_OVERLAP` off by default): small vertex fetches overwritten under the GPU went from about 1 in 10 to 0 of 810,000.
   - Fixed a freeze in `svcSetThreadActivity` and a use of finalized memory pools; added regression tests. Local suite: 293 of 293 with game files.
-  - Open: a thin red line seen in one frame under heavy load; CI failing on all three platforms since 2026-12-22.
+  - Repaired CI on Linux, Windows, and macOS. The macOS tests exposed an empty host function table on macOS and Windows: game imports were never bound there. Fixed and tested on both.
+  - Open: a thin red line seen in one frame under heavy load.
   - Revised all current documents and moved the obsolete `handoff.md` to `docs/superpowers/handoffs/2026-11-30-first-game-frame.md`; its name differed from `HANDOFF.md` only by case, which breaks checkouts on Windows and macOS.

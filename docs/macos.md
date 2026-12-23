@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-macOS builds use Clang and MoltenVK from Homebrew. CI builds the runtime on Apple silicon. Gameplay on macOS has not been recorded in the [evidence log](STATUS.md#evidence-log) yet.
+macOS builds use Clang and MoltenVK from Homebrew. CI builds the runtime on Apple silicon. The macOS packages up to v0.2.7 are not expected to run the game: their runtime did not connect the game's imports to its own functions. Gameplay on macOS has not been recorded in the [evidence log](STATUS.md#evidence-log) yet.
 
 ## Dependencies
 
@@ -34,8 +34,9 @@ This produces `build/papercut` and `build/pcgame.dylib`. Use `make run` to start
 
 ## Tests
 
-CI runs the host unit tests, some of which do not currently compile on macOS; see the [known issues](STATUS.md#known-issues):
+CI runs the import binding test and the host unit tests:
 
 ```sh
+make test-hle-binding
 python3 scripts/run_tests.py --suite core_hle,gfx_audio,input_vfs
 ```

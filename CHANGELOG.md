@@ -9,7 +9,7 @@ Notable changes to Paper Cut Recomp, newest release first.
 - **Kernel and IPC**: memory permission and attribute changes, further `GetInfo` and resource-limit queries, `SynchronizePreemptionState`, and full `sm:` command validation.
 - **System services**: clock and time-zone services (`time:u`, `time:a`, `time:s`), `nifm:u`, `bsd:u`, and `set:sys`. `vi`, `fs`, `am`, `apm`, `hid`, `nvdrv`, and `audout:u` cover more commands and return errors for unknown ones.
 - **NVN**: partial and strided texture reads and writes, and `ReportValue`.
-- **Tests**: the suite now has 293 tests, 4 of which need local game files. CI is set up to run all suites on Linux and the host unit tests on Windows and macOS.
+- **Tests**: the suite now has 293 tests, 4 of which need local game files. CI runs all suites on Linux, the host unit tests on macOS, and the import binding and recompiler tests on Windows.
 
 ### Changed
 
@@ -20,6 +20,8 @@ Notable changes to Paper Cut Recomp, newest release first.
 ### Fixed
 
 - **Torn sprites, letters, and faces**: striped pencil erasers, garbled banner letters, and stretched or missing eyes. The runtime reported the game's frame fence one frame early, so the game overwrote sprite vertices that the GPU was still reading. The fence is now reported on time. `PAPERCUT_GPU_OVERLAP=1` restores the old behavior.
+- **Game imports on Windows and macOS**: the runtime looked its own functions up in an empty table on these systems, so the game's imports were not connected.
+- **Windows build** and the tests on Linux and macOS, which had stopped compiling after v0.2.7.
 - **Freeze during garbage collection**: pausing a thread that was asleep, or about to sleep, in `WaitSynchronization` waited forever.
 - **Crash while a stage loads**: the record of a finalized memory pool was freed while textures still referred to it, so the game could be given a pool that no longer existed.
 - **Reused textures**: a finalize request still in the queue no longer marks a texture as finalized if the game has initialized it again.
