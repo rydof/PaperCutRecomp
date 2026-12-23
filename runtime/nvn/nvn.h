@@ -19,6 +19,8 @@
 typedef struct NvnPool {
     uint64_t storage, size;
     uint32_t flags;
+    bool has_textures;  // a host texture names it: the record outlives nvnMemoryPoolFinalize (objects.c)
+    struct NvnPool *next_gone;
 } NvnPool;
 
 typedef struct NvnTexture {
@@ -34,6 +36,7 @@ typedef struct NvnTexture {
     int backend_slot;  // (Vulkan backend) slot in textures.c's list of textures holding an image, + 1
     uint64_t debug_id;
     bool finalized;  // nvnTextureFinalize ran (the object stays: pool entries and copies may still name it)
+    uint32_t inits;  // times the game initialized it again (a finalize still queued from before is not this one's)
     uint32_t cpu_levels;  // levels nvnTextureWriteTexels filled since the renderer last uploaded them (bit per level)
     char label[64];
 } NvnTexture;
