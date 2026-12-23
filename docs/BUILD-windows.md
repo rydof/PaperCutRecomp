@@ -5,7 +5,7 @@
 Windows builds use Clang in the MSYS2 **UCRT64** environment. Gameplay on Windows has not been recorded in the [evidence log](STATUS.md#evidence-log) yet.
 
 > [!WARNING]
-> The Windows packages up to v0.2.7 are not expected to run the game: their runtime did not connect the game's imports to its own functions. Build the development branch instead; see the [known issues](STATUS.md#known-issues).
+> The Windows packages up to v0.2.7 are not expected to run the game: their runtime did not connect the game's imports to its own functions. Use v0.2.8 or later; see the [known issues](STATUS.md#known-issues).
 
 ## Dependencies
 

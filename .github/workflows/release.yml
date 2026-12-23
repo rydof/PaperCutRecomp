@@ -133,6 +133,7 @@ jobs:
     needs: [build-linux, build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: release-assets
@@ -146,6 +147,9 @@ jobs:
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          # This version's section of the changelog
+          CHANGES=$(awk -v head="## $TAG " 'index($0, head) == 1 {on = 1; next} /^## / {on = 0} on' ../CHANGELOG.md | sed 's/^###/####/')
+          [ -n "$CHANGES" ] || { echo "CHANGELOG.md has no section for $TAG"; exit 1; }
           cat > /tmp/release_notes.md <<EOF
           ## Paper Cut Recomp ${TAG}
 
@@ -169,10 +173,8 @@ jobs:
           4. Click **Play** once the build finishes — Play and Enter unlock automatically when the required files are present. Press **F1** in-game at any time to open the settings overlay.
 
           ### What's New
-          - **Save Editor & save-slot sync**: The Launcher Save Editor now reads and writes directly to the active \`save-<hash>/\` slot used by the game, and the runtime automatically migrates any \`save.bin\` / \`version.bin\` from the parent \`save/\` folder on first boot.
-          - **Full \`-O2\` runtime performance**: All generated game C units in the Launcher builder compile at \`-O2\` for maximum in-game performance, paired with incremental per-source object caching and atomic \`.tmp\` writes so unchanged units are skipped on subsequent builds.
-          - **Clean build cancellation & stale build detection**: Cancelling or closing the Launcher terminates the compiler process group cleanly, and \`PCGAME_ABI\` (\`2\`) flags older pre-\`v0.2.4\` \`pcgame\` libraries as **Rebuild Required**.
-          - **Previous \`v0.2.3\` fixes included**: \`pcgen\` / \`tools/gen.py\` automatically emit the three Snipperclips Plus v1.1.0 \`sdk\`/\`subsdk3\` bring-up patches, and \`--launcher\` enables the Vulkan UI backend automatically on Play.
+
+          ${CHANGES}
 
           > **Upgrading from \`v0.1.0\`–\`v0.2.3\`?** Open the **Game Files** tab in the Launcher and click **Generate & Build Game Code** once to rebuild your local \`pcgame\` library.
 

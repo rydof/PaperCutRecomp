@@ -26,7 +26,7 @@ Values are medians. The slowest frame in each two-second interval typically took
 | Issue | Details |
 |---|---|
 | Brief rendering glitch | A thin red line appeared next to a character in one screenshot, under heavy CPU load at 200% render scale. It has not been seen again in 26 further stage visits under the same load, and its cause is not known. |
-| Windows and macOS packages up to v0.2.7 | The runtime looked its own functions up in an empty table on these systems, so the game's imports were not connected and the game is not expected to run. Fixed on the development branch, where CI tests it on both systems; no package contains the fix yet. |
+| Windows and macOS packages up to v0.2.7 | The runtime looked its own functions up in an empty table on these systems, so the game's imports were not connected and the game is not expected to run. Fixed in v0.2.8. CI tests the connection on both systems, but the game itself has not been run on either. |
 | Full playthrough | Not yet carried out. Later stages, stage completion across all worlds, and the ending are untested. |
 | Windows and macOS gameplay | Not recorded. |
 | Multiplayer matches | Player selection opens, but a full Party or Blitz match, which needs at least two controllers, has not been verified. |
@@ -145,7 +145,7 @@ Newest first. Entries record what was observed on that date and are not updated 
 
 1. Find the cause of the rendering glitch listed under known issues.
 2. Complete a full playthrough on Linux and record the result.
-3. Publish packages with the import fix, and record gameplay on Windows and macOS.
+3. Record gameplay on Windows and macOS with v0.2.8 or later.
 4. Verify a full multiplayer match with two or more controllers.
 5. Reach a steady 60 fps on the test laptop.
 6. Measure Snipperclips Plus v1.0.0.

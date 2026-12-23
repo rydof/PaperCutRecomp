@@ -10,7 +10,7 @@ A native PC port of *Snipperclips Plus – Cut it out, together!* (Nintendo Swit
 
 ### Is it playable?
 
-The stages tested so far are playable on Linux with your own extracted game files. The full game is expected to work, but this has not been confirmed by a complete playthrough. The Windows and macOS packages up to v0.2.7 are not expected to run the game: their runtime did not connect the game's imports to its own functions. The development branch fixes this, but gameplay on either system has not been recorded yet. If you play on one of them, a report is welcome. [Status](STATUS.md) lists the known issues.
+The stages tested so far are playable on Linux with your own extracted game files. The full game is expected to work, but this has not been confirmed by a complete playthrough. The Windows and macOS packages up to v0.2.7 are not expected to run the game: their runtime did not connect the game's imports to its own functions. v0.2.8 fixes this, but gameplay on either system has not been recorded yet. If you play on one of them, a report is welcome. [Status](STATUS.md) lists the known issues.
 
 ### Which upscaling options are available?
 
