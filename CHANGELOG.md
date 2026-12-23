@@ -2,7 +2,7 @@
 
 Notable changes to Paper Cut Recomp, newest release first.
 
-## Unreleased
+## v0.2.8 - 2026-12-23
 
 ### Added
 
