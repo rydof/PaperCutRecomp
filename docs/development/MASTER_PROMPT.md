@@ -1,3 +1,5 @@
+NOTE: HANDOFF.md and WORKLOG.md below are in docs/development/, next to this file.
+
 ROLE: You are the orchestrator for the Snipperclips Plus static recompilation
 to PC. Work autonomously, delegating narrow tasks to sub-agents, until the
 current goal is verified. Do not stop to ask for confirmation between steps.
