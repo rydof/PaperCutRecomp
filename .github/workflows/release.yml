@@ -147,11 +147,20 @@ jobs:
           cd release-assets
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          # This version's section of the changelog
-          CHANGES=$(awk -v head="## $TAG " 'index($0, head) == 1 {on = 1; next} /^## / {on = 0} on' ../CHANGELOG.md | sed 's/^###/####/')
-          [ -n "$CHANGES" ] || { echo "CHANGELOG.md has no section for $TAG"; exit 1; }
+          # This version's section of the changelog. A tag with a hyphen (v0.2.9-test.1) is a test release: it has no
+          # section of its own and is published as a pre-release, so the latest release stays the latest.
+          SECTION="$TAG" NOTICE="" FLAGS=()
+          if [[ "$TAG" == *-* ]]; then
+            SECTION="Unreleased"
+            NOTICE="> **Test release.** Built from unreleased changes for testing. For normal use, take the latest release."
+            FLAGS=(--prerelease --latest=false)
+          fi
+          CHANGES=$(awk -v head="## $SECTION " 'index($0 " ", head) == 1 {on = 1; next} /^## / {on = 0} on' ../CHANGELOG.md | sed 's/^###/####/')
+          [ -n "$CHANGES" ] || { echo "CHANGELOG.md has no section for $SECTION"; exit 1; }
           cat > /tmp/release_notes.md <<EOF
           ## Paper Cut Recomp ${TAG}
+
+          ${NOTICE}
 
           Native static recompilation port of *Snipperclips Plus – Cut it out, together!* (v1.1.0, Nintendo Switch, Unity 5.5 IL2CPP) for **Linux**, **Windows**, and **macOS**.
 
@@ -193,6 +202,6 @@ jobs:
             gh release upload "$TAG" * --repo "${{ github.repository }}" --clobber
           else
             gh release create "$TAG" * --repo "${{ github.repository }}" \
-              --title "Paper Cut Recomp ($TAG)" \
+              --title "Paper Cut Recomp ($TAG)" "${FLAGS[@]}" \
               --notes-file /tmp/release_notes.md
           fi
