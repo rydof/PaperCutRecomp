@@ -1,30 +1,33 @@
-# Developing Paper Cut on Linux
+# Building on Linux
 
 [Back to the README](../README.md)
 
-Linux is the primary development target for Paper Cut Recomp.
+Linux is the primary development platform.
 
-## Toolchain
+## Dependencies
 
-Install Clang, Make, `pkg-config`, SDL3, Vulkan, VMA, `shaderc`, `zlib`, and Python 3 (matching `.github/workflows/ci.yml`):
+Paper Cut needs Clang, Make, `pkg-config`, SDL3, the Vulkan loader and headers, Vulkan Memory Allocator, `shaderc`, `zlib`, and Python 3. On Debian or Ubuntu:
 
 ```sh
 sudo apt-get update
 sudo apt-get install -y \
   clang make pkg-config libsdl3-dev libvulkan-dev \
-  libvulkan-memory-allocator-dev libshaderc-dev zlib1g-dev python3-pip
+  libvulkan-memory-allocator-dev libshaderc-dev zlib1g-dev \
+  python3-venv python3-pip
 ```
 
-For the Python lifting and generation tools (`lz4`, `capstone`, `unicorn`):
+Ubuntu 24.04 does not package SDL3, and its Vulkan headers are too old. The [CI workflow](../.github/workflows/ci.yml) shows how to build SDL3 3.2.10 from source and install Vulkan-Headers 1.4.313.
+
+Install the Python packages used for code generation:
 
 ```sh
 python3 -m venv tools/venv
-tools/venv/bin/pip install lz4 capstone unicorn
+tools/venv/bin/pip install -r requirements-tools.txt
 ```
 
-## Building & Running
+## Build and run
 
-From the repository root:
+Place your game files under `extracted/` first; see [Game files](game-files.md).
 
 ```sh
 make -j$(nproc) papercut
@@ -33,23 +36,26 @@ make -j$(nproc) pcgame
 make launcher
 ```
 
-- `make papercut` builds `build/papercut`.
-- `make gen` lifts `extracted/exefs/` into `generated/` (you can also run codegen from inside the Launcher).
-- `make pcgame` compiles `generated/` into `build/pcgame.so`.
-- `make launcher` runs `PAPERCUT_NVN_UI=1 build/papercut --launcher`.
-- `make run` launches the game directly without the launcher (`PAPERCUT_NVN_UI=1 build/papercut`).
-- Pass `NATIVE=1` to `make` to opt into `-march=native` instead of the portable `-march=x86-64-v2` default.
+| Target | Result |
+|---|---|
+| `make papercut` | Builds the host runtime, `build/papercut` |
+| `make gen` | Translates `extracted/exefs/` into C under `generated/` |
+| `make pcgame` | Compiles `generated/` into `build/pcgame.so` |
+| `make launcher` | Starts the launcher, which can also generate and build the game library |
+| `make run` | Starts the game without the launcher |
 
-## Checks
+Builds target `x86-64-v2` by default. Add `NATIVE=1` to optimize for the machine you build on.
+
+## Tests
 
 ```sh
-make test
+./scripts/run_tests.sh
 python3 tools/status_bars.py --check
 ```
 
+See the [test guide](../tests/README.md) for options.
+
 ## Troubleshooting
 
-- If system `vulkan-headers` are older or missing, pass `CPATH=/path/to/vk-headers/include` to `make`.
-- Use `PAPERCUT_GPU=<index>` (or the GPU selector in the Launcher) to pick a specific Vulkan device.
-- **Known issue**: Intel UHD 630 (`PAPERCUT_GPU=0`, Mesa ANV) currently hits `FATAL: vkWaitSemaphores: -4 (device lost)` during startup.
-- Keep extracted files and generated game code local. See [Game files](game-files.md) and [Contributing](../CONTRIBUTING.md).
+- **Vulkan headers are missing or too old**: pass newer ones with `CPATH=/path/to/Vulkan-Headers/include make papercut`.
+- **The wrong GPU is used**: set `PAPERCUT_GPU=<index>` or choose a GPU in the launcher.

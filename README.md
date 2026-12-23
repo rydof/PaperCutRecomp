@@ -2,34 +2,47 @@
 
 [![Listed on PlayPorted](https://playported.com/badge.svg)](https://playported.com/ports/4236-snipperclips-plus-cut-it-out-together/)
 
-**A native static recompilation port of *Snipperclips Plus – Cut it out, together!* (v1.1.0, Nintendo Switch, Unity 5.5 IL2CPP).**
-Paper Cut translates the game's own AArch64 Switch executables into a local native library and pairs it with a custom Horizon OS runtime, SDL3 input/audio, and an NVN-to-Vulkan renderer. It runs natively on Linux, Windows (MSYS2 UCRT64), and macOS (Homebrew + MoltenVK).
+**A native PC port of *Snipperclips Plus – Cut it out, together!* (Nintendo Switch, v1.1.0), built by static recompilation.**
+
+Paper Cut translates the game's AArch64 executables into C, compiles them into a native library on your machine, and runs that library on a custom Horizon OS runtime with SDL3 input and audio and an NVN-to-Vulkan renderer. It is not an emulator.
 
 > [!IMPORTANT]
-> **No game files are included.** The game must come from your own legally obtained copy.
-> This project does not provide game files, keys, firmware, dumping/decryption tools, or
-> instructions for obtaining them. Game code is generated locally from files you supply;
-> generated game code and builds must not be shared.
+> **No game files are included.** You must supply files from your own legally obtained copy.
+> This project does not provide game files, keys, firmware, dumping or decryption tools, or
+> instructions for obtaining them. Game code is generated locally from the files you supply;
+> generated code and builds that contain it must not be shared.
 
-## On the workbench
+## Project status
 
 ![Overall milestone progress](docs/media/progress/overall.svg)
 
-Snipperclips Plus v1.1.0 (`01008E20047DC000` + update `01008E20047DC800`, `main` build id `93a98177f8bc854f`) is playable end-to-end with 60 fps gameplay (up to 4K60), audio, persistent saves, upscaling, and dynamic controller prompts. See [Status](docs/STATUS.md) for the milestone breakdown and [evidence log](docs/STATUS.md#evidence-log).
+Snipperclips Plus v1.1.0 boots, plays, and saves on Linux, which is the primary development platform. Based on the stages tested so far, the full game is expected to be playable, but a complete playthrough has not been carried out yet. Windows and macOS packages are published with each release, but gameplay on those two platforms has not been recorded in the project's evidence log yet.
+
+[Status](docs/STATUS.md) lists the milestones, known issues, and the evidence behind each claim.
+
+| Platform | Release package | Tests run by CI | Gameplay |
+|---|---|---|---|
+| Linux (x86-64) | AppImage | All suites | Selected stages verified on NVIDIA and Intel GPUs |
+| Windows (x64) | Zip | Host unit tests | Not yet recorded |
+| macOS (Apple silicon) | Disk image | Host unit tests | Not yet recorded |
+
+The development branch currently fails CI on all three platforms and does not compile on Windows; see the [known issues](docs/STATUS.md#known-issues).
 
 ## Features
 
-- **Static recompilation**: Lifts all seven Switch NSO modules (`main`, `sdk`, `subsdk0`–`subsdk4`) into a local native shared library (`pcgame.so` / `pcgame.dll` / `pcgame.dylib`).
-- **NVN-to-Vulkan renderer**: Translates Maxwell shaders to SPIR-V with persistent Vulkan pipeline caching, ASTC/BCn texture decoding, triple-buffered swapchain, and 4K 60fps performance.
-- **Upscaling & resolution scaling**: Render Scale (`50%`–`200%` supersampling/downscaling), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, and dynamic resolution. Temporal upscaling (FSR 3.1 / DLSS) is intentionally out of scope for this 2D paper-craft game.
-- **Audio**: SDL3 `audout:u` playback with output device selection and volume control.
-- **Input & dynamic prompts**: SDL3 keyboard and gamepad support, interactive key remapping with conflict swapping, automatic controller detection, and live paper-craft button/keycap icon patching (Keyboard, Xbox, PlayStation, Switch Pro, Joy-Con).
-- **Launcher & in-game menu**: Snipperclips-themed Launcher (`--launcher`) with in-launcher code generation and a Save Editor tab, plus an F1 in-game settings menu (`papercut.ini`), persistent saves, GPU selector, and live performance HUD overlay (`perfmon`).
+- **Static recompilation**: all seven game modules (`main`, `sdk`, `subsdk0`–`subsdk4`) are translated with no unsupported instructions.
+- **Vulkan renderer**: Maxwell shaders are translated to SPIR-V, with a persistent pipeline cache and ASTC/BCn texture decoding.
+- **Resolution scaling**: render scale from 50% to 200%, dynamic resolution, AMD FSR 1, and RCAS sharpening.
+- **Audio**: SDL3 playback with output device selection and volume control.
+- **Input**: keyboard and gamepad support, key remapping, automatic controller detection, and on-screen prompts that match the active device (keyboard, Xbox, PlayStation, Switch Pro, or Joy-Con).
+- **Launcher**: guided code generation and build, settings, GPU selection, and a save editor.
+- **In-game menu (F1)**: display, audio, and control settings, and a performance overlay.
 
 ## Quick start
 
-1. Place your extracted Snipperclips Plus v1.1.0 `exefs/` and `romfs/` folders under `extracted/` (see [Game files](docs/game-files.md)).
-2. Build the host runtime, generate the local game library, and launch:
+1. Install the dependencies for your platform: [Linux](docs/linux.md), [Windows](docs/BUILD-windows.md), or [macOS](docs/macos.md).
+2. Place your extracted Snipperclips Plus v1.1.0 `exefs/` and `romfs/` folders under `extracted/`. See [Game files](docs/game-files.md).
+3. Build the runtime, generate the game library, and start the launcher:
 
 ```sh
 make -j$(nproc) papercut
@@ -38,27 +51,24 @@ make -j$(nproc) pcgame
 make launcher
 ```
 
-You can also launch directly with `PAPERCUT_NVN_UI=1 build/papercut --play` (or `make run`) to skip the launcher, and run the automated test suite with `./scripts/run_tests.sh` (or `make test` for the legacy Makefile targets). See [tests/README.md](tests/README.md) for runner options (`SNIPPERCLIPS_ROMFS`, `--suite`, `--verbose`).
+To skip the launcher, use `make run`. To run the automated tests, use `./scripts/run_tests.sh`; see the [test guide](tests/README.md).
 
-See the platform guides for dependencies and setup:
-- [Linux build notes](docs/linux.md)
-- [Windows build notes](docs/BUILD-windows.md)
-- [macOS build notes](docs/macos.md)
+## Documentation
 
-## Documentation & contributing
-
-- [Status](docs/STATUS.md) — milestone progress, known limitations, and evidence log
-- [Known Bugs & Gaps](tests/BUGS_AND_GAPS.md) — 47 verified runtime bugs and HLE gaps (all fixed and covered by regression tests)
-- [Stubs](STUBS.md) — unimplemented services and placeholder HLE responses
-- [FAQ](docs/FAQ.md) — common questions, hardware notes, and known issues
-- [Architecture](docs/architecture.md) — how the recompiler, runtime, services, and renderer fit together
-- [Game files](docs/game-files.md) — expected `exefs/` / `romfs/` layout and data-safety rules
-- [CONTRIBUTING.md](CONTRIBUTING.md) — how to report bugs and contribute
-
-Never commit or attach Nintendo files, extracted data, generated game code, assets, keys, firmware, or saves. Development is AI-assisted under human direction and review; see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+| Document | Contents |
+|---|---|
+| [Status](docs/STATUS.md) | Milestones, known issues, and evidence log |
+| [FAQ](docs/FAQ.md) | Common questions |
+| [Architecture](docs/architecture.md) | How the recompiler, runtime, services, and renderer fit together |
+| [Game files](docs/game-files.md) | Supported version, expected folder layout, and data-safety rules |
+| [Bugs and gaps](tests/BUGS_AND_GAPS.md) | Runtime bugs found so far and the regression test for each |
+| [Stubs](STUBS.md) | Functions that are not implemented |
+| [Boot probe](PROBE.md) | Automated boot diagnostics |
+| [Changelog](CHANGELOG.md) | Changes by release |
+| [Contributing](CONTRIBUTING.md) | How to report bugs and submit changes |
 
 ## Credits and copyright
 
-The original [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp) by Revivedx inspired the project's interest in static recompilation. Paper Cut's target analysis, Snipperclips-specific bring-up, tests, and runtime work are developed for this project. See [third-party credits](docs/third-party.md) for references and license notes.
+Paper Cut's runtime and renderer are adapted in part from [Savage Wind Recomp](https://github.com/Revivedx/SavageWindRecomp) by Revivedx (MIT). See [third-party credits](docs/third-party.md) for all references and licenses. Development is AI-assisted under human direction and review.
 
-*Snipperclips* is © Nintendo / SFB Games. Paper Cut Recomp is an unaffiliated fan project, not endorsed by Nintendo. The [MIT License](LICENSE) covers Paper Cut's own code only; it grants no rights to Nintendo's game or assets. Follow the laws where you live. Piracy is not supported.
+*Snipperclips* is © Nintendo / SFB Games. Paper Cut Recomp is an unaffiliated fan project and is not endorsed by Nintendo. The [MIT License](LICENSE) covers Paper Cut's own code only and grants no rights to the game or its assets. Follow the laws where you live. Piracy is not supported.

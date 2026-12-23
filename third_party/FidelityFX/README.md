@@ -1,9 +1,11 @@
 # AMD FidelityFX SDK 1.1.4 (subset)
 
-From <https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/v1.1.4>, MIT (`LICENSE.txt`). Savage Wind uses
-FSR 3's frame interpolation and optical flow (`runtime/nvn/vulkan/framegen.cpp`) and its upscaler
-(`runtime/nvn/vulkan/fsr3.cpp`) on the Vulkan backend, driven directly, without the SDK's frame interpolation
-swapchain or its ffx-api DLL layer.
+From <https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/v1.1.4>, MIT (`LICENSE.txt`).
+
+This folder was taken over from Savage Wind Recomp, and the notes below describe its use there. In Paper Cut, only the
+FSR 3 upscaler is compiled (`runtime/nvn/vulkan/fsr3.cpp`, not on macOS), and it cannot be selected in the settings.
+Frame interpolation, optical flow, and the FSR 4 headers are not used. The files `framegen.cpp`, `fsr_api.cpp`,
+`tools/ffx_shaders.py`, and `tools/fetch_fsr_dlls.py` mentioned below are not part of this repository.
 
 What is here:
 

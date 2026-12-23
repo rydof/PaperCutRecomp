@@ -1,31 +1,40 @@
-# How Paper Cut is organized
+# Architecture
 
 [Back to the README](../README.md)
 
-Paper Cut statically recompiles Snipperclips' AArch64 Switch executables into C, compiles them into a local shared library (`pcgame.so` / `pcgame.dll` / `pcgame.dylib`), and executes them on a host runtime with Horizon OS service HLE, SDL3 input/audio, and an NVN-to-Vulkan renderer.
+Paper Cut translates the game's AArch64 Switch executables into C, compiles them into a native library (`pcgame.so`, `.dll`, or `.dylib`), and runs that library on a host runtime. The runtime implements the parts of Horizon OS the game uses and translates its NVN graphics calls to Vulkan.
 
-## Pipeline from game files to a frame
+## From game files to a frame
 
-1. **Supply local game files**: The user provides their own extracted `exefs/` and `romfs/` directories (kept outside version control).
-2. **Parse & lay out (`tools/nso.py`, `tools/layout.py`, `tools/imports.py`)**: Validates NSO headers and build ids, assigns guest addresses, and inventories imports.
-3. **Lift & generate (`tools/lifter.py`, `tools/gen.py`, `tools/gamelib_entry.c`)**: Translates AArch64 instructions across all seven modules into C and emits dispatch tables.
-4. **Load & execute (`runtime/main.c`, `runtime/loader.c`, `runtime/dispatch.c`, `runtime/gamelib.c`)**: Reserves guest address space, loads `pcgame`, maps NSOs, resolves imports, and dispatches guest calls through a lock-free per-thread direct-mapped cache.
-5. **Horizon OS services (`runtime/kernel.c`, `runtime/ksync.c`, `runtime/ipc.c`, `runtime/services/`)**: Handles threads, sync primitives, HIPC/CMIF messages, and Android Binder HLE (`runtime/hle/binder.c`).
-6. **Render & present (`runtime/nvn/`)**: Translates NVN command buffers and Maxwell shaders into Vulkan/SPIR-V, decodes ASTC/BCn textures, patches dynamic controller icons, applies optional upscaling (Render Scale, FSR 1, RCAS), and presents via SDL3.
+1. **Input**: the player supplies extracted `exefs/` and `romfs/` folders, which stay outside version control.
+2. **Layout** (`tools/nso.py`, `tools/layout.py`, `tools/imports.py`): checks the NSO headers and build IDs, assigns guest addresses, and lists imports.
+3. **Translation** (`tools/lifter.py`, `tools/gen.py`): turns the AArch64 instructions of all seven modules into C and emits the dispatch tables.
+4. **Loading** (`runtime/loader.c`, `runtime/dispatch.c`, `runtime/gamelib.c`): reserves the guest address space, loads the game library, maps the modules, resolves imports, and dispatches guest calls through a per-thread cache.
+5. **System services** (`runtime/kernel.c`, `runtime/ipc.c`, `runtime/services/`): provide threads, synchronization, IPC, and the Horizon services.
+6. **Rendering** (`runtime/nvn/`): translates NVN command buffers and Maxwell shaders to Vulkan and SPIR-V, decodes textures, applies resolution scaling, and presents the frame through SDL3.
 
-## Where to find each subsystem
+## Command submission and memory
 
-| Subsystem | Key files |
+On the Switch, submitting a command list returns immediately and the GPU reads memory when it reaches each command. Paper Cut keeps that model:
+
+- Submits, fences, presents, and texture finalization run in order on one queue thread (`runtime/nvn/objects.c`).
+- Commands read guest memory when they run, not when they are recorded. The game relies on NVN fences to know when it can reuse memory.
+- Vertex and index data in the guest heap can be read by the GPU in place. A fence must therefore not be reported as complete before the GPU has finished with the work it covers. `PAPERCUT_GPU_OVERLAP=1` relaxes this rule; it is off by default because the game then overwrites vertices that are still in use.
+
+## Source map
+
+| Subsystem | Files |
 |---|---|
-| Recompiler toolchain | `tools/nso.py`, `tools/layout.py`, `tools/imports.py`, `tools/lifter.py`, `tools/gen.py`, `tools/gamelib_entry.c` |
-| Atlas & status tools | `tools/inspect_unity_atlases.py`, `tools/status_bars.py`, `probe.py` |
-| Runtime core & kernel | `runtime/main.c`, `runtime/loader.c`, `runtime/dispatch.c`, `runtime/gamelib.c`, `runtime/kernel.c`, `runtime/ksync.c`, `runtime/ipc.c` |
-| Platform backends | `runtime/platform/linux.c`, `runtime/platform/windows.c`, `runtime/platform/macos.c`, `runtime/platform.h` |
+| Recompiler | `tools/{nso,layout,imports,lifter,gen,passes,patches}.py`, `tools/gamelib_entry.c` |
+| Runtime core | `runtime/{main,loader,dispatch,gamelib}.c` |
+| Kernel and IPC | `runtime/{kernel,ksync,ipc}.c` |
+| Platform backends | `runtime/platform/{linux,windows,macos}.c`, `runtime/platform.h` |
 | Horizon services | `runtime/services/{fs,hid,vi,am,nvdrv,audio,set}.c`, `runtime/romfs_image.c`, `runtime/hid_sdl.c` |
-| HLE & compat | `runtime/hle/{binder,setjmp}.c`, `runtime/compat/stubs.c`, `runtime/boot_stubs.c` |
-| NVN HLE & scaling | `runtime/nvn/{nvn_boot,objects,cmdbuf,formats,astc,tegra,output_scale,controller_icons,program_bind}.c` |
-| Maxwell → SPIR-V | `runtime/nvn/maxwell/translate.c`, `runtime/nvn/vulkan/{shaders,spirv}.c` |
-| Vulkan backend | `runtime/nvn/vulkan/{device,exec,exec_copy,exec_feedback,record,textures,tex_geometry,vram,dlss}.c`, `vma.cpp` |
-| Launcher, UI & tools | `runtime/ui/{launcher,ui_menu,paper_theme}.cpp`, `runtime/{settings,save_editor,perfmon,trace}.c` |
+| Other HLE | `runtime/hle/{binder,setjmp}.c`, `runtime/compat/stubs.c`, `runtime/boot_stubs.c` |
+| NVN | `runtime/nvn/{nvn_boot,objects,cmdbuf,formats,astc,tegra,output_scale,controller_icons,program_bind}.c` |
+| Shader translation | `runtime/nvn/maxwell/translate.c`, `runtime/nvn/vulkan/{shaders,spirv}.c` |
+| Vulkan backend | `runtime/nvn/vulkan/{device,exec,exec_copy,exec_feedback,record,textures,tex_geometry,vram}.c`, `runtime/nvn/vulkan/vma.cpp` |
+| Launcher and menus | `runtime/ui/{launcher,ui_menu,paper_theme}.cpp`, `runtime/{settings,save_editor,build_progress}.c` |
+| Diagnostics | `runtime/{trace,perfmon}.c`, `tools/probe.py`, `tools/compare_trace.py`, `tools/inspect_frame.py` |
 
-The project keeps game-derived code local to each player's machine and tracks verified milestones in [Status](STATUS.md).
+The FSR 3.1 and DLSS sources (`runtime/nvn/vulkan/fsr3.cpp`, `dlss.c`) remain in the tree but cannot be selected: both need motion vectors, which the game does not provide.

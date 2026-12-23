@@ -1,12 +1,15 @@
-# Developing Paper Cut on Windows
+# Building on Windows
 
 [Back to the README](../README.md)
 
-Windows is supported via MSYS2 **UCRT64** with Clang and the Vulkan renderer, though Linux remains the primary development target.
+Windows builds use Clang in the MSYS2 **UCRT64** environment. Gameplay on Windows has not been recorded in the [evidence log](STATUS.md#evidence-log) yet.
 
-## Toolchain
+> [!WARNING]
+> The development branch does not currently compile on Windows; see the [known issues](STATUS.md#known-issues). The v0.2.7 release predates this problem.
 
-Use the MSYS2 **UCRT64** shell and install the required packages:
+## Dependencies
+
+In the MSYS2 **UCRT64** shell:
 
 ```sh
 pacman -S --needed \
@@ -23,26 +26,30 @@ pacman -S --needed \
   mingw-w64-ucrt-x86_64-python-pip
 ```
 
-For the Python lifting/generation tooling (`lz4`, `capstone`, `unicorn`):
+Install the Python packages used for code generation:
 
 ```sh
 python -m venv tools/venv
-tools/venv/Scripts/python.exe -m pip install lz4 capstone unicorn
+tools/venv/Scripts/python.exe -m pip install -r requirements-tools.txt
 ```
 
-Run `mingw32-make` (or `make`) from the UCRT64 shell so the matching compiler and `pkg-config` are on `PATH`.
+## Build and run
 
-## Building & Running
-
-From the repository root:
+Place your game files under `extracted/` first; see [Game files](game-files.md). Run these commands from the UCRT64 shell so that the matching compiler and `pkg-config` are on `PATH`:
 
 ```sh
 mingw32-make -j$(nproc) papercut
 mingw32-make gen
 mingw32-make -j$(nproc) pcgame
-mingw32-make test
+PAPERCUT_NVN_UI=1 build/papercut.exe --launcher
 ```
 
-`mingw32-make papercut` produces `build/papercut.exe`, and `mingw32-make pcgame` (after `make gen` with extracted game files) produces `build/pcgame.dll`. Launch with `PAPERCUT_NVN_UI=1 build/papercut.exe --launcher` (or `--play`).
+This produces `build/papercut.exe` and `build/pcgame.dll`. Use `--play` instead of `--launcher` to start the game directly.
 
-Keep extracted files and generated game code outside version control. The repository must not contain Nintendo files, assets, keys, firmware, generated game code, or saves. See [Contributing](../CONTRIBUTING.md) for the complete data-safety rules.
+## Tests
+
+CI is set up to run the host unit tests:
+
+```sh
+python3 scripts/run_tests.py --suite core_hle,gfx_audio,input_vfs
+```
