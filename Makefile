@@ -168,7 +168,8 @@ test-trace:
 
 probe-scenarios:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. -Iruntime -o build/test/probe_scenario tests/probe_scenario.c runtime/trace.c
+	$(CC) -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. -Iruntime -o build/test/probe_scenario.$$$$ tests/probe_scenario.c runtime/trace.c && \
+	mv -f build/test/probe_scenario.$$$$ build/test/probe_scenario  # (in one step: tests running at the same time launch it)
 
 test-probe:
 	$(MAKE) probe-scenarios
@@ -283,7 +284,7 @@ test-binder-hle:
 
 test-hle-binding:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -ffunction-sections -fdata-sections $(GC_LDFLAGS) -I. -Iruntime -o build/test/test_hle_binding tests/test_hle_binding.c runtime/dispatch.c runtime/ui_backend.c
+	$(CC) -std=c11 -D_GNU_SOURCE $(TRACE_OFF) -Wall -Wextra -Werror -I. -Iruntime -o build/test/test_hle_binding tests/test_hle_binding.c runtime/dispatch.c runtime/ui_backend.c
 	build/test/test_hle_binding
 
 test-nvn-program-bind:

@@ -484,11 +484,33 @@ static void time_steady_clock(Service *s, IpcReq *req, IpcResp *resp) {
     }
 }
 
+// t as calendar time, in the host's zone or UTC, with the zone's short name and offset from UTC in seconds
+static bool calendar_time(time_t t, bool local, struct tm *out, char zone[8], int32_t *offset) {
+    snprintf(zone, 8, "UTC");
+    *offset = 0;
+#ifdef _WIN32
+    if ((local ? localtime_s(out, &t) : gmtime_s(out, &t)) != 0) return false;
+    if (local) {  // (Windows has only long zone names: "+0530", as zones without a short name have elsewhere)
+        struct tm utc = *out;
+        *offset = (int32_t)(_mkgmtime(&utc) - t);
+        int m = abs(*offset) / 60;
+        if (m) snprintf(zone, 8, "%c%02d%02d", *offset < 0 ? '-' : '+', m / 60 % 100, m % 60);
+    }
+#else
+    if (!(local ? localtime_r(&t, out) : gmtime_r(&t, out))) return false;
+    if (local) {
+        if (out->tm_zone) snprintf(zone, 8, "%s", out->tm_zone);
+        *offset = (int32_t)out->tm_gmtoff;
+    }
+#endif
+    return true;
+}
+
 static void fill_calendar_reply(IpcResp *resp, int64_t posix_time, bool use_local) {
-    time_t t = (time_t)posix_time;
-    struct tm tm_buf;
-    struct tm *tm_ptr = use_local ? localtime_r(&t, &tm_buf) : gmtime_r(&t, &tm_buf);
-    if (!tm_ptr) {
+    struct tm tm_buf, *tm_ptr = &tm_buf;
+    char zone[8];
+    int32_t offset;
+    if (!calendar_time((time_t)posix_time, use_local, tm_ptr, zone, &offset)) {
         resp->result = MAKE_RESULT(116, 102);
         return;
     }
@@ -503,10 +525,9 @@ static void fill_calendar_reply(IpcResp *resp, int64_t posix_time, bool use_loca
     // CalendarAdditionalInfo (0x18 bytes at offset 8): tm_wday(u32), tm_yday(u32), tz_name[8], is_dst(u32), utc_offset(s32)
     OUT(uint32_t, 8) = (uint32_t)tm_ptr->tm_wday;
     OUT(uint32_t, 12) = (uint32_t)tm_ptr->tm_yday;
-    const char *tz = (use_local && tm_ptr->tm_zone) ? tm_ptr->tm_zone : "UTC";
-    snprintf((char *)resp->data + 16, 8, "%s", tz);
+    memcpy(resp->data + 16, zone, 8);
     OUT(uint32_t, 24) = (uint32_t)(tm_ptr->tm_isdst > 0 ? 1 : 0);
-    OUT(int32_t, 28) = use_local ? (int32_t)tm_ptr->tm_gmtoff : 0;
+    OUT(int32_t, 28) = offset;
     resp_size(resp, 0x20);
 }
 

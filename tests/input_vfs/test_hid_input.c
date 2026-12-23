@@ -23,9 +23,6 @@ extern int hid_inject_fullkey_state(uint64_t id, uint64_t sample, uint64_t now_m
 extern void hid_shmem_on_map(KSharedMem *s);
 extern void input_handle_event(const SDL_Event *e);
 
-extern const HleImplEntry __start_hle_impls[];
-extern const HleImplEntry __stop_hle_impls[];
-
 #define HID_INVALID_CMD MAKE_RESULT(2, 6001)
 #define HID_SHMEM_SIZE  0x40000u
 #define HID_NPAD_BASE   0x9a00u

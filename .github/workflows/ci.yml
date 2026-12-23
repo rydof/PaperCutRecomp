@@ -65,8 +65,18 @@ jobs:
             mingw-w64-ucrt-x86_64-python-pip
       - name: Build papercut
         run: mingw32-make -j$(nproc) papercut
-      - name: Run portable host unit tests
-        run: python3 scripts/run_tests.py --suite core_hle,gfx_audio,input_vfs
+      - name: Test that game imports bind to the runtime
+        run: mingw32-make test-hle-binding
+      # (the C suites need fork and mmap; the recompiler's tests run here)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run toolchain tests
+        shell: pwsh
+        run: |
+          $env:PATH += ";C:\msys64\ucrt64\bin"
+          python -m pip install -r requirements-tools.txt
+          python scripts/run_tests.py --suite toolchain
 
   macos:
     runs-on: macos-15
@@ -78,5 +88,7 @@ jobs:
           curl -fsSL -o "$(brew --prefix)/include/vk_mem_alloc.h" https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/v3.2.1/include/vk_mem_alloc.h
       - name: Build papercut
         run: make -j$(sysctl -n hw.ncpu) papercut
+      - name: Test that game imports bind to the runtime
+        run: make test-hle-binding
       - name: Run portable host unit tests
         run: python3 scripts/run_tests.py --suite core_hle,gfx_audio,input_vfs

@@ -44,13 +44,14 @@ static float u2f32(uint32_t u) {
     return f;
 }
 
-static uint64_t f2u64(double d) {
+// (the double helpers: only for the simd.h tests, which ARM hosts leave out)
+__attribute__((unused)) static uint64_t f2u64(double d) {
     uint64_t u;
     memcpy(&u, &d, sizeof u);
     return u;
 }
 
-static double u2f64(uint64_t u) {
+__attribute__((unused)) static double u2f64(uint64_t u) {
     double d;
     memcpy(&d, &u, sizeof d);
     return d;
@@ -433,7 +434,9 @@ PC_TEST(core_hle, simd_portable_fp_nan_fma_helpers) {
     PC_EQ_HEX(rt_fcmp_s(&c, 3.0f, 2.0f), 0x20000000ull, "fcmp gt -> C");
     PC_EQ_HEX(rt_fcmp_s(&c, u2f32(0x7FC00001u), 2.0f), 0x30000000ull, "fcmp unordered -> C+V");
 
+#ifndef __aarch64__  // (cpu.h leaves simd.h out there)
     rt_fpcr_write(&c, 0);
+#endif
 }
 
 typedef struct {

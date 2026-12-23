@@ -17,6 +17,9 @@
 #include "runtime/rt.h"
 #include "tests/harness/pc_test.h"
 
+// (kernel.c refers to it weakly, which the macOS linker still wants defined)
+const char *loader_symbol_at(uint64_t addr, uint64_t *offset) { (void)addr; (void)offset; return NULL; }
+
 /* Horizon SVC result codes (mirrored from runtime/kernel.c) */
 #define R_OK_SVC          0x0000u
 #define R_OUT_OF_RESOURCE 0xD001u
@@ -821,6 +824,86 @@ PC_TEST_FORK(core_hle, kernel_set_thread_activity_and_context3) {
     munmap(ctx_page, 0x1000);
     kernel_stop_threads(NULL);
     kernel_reset();
+}
+
+/* SetThreadActivity on a thread that sleeps in the kernel, or is on its way there: the garbage collector pauses every
+   thread like this, and one that never counted as paused stopped the game for good */
+typedef struct {
+    _Atomic int entered, paused;
+    uint32_t handle;          /* the event waited for, or the thread to pause */
+    uint32_t mutex, key;
+} PauseTestState;
+
+static void pause_sync_waiter_entry(Cpu *c) {
+    PauseTestState *ps = (PauseTestState *)(uintptr_t)c->x[0];
+    uint32_t h = ps->mutex;   /* (the event's handle) */
+    atomic_store(&ps->entered, 1);
+    c->x[1] = (uint64_t)(uintptr_t)&h;
+    c->x[2] = 1;
+    c->x[3] = ~0ull;
+    rt_svc(c, 0x18, 0);       /* WaitSynchronization, forever */
+}
+static void pause_condvar_waiter_entry(Cpu *c) {
+    PauseTestState *ps = (PauseTestState *)(uintptr_t)c->x[0];
+    atomic_store(&ps->entered, 1);
+    c->x[0] = (uint64_t)(uintptr_t)&ps->mutex;
+    c->x[1] = (uint64_t)(uintptr_t)&ps->key;
+    c->x[2] = 0;
+    c->x[3] = ~0ull;
+    rt_svc(c, 0x1C, 0);       /* WaitProcessWideKeyAtomic, forever */
+}
+static void pause_controller_entry(Cpu *c) {
+    PauseTestState *ps = (PauseTestState *)(uintptr_t)c->x[0];
+    Cpu s = {0};
+    s.x[0] = ps->handle;
+    s.x[1] = 1;
+    rt_svc(&s, 0x32, 0);
+    atomic_store(&ps->paused, s.x[0] == R_OK_SVC ? 1 : -1);
+}
+static bool pause_wait_for(_Atomic int *v) {
+    for (int i = 0; i < 4000 && !atomic_load(v); i++) usleep(500);
+    return atomic_load(v) == 1;
+}
+
+PC_TEST_FORK(core_hle, pause_returns_for_a_thread_in_wait_synchronization) {
+    PC_ASSERT(ensure_tls_mapped(), "mmap TLS_BASE");
+    kernel_reset();
+    kernel_init();
+    static PauseTestState ps;
+    Cpu e = {0};
+    rt_svc(&e, 0x45, 0);      /* CreateEvent: never signaled */
+    ps.mutex = (uint32_t)e.x[2];
+    KThread *t = kernel_create_main_thread((uint64_t)(uintptr_t)pause_sync_waiter_entry, 0x10000, 44);
+    ps.handle = t->handle;
+    kernel_run_main(t, (uint64_t)(uintptr_t)&ps, 0, 0, 0, 0);
+    bool in_wait = false;
+    for (int i = 0; i < 2000 && !in_wait; i++) { usleep(500); klock(); in_wait = t->in_sync_wait; kunlock(); }
+    PC_ASSERT(in_wait, "target sleeps in WaitSynchronization");
+    KThread *ctrl = kernel_create_main_thread((uint64_t)(uintptr_t)pause_controller_entry, 0x10000, 20);
+    kernel_run_main(ctrl, (uint64_t)(uintptr_t)&ps, 0, 0, 0, 0);
+    PC_ASSERT(pause_wait_for(&ps.paused), "SetThreadActivity returned");
+    klock();
+    bool still = t->in_sync_wait && !t->finished;
+    kunlock();
+    PC_ASSERT(still, "the wait itself goes on");
+}
+
+PC_TEST_FORK(core_hle, pause_counts_a_thread_that_enters_a_wait_after_the_request) {
+    PC_ASSERT(ensure_tls_mapped(), "mmap TLS_BASE");
+    kernel_reset();
+    kernel_init();
+    static PauseTestState ps;
+    KThread *t = kernel_create_main_thread((uint64_t)(uintptr_t)pause_condvar_waiter_entry, 0x10000, 44);
+    klock();                  /* the target gets past the SVC's own pause point and stops at the kernel's lock */
+    kernel_run_main(t, (uint64_t)(uintptr_t)&ps, 0, 0, 0, 0);
+    PC_ASSERT(pause_wait_for(&ps.entered), "target runs");
+    usleep(100000);
+    PC_ASSERT(t->wait_kind == WAIT_NONE, "not waiting yet");
+    t->pause_requested = true;  /* what SetThreadActivity leaves when it takes the lock first, before it waits */
+    kunlock();
+    bool paused = false;
+    for (int i = 0; i < 4000 && !paused; i++) { usleep(500); klock(); paused = t->paused; kunlock(); }
+    PC_ASSERT(paused, "the target counts as paused in its wait");
 }
 
 /* GetInfo (0x29) IDs 0-28 + unknown + virtual time */

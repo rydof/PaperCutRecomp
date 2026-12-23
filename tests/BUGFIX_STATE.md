@@ -1,9 +1,7 @@
-# BUGFIX RESUME STATE
+# Bug fix checklist
 
-NEXT_BUG: NONE
-LAST_RUN: 2026-12-20 BUG-DLC-005 fixed
+All 51 tracked bugs are fixed (last update: 2026-12-23). See [Bugs and gaps](BUGS_AND_GAPS.md) for details and regression tests.
 
-## Checklist (47)
 - [x] BUG-CORE-001 atomic ldxp/stxp pairs
 - [x] BUG-CORE-002 clear exclusive monitor on failed stxp
 - [x] BUG-CORE-003 2MiB heap size alignment
@@ -23,11 +21,15 @@ LAST_RUN: 2026-12-20 BUG-DLC-005 fixed
 - [x] BUG-CORE-017 nvmap overflow reports error
 - [x] BUG-CORE-018 vi:u/vi:s delegate to vi:m implementation
 - [x] BUG-CORE-019 binder QUEUE_BUFFER returns 0
+- [x] BUG-CORE-020 thread pause returns for a sleeping thread
 - [x] BUG-GFX-001 tegra level shift clamp
 - [x] BUG-GFX-002 unknown format fallback bpb=0
 - [x] BUG-GFX-003 maxwell min blob size check
 - [x] BUG-GFX-004 window native handle/packaged layout getters
 - [x] BUG-GFX-005 negative texture index guard
+- [x] BUG-GFX-006 pool record outlives its textures
+- [x] BUG-GFX-007 queued finalize spares a texture initialized again
+- [x] BUG-GFX-008 frame fence no longer reported early
 - [x] BUG-AUDIO-001 pump skips stopped output
 - [x] BUG-AUDIO-002 append overflow returns error
 - [x] BUG-AUDIO-003 flush releases and signals buffers

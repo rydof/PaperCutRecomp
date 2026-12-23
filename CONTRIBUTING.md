@@ -1,91 +1,56 @@
-# Contributing to Paper Cut Recomp
+# Contributing
 
-Thanks for wanting to help! Bug reports, testing on different hardware and code
-contributions are all welcome.
+Bug reports, testing on different hardware, and code contributions are all welcome. This project is developed largely with AI assistance under human direction. Contributions are judged by whether they work, are tested, and follow the rules below, however they were written.
 
-> [!NOTE]
-> This project is developed mostly with AI (see the README). Contributions written by
-> hand, with AI assistance or anything in between are equally welcome — what matters is
-> that a change works, is tested, and follows the rules below.
+## No Nintendo files
 
-## The one hard rule: no Nintendo files
+Nothing owned by Nintendo may be committed or attached to an issue or pull request. This includes:
 
-Nothing owned by Nintendo may ever be committed or attached to an issue or pull request:
+- the game in any form, keys, and firmware;
+- extracted files (`extracted/`), generated code (`generated/`), and builds that contain it;
+- game assets of any kind, such as textures, models, shaders, music, text, fonts, or level files, even a single file for testing;
+- disassembly or decompilation output, and code, headers, or documentation copied from decompilation projects;
+- links to any of the above, and instructions for dumping or decrypting them.
 
-- no copies of the game in any form, no keys, no firmware;
-- no extracted game files (`extracted/`), no generated code (`generated/`), no fonts;
-- no game assets of any kind: textures, models, shaders, music, text, level files —
-  also not "just one file for testing";
-- no links to any of these, and no instructions for dumping or decrypting them;
-- no code, headers or documentation copied from decompilation projects. Paper Cut's
-  code is written from what we find in our own copy of the game, and the game's code is
-  only ever recompiled on the player's machine.
-
-Pull requests that include Nintendo files can't be merged and will be closed.
-Screenshots and short clips of the game in bug reports are fine, and so are your own
-save files, zipped and attached to the issue — but not committed.
-
-## Which branch to work on
-
-- **`test`** is where development happens. It has every change that is implemented and
-  being tested, ahead of the latest release.
-- **`main`** only moves for a release.
-- **Base your work on `test` and open pull requests against `test`.**
-
-Before you start, read [Status](docs/STATUS.md): it says what is done, in progress and
-planned.
-
-## Read the FAQ before opening an issue
-
-The [FAQ](docs/FAQ.md) answers the common questions and lists the known blockers. An
-issue about something it already covers is closed right away, with a comment that says
-why and links the entry.
+Pull requests that include such files are closed. Screenshots, short clips, and your own save files are fine in bug reports, but saves must not be committed.
 
 ## Reporting bugs
 
-Open a GitHub issue with:
+Read the [FAQ](docs/FAQ.md) and the known issues in [Status](docs/STATUS.md) first. Then open a GitHub issue with:
 
-- your platform (Linux / Windows / macOS), hardware (CPU, GPU) and window size;
-- the Paper Cut commit you built and your platform/toolchain;
-- the exact command, output, and expected result;
-- the relevant log lines (`[hle]`, `[kernel]`, `[nvn]`, or guest-fault lines) or `probe.py` JSON output.
+- your operating system, CPU, GPU, and GPU driver version;
+- the release version or commit;
+- your render scale, upscaler, and window size;
+- what you did, what you expected, and what happened, with a screenshot for visual problems;
+- the log, or the JSON report from `probe.py` for startup problems.
 
-Do **not** attach game files, keys, generated code or a decrypted NSP.
+## Submitting changes
 
-## Building
+- Base your work on the `test` branch and open pull requests against it. `main` moves only for releases.
+- Keep each pull request to one change.
+- Add a regression test for each bug fix.
+- State what you tested: the build, the test suites, and any live run.
+- Fix the generator, the site table, or the patches rather than editing `generated/`.
+- Maintainers merge pull requests; do not push to `main` or `test` directly.
 
-See [Linux](docs/linux.md), [Windows](docs/BUILD-windows.md), and [macOS](docs/macos.md). Standard checks:
+Build instructions: [Linux](docs/linux.md), [Windows](docs/BUILD-windows.md), [macOS](docs/macos.md). Before you submit, run:
 
 ```sh
 make -j$(nproc) papercut
-make test
+./scripts/run_tests.sh
 python3 tools/status_bars.py --check
 ```
 
-`make gen` and `make pcgame` require your own local `extracted/exefs` directory.
+`make gen` and `make pcgame` need your own `extracted/exefs` folder.
 
-## Pull requests
+## Code and documentation
 
-- Keep each pull request to one change.
-- Say what you tested: build, `make test`, and live-run or `probe.py` results.
-- Update [Status](docs/STATUS.md) when a milestone or a part's evidence changes, and run `python3 tools/status_bars.py`.
-- Don't edit `generated/`; fix the generator, the site table or the patches instead.
-- Don't push to `main` or `test`; maintainers integrate pull requests.
-
-## Code and data rules
-
-- Never commit or upload Nintendo files, keys, firmware, game assets, extracted files,
-  generated game code, disassembly or decompilation output.
-- Preserve unrelated edits and the user's local game files, settings and saves.
-- Follow the nearest function's indentation, naming and error handling.
+- Follow the indentation, naming, and error handling of the surrounding code.
+- Preserve unrelated edits and the user's game files, settings, and saves.
 - Keep machine-specific paths and secrets out of commits.
-- When adapting an upstream component, verify its license, retain copyright/license
-  notices, and add a specific attribution in `docs/third-party.md`. Do not describe a
-  codebase as copied or inherited unless that code is actually present.
-- For player-facing text, keep the docs and the status page in step.
+- When adapting third-party code, check its license, keep its notices, and credit it in [Third-party code](docs/third-party.md).
+- When behavior changes, update the matching documents: [Status](docs/STATUS.md), [Changelog](CHANGELOG.md), [Stubs](STUBS.md), and [Bugs and gaps](tests/BUGS_AND_GAPS.md). After changing a percentage in Status, run `python3 tools/status_bars.py`.
 
 ## Copyright
 
-*Snipperclips* is © Nintendo / SFB Games. This is an unaffiliated fan project. Piracy is
-not supported in any way. Follow the copyright laws of your country; dumping a game you
-own for personal use is legal in some countries and not in others.
+*Snipperclips* is © Nintendo / SFB Games. Paper Cut Recomp is an unaffiliated fan project. Piracy is not supported. The legality of extracting a game you own varies by country; follow your local law.

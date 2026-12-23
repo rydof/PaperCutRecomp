@@ -47,7 +47,8 @@
         "-Iruntime",
         "-Iruntime/compat"
       ],
-      "ldflags": ["-lshaderc_shared", "-lm"],
+      "pkg_libs": ["shaderc"],
+      "ldflags": ["-lm"],
       "gc_sections": true
     },
     {
@@ -129,7 +130,8 @@
         "-Iruntime/compat",
         "-Iruntime/nvn/vulkan"
       ],
-      "ldflags": ["-lshaderc_shared", "-lz", "-lpthread", "-lm"],
+      "pkg_libs": ["shaderc"],
+      "ldflags": ["-lz", "-lpthread", "-lm"],
       "needs_vk_stub": true
     },
     {

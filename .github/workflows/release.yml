@@ -154,6 +154,8 @@ jobs:
           > **No Nintendo game files, keys, firmware, or generated game code are included.**
           > Supply your own legally obtained Snipperclips Plus v1.1.0 dump (\`exefs/\` and \`romfs/\`) in the Launcher on first run. Paper Cut uses the bundled \`pcgen\` + \`zig\` toolchain to lift and compile \`pcgame\` locally on your machine — no Python, Clang, or Make installation required.
 
+          **Supported version:** Snipperclips Plus v1.1.0 only (the base game with its update installed). Paper Cut translates that exact build of the game. Snipperclips Plus v1.0.0 (without the update) and the original *Snipperclips* have not been tested and are not expected to work.
+
           ### Downloads
           - **Linux (x86-64)**: \`PaperCut-${TAG}-x86_64.AppImage\` — Self-contained AppImage (\`chmod +x\` and run). Bundles \`papercut\`, \`pcgen\`, \`zig\`, \`gamelib-src\`, SDL3, and shaderc.
           - **Windows (x64)**: \`PaperCut-${TAG}-windows-x64.zip\` — Portable zip. Extract anywhere and run \`papercut.exe\`. Bundles \`pcgen\`, \`zig\`, \`gamelib-src\`, and required runtime DLLs.
@@ -175,14 +177,15 @@ jobs:
           > **Upgrading from \`v0.1.0\`–\`v0.2.3\`?** Open the **Game Files** tab in the Launcher and click **Generate & Build Game Code** once to rebuild your local \`pcgame\` library.
 
           ### Highlights
-          - **Full 60 fps gameplay (up to 4K60)** via NVN → Vulkan renderer with Maxwell-to-SPIR-V shader translation and persistent pipeline caching.
-          - **Upscaling & resolution scaling**: Render Scale (50%–200%), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, dynamic resolution, and FSR 3.1 / DLSS (when motion vectors are available, falling back to FSR 1).
+          - **Vulkan renderer** (NVN → Vulkan) with Maxwell-to-SPIR-V shader translation and persistent pipeline caching. The game targets 60 fps; the frame rate reached depends on the hardware and render scale.
+          - **Upscaling & resolution scaling**: Render Scale (50%–200%), AMD FSR 1 (EASU + RCAS), standalone RCAS sharpening, and dynamic resolution.
           - **SDL3 Audio (\`audout:u\`)** with output device selection and volume control.
           - **Controls & dynamic prompts**: Keyboard and gamepad support with interactive key remapping, automatic controller detection, and live paper-craft button/keycap icons (Keyboard, Xbox, PlayStation, Switch Pro, Joy-Con).
           - **Persistent saves & built-in Save Editor** in the Launcher, plus GPU selector and live \`perfmon\` HUD overlay.
 
           ### Known Issues
-          - Intel UHD 630 on Linux (Mesa ANV) currently hits \`vkWaitSemaphores: -4 (device lost)\` during startup.
+          - A complete playthrough has not been carried out yet. The full game is expected to be playable, based on the stages tested so far.
+          - Gameplay on Windows and macOS has not been recorded yet.
           EOF
           if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
             gh release upload "$TAG" * --repo "${{ github.repository }}" --clobber

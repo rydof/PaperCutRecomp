@@ -3,6 +3,7 @@
   "helpers": [
     {
       "name": "probe_scenario",
+      "posix_only": true,
       "out": "build/test/probe_scenario",
       "sources": ["tests/probe_scenario.c", "runtime/trace.c"],
       "cflags": ["-std=c11", "-D_GNU_SOURCE", "-Wall", "-Wextra", "-Werror", "-I.", "-Iruntime"]
@@ -20,6 +21,7 @@
     "tools.test_repo_safety",
     "tools.test_status_bars",
     "tools.test_flags_regs",
-    "tools.test_analyze_compare"
+    "tools.test_analyze_compare",
+    "tools.test_run_tests"
   ]
 }

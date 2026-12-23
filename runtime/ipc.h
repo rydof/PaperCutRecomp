@@ -92,3 +92,13 @@ typedef struct { const char *name; ServiceHandler handler; } ServiceDef;
     __attribute__((used, section(SERVICE_SECTION))) static const ServiceDef                 \
         HLE_CAT(svc_def_, __LINE__) = {sname, fn};                                          \
     static void fn(Service *s, IpcReq *req, IpcResp *resp)
+
+// All SERVICE entries of the program: [start, stop), which may hold entries without a name.
+#ifdef __APPLE__
+extern const ServiceDef __start_services[] __asm__("section$start$__DATA$__services");
+extern const ServiceDef __stop_services[] __asm__("section$end$__DATA$__services");
+#elif defined(__linux__)
+extern const ServiceDef __start_services[], __stop_services[];  // (ELF: defined by the linker)
+#else
+extern const ServiceDef __start_services[1], __stop_services[1];
+#endif

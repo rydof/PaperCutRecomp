@@ -5,7 +5,16 @@
 #include <stdlib.h>
 
 #include "runtime/hle.h"
+#include "runtime/platform.h"  // (setenv on Windows)
+#include "runtime/kernel.h"
 #include "runtime/rt.h"
+
+// What the rest of dispatch.c calls: not reached here, but the Windows and macOS linkers want it defined.
+void rt_fatal_trace(void) { abort(); }
+void rt_thread_pause_point(void) {}
+KThread *kernel_current_thread(void) { return NULL; }
+bool kernel_guest_readable(uint64_t addr, uint64_t len) { (void)addr; (void)len; return false; }
+const char *loader_symbol_at(uint64_t addr, uint64_t *offset) { (void)addr; (void)offset; return NULL; }
 
 // Local entries stand in for runtime/nvn/nvn_boot.c so this test covers the lookup gate alone.
 HLE_FUNC("nvnBootstrapLoader", test_bootstrap_loader) { (void)c; }

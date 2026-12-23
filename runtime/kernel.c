@@ -386,6 +386,13 @@ static void core_move(KThread *t, int core) {
 static bool kwait(int64_t timeout_ns, const struct timespec *ts) {
     KCond *cv = t_cur ? &t_cur->cond : &g_nothread_cond;
     KThread *t = t_cur;
+    // Asked to pause since it last passed a pause point (svcSetThreadActivity): asleep here it is stopped, and it parks
+    // before it runs guest code again (rt_svc). Not said, the thread that paused it waited for as long as this wait
+    // lasts, often for good: the garbage collector pauses every thread that way, and the game hung while a stage loaded.
+    if (t && t->pause_requested && !t->paused) {
+        t->paused = true;
+        if (t->pause_waiter) { wake(t->pause_waiter); t->pause_waiter = NULL; }
+    }
     bool held = t && t->core_held >= 0;
     if (held) core_release(t);  // (lock order: g_klock, then a core's m; core_acquire never runs under g_klock)
     bool r;

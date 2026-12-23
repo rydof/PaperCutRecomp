@@ -16,6 +16,7 @@
 #include <sys/syscall.h>
 #endif
 #include <time.h>
+#include "overlap.h"
 #include "compat/ui_layout.h"
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -768,7 +769,10 @@ uint64_t renderer_fence_seq(void) {
 // queued and a fence already reached is never deferred. What the game writes meanwhile is its next frame's data, which
 // a game built to overlap on the console double-buffers; constant buffers are copied at translation. The render
 // targets the CPU reads back (readback_schedule) arrive a frame later, except a one-off one (a photo): a wait on its
-// submission is never deferred. PAPERCUT_GPU_OVERLAP=0: off (the wait on the frame's own fence, as before).
+// submission is never deferred.
+// Off by default here (overlap.h): Snipperclips does not double-buffer its sprites' vertices. It rewrites them as soon as
+// its fence is done, and the GPU reads them in place: with the overlap ~1 small fetch in 10 changed under the GPU
+// (torn letters, a striped pencil eraser, faces missing), without it none of 810,000. PAPERCUT_GPU_OVERLAP=1: on.
 static int gsnap_mode(void);
 // (device.c, before any translation) the translator's switches that depend on the device: global memory in two bindings
 // where one binding of the whole heap is past maxStorageBufferRange (Mali-G610: 2 GB, the heap 3.25 GB), and read-only
@@ -826,8 +830,8 @@ void vk_translator_setup(void) {
 static bool gpu_overlap(void) {
     static int on = -1;
     if (on < 0) {
-        on = !getenv("PAPERCUT_GPU_OVERLAP") || atoi(getenv("PAPERCUT_GPU_OVERLAP"));
-        LOG("[vk] GPU overlap %s (the game's frame fence waited one frame late; PAPERCUT_GPU_OVERLAP=0: off)\n", on ? "on" : "off");
+        on = gpu_overlap_wanted(getenv("PAPERCUT_GPU_OVERLAP"));
+        LOG("[vk] GPU overlap %s (the game's frame fence waited one frame late; PAPERCUT_GPU_OVERLAP=0/1: off / on)\n", on ? "on" : "off");
     }
     return on;
 }
@@ -6581,7 +6585,7 @@ static bool gw_ubo_direct(uint64_t addr, uint64_t size, VkDescriptorBufferInfo *
 // as on the Switch, whose GPU also reads them in place: it keeps them apart and waits on its fences before it
 // reuses them, and those fences come back once our GPU is done. What stays a copy: ranges UpdateUniformBuffer writes
 // inside a list (uubt: draws before the update must not see it).
-// Not with the GPU overlap (gpu_overlap, the default): its fence waits come one frame late, so the game rewrites
+// Not with the GPU overlap (gpu_overlap, off by default): its fence waits come one frame late, so the game rewrites
 // constants the GPU has yet to read, which it can only do while they are copied. In place under it, the world turned
 // magenta or white and textures flickered (#332: Vega 7 RADV with the recorder off every time, an RTX 3060 1 boot in 3).
 // The overlap is worth more than the in-place reads (4 cores, 720p: in place without it 112 / 90 / 110 fps at the
@@ -12899,9 +12903,8 @@ void backend_execute(uint64_t handle) {
             }
             if (best) {
                 LOG("[vk] capturing render target #%llu tex %ux%u backend %ux%u at frame %llu to %s\n",
-                    (unsigned long long)best->debug_id, (unsigned long long)best->width, (unsigned long long)best->height,
-                    (unsigned long long)bestb->width, (unsigned long long)bestb->height, (unsigned long long)vk_frame_counter(),
-                    shot);
+                    (unsigned long long)best->debug_id, best->width, best->height, bestb->width, bestb->height,
+                    (unsigned long long)vk_frame_counter(), shot);
                 renderer_save_texture_tex(bestb, shot);
                 done = true;
             }
