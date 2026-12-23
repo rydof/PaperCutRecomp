@@ -35,11 +35,11 @@ Values are medians. The slowest frame in each two-second interval typically took
 
 ## Progress
 
-Each percentage reflects how much of a work area has been shown to work, not lines of code or number of tests. Areas count toward the overall figure by the share in their heading, and rows by their weight: x1 supporting, x2 important, x3 essential.
+Each percentage is an estimate of how much of a work area has been shown to work, not lines of code or number of tests. Areas count toward the overall figure by the share in their heading, and rows by their weight: x1 supporting, x2 important, x3 essential.
 
 ✅ verified · 🔧 in progress · 🗺️ planned · ⛔ blocked
 
-### Recompiler and game code (30%)
+### Recompiler and game code (20%)
 
 | | Work area | Progress | Weight | Evidence |
 |---|---|---|---|---|
@@ -49,17 +49,17 @@ Each percentage reflects how much of a work area has been shown to work, not lin
 | ✅ | **Generated game library** | ![100%](media/progress/100.svg) | x2 | Compiles, loads, and runs on Linux. CI has no game files, so it does not build the library on any platform |
 | ✅ | **Instruction coverage** | ![100%](media/progress/100.svg) | x2 | No unsupported instructions. The 161 `rt_udf` sites are 118 data or padding words and 43 intentional guest traps |
 
-### Runtime foundation (25%)
+### Runtime foundation (18%)
 
 | | Work area | Progress | Weight | Evidence |
 |---|---|---|---|---|
-| 🔧 | **Kernel and SVC** | ![95%](media/progress/95.svg) | x3 | Threads, synchronization, TLS, memory, and virtual time run full gameplay. Thread pausing no longer waits forever for a sleeping thread |
+| 🔧 | **Kernel and SVC** | ![95%](media/progress/95.svg) | x3 | Threads, synchronization, TLS, memory, and virtual time work in the stages tested. Thread pausing no longer waits forever for a sleeping thread |
 | 🔧 | **IPC** | ![95%](media/progress/95.svg) | x3 | HIPC and domain sessions serve all services the game uses; malformed requests, bounds, and session lifetimes are tested |
 | 🔧 | **Loader and dispatch** | ![95%](media/progress/95.svg) | x3 | All seven modules load, relocate, and dispatch through a per-thread cache |
 | 🔧 | **Host import support** | ![85%](media/progress/85.svg) | x2 | Every import needed to boot and play is resolved; unused imports remain [stubs](../STUBS.md) |
 | ✅ | **Game-library boundary** | ![100%](media/progress/100.svg) | x2 | The library ABI is versioned and checked on load; verified with the Linux library |
 
-### Horizon services (20%)
+### Horizon services (14%)
 
 | | Work area | Progress | Weight | Evidence |
 |---|---|---|---|---|
@@ -70,7 +70,7 @@ Each percentage reflects how much of a work area has been shown to work, not lin
 | 🔧 | **Applet lifecycle** | ![90%](media/progress/90.svg) | x1 | The applet proxy supports boot, play, and controller pairing; storage bounds and unknown commands are tested |
 | 🔧 | **Time and settings** | ![95%](media/progress/95.svg) | x1 | Clock, time zone, language, region, and firmware queries, plus the network services the game opens at boot, are tested |
 
-### Graphics (NVN → Vulkan) (15%)
+### Graphics (NVN → Vulkan) (11%)
 
 | | Work area | Progress | Weight | Evidence |
 |---|---|---|---|---|
@@ -79,14 +79,26 @@ Each percentage reflects how much of a work area has been shown to work, not lin
 | 🔧 | **Shader translation** | ![90%](media/progress/90.svg) | x2 | The game's Maxwell shaders translate to SPIR-V; pipelines are cached on disk |
 | ✅ | **First presented frame** | ![100%](media/progress/100.svg) | x2 | Verified at 1920×1080 and 3840×2160 |
 
-### Boot and interaction (10%)
+### Boot and interaction (7%)
 
 | | Work area | Progress | Weight | Evidence |
 |---|---|---|---|---|
 | ✅ | **SDK startup** | ![100%](media/progress/100.svg) | x3 | The SDK startup sequence completes |
 | ✅ | **Unity startup** | ![100%](media/progress/100.svg) | x3 | Unity 5.5.0p1 starts its files, input, audio, and renderer |
 | ✅ | **Title screen** | ![100%](media/progress/100.svg) | x2 | Renders and responds to input |
-| ✅ | **Playable level** | ![100%](media/progress/100.svg) | x2 | Selected stages load, respond to input, and save on Linux with NVIDIA and Intel GPUs; a complete playthrough is outstanding |
+| ✅ | **First playable stage** | ![100%](media/progress/100.svg) | x2 | A stage loads, responds to input, and saves on Linux with NVIDIA and Intel GPUs |
+
+### Verified gameplay (30%)
+
+These rows count only what has been observed in the running game. The areas above can be nearly complete while this one is not.
+
+| | Work area | Progress | Weight | Evidence |
+|---|---|---|---|---|
+| 🔧 | **Full playthrough on Linux** | ![10%](media/progress/10.svg) | x3 | Selected early stages load and respond to input. Finishing a stage and reloading the save, later stages, and the ending are unverified |
+| 🔧 | **Multiplayer** | ![10%](media/progress/10.svg) | x2 | Player selection opens; no full Party or Blitz match has been played |
+| 🔧 | **Steady 60 fps** | ![60%](media/progress/60.svg) | x2 | About 56 fps at 1080p on a Quadro T1000 and 45 fps on a UHD 630, with short stutters; see [Performance](#performance) |
+| 🗺️ | **Gameplay on Windows** | ![0%](media/progress/0.svg) | x2 | Not recorded |
+| 🗺️ | **Gameplay on macOS** | ![0%](media/progress/0.svg) | x2 | Not recorded |
 
 ## Milestones
 

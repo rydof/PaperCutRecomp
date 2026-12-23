@@ -16,6 +16,8 @@ Paper Cut translates the game's AArch64 executables into C, compiles them into a
 
 ![Overall milestone progress](docs/media/progress/overall.svg)
 
+The bar is an estimate that combines finished components with gameplay verified in the running game. Most components are done; most of the gameplay still has to be verified.
+
 Snipperclips Plus v1.1.0 boots, plays, and saves on Linux, which is the primary development platform. Based on the stages tested so far, the full game is expected to be playable, but a complete playthrough has not been carried out yet. Windows and macOS packages are published with each release, but gameplay on those two platforms has not been recorded in the project's evidence log yet.
 
 [Status](docs/STATUS.md) lists the milestones, known issues, and the evidence behind each claim.
