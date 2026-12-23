@@ -1248,6 +1248,22 @@ PC_TEST(core_hle, time_u_service_contracts) {
         memcpy(&year101, p101.data, 2);
         PC_EQ_INT(year101, 2023, "2023 from epoch 1700000000");
 
+        // ... in a zone away from UTC: its name, offset and local hour
+        const char *old_tz = getenv("TZ");
+        char *saved_tz = old_tz ? strdup(old_tz) : NULL;
+        setenv("TZ", "IST-5:30", 1);
+        tzset();
+        IpcResp pz = {0};
+        tz->handler(tz, &r101, &pz);
+        if (saved_tz) setenv("TZ", saved_tz, 1); else unsetenv("TZ");
+        tzset();
+        free(saved_tz);
+        int32_t utc_offset = 0;
+        memcpy(&utc_offset, pz.data + 28, 4);
+        PC_EQ_INT(utc_offset, 19800, "offset of UTC+5:30");
+        PC_EQ_INT(pz.data[4], 3, "22:13 UTC is 03:43 there");
+        PC_ASSERT(strcmp((const char *)pz.data + 16, "IST") == 0, "zone name");
+
         // Invalid/OOB input to ToPosixTimeWithMyRule
         uint8_t bad_cal[8] = {0};
         IpcReq r101_bad = {.cmd = 101, .data = bad_cal, .data_size = 2};

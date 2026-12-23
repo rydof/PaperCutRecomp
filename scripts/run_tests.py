@@ -10,6 +10,7 @@ from functools import lru_cache
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shlex
 import signal
@@ -96,6 +97,15 @@ def _gc_flags() -> list[str]:
     return ["-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections"]
 
 
+def _arch_flags() -> list[str]:
+    # The Makefile's baseline: 16-byte atomics compile to cmpxchg16b instead of calls into libatomic.
+    return ["-march=x86-64-v2"] if platform.machine() in {"x86_64", "AMD64"} else []
+
+
+# Libraries whose pkg-config file some systems lack, as in the Makefile.
+_PKG_LIBS_FALLBACK = {"shaderc": ("-lshaderc_shared",)}
+
+
 def _choose_compiler(entry: dict) -> str:
     if entry.get("compiler"):
         return str(entry["compiler"])
@@ -107,7 +117,7 @@ def _choose_compiler(entry: dict) -> str:
 
 def _build_compile_cmd(entry: dict, out_bin: Path) -> tuple[str, list[str], list[str]]:
     compiler = _choose_compiler(entry)
-    cflags = list(entry.get("cflags", []))
+    cflags = _arch_flags() + list(entry.get("cflags", []))
     for pkg in entry.get("pkg_cflags", []):
         cflags.extend(_pkg_config("--cflags", pkg))
     if entry.get("needs_vk_stub"):
@@ -117,7 +127,7 @@ def _build_compile_cmd(entry: dict, out_bin: Path) -> tuple[str, list[str], list
     if entry.get("gc_sections"):
         link_flags.extend(_gc_flags())
     for pkg in entry.get("pkg_libs", []):
-        link_flags.extend(_pkg_config("--libs", pkg))
+        link_flags.extend(_pkg_config("--libs", pkg) or _PKG_LIBS_FALLBACK.get(pkg, ()))
     link_flags.extend(entry.get("ldflags", []))
 
     sources = [str(s) for s in entry.get("sources", [])]

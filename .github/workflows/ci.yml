@@ -65,8 +65,16 @@ jobs:
             mingw-w64-ucrt-x86_64-python-pip
       - name: Build papercut
         run: mingw32-make -j$(nproc) papercut
-      - name: Run portable host unit tests
-        run: python3 scripts/run_tests.py --suite core_hle,gfx_audio,input_vfs
+      # (the C suites need fork and mmap; the recompiler's tests run here)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run toolchain tests
+        shell: pwsh
+        run: |
+          $env:PATH += ";C:\msys64\ucrt64\bin"
+          python -m pip install -r requirements-tools.txt
+          python scripts/run_tests.py --suite toolchain
 
   macos:
     runs-on: macos-15
