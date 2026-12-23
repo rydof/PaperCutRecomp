@@ -65,7 +65,7 @@ To skip the launcher, use `make run`. To run the automated tests, use `./scripts
 | [Game files](docs/game-files.md) | Supported version, expected folder layout, and data-safety rules |
 | [Bugs and gaps](tests/BUGS_AND_GAPS.md) | Runtime bugs found so far and the regression test for each |
 | [Stubs](STUBS.md) | Functions that are not implemented |
-| [Boot probe](PROBE.md) | Automated boot diagnostics |
+| [Boot probe](docs/development/PROBE.md) | Automated boot diagnostics |
 | [Changelog](CHANGELOG.md) | Changes by release |
 | [Contributing](CONTRIBUTING.md) | How to report bugs and submit changes |
 
