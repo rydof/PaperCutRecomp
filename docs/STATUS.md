@@ -4,6 +4,8 @@
 
 **Target:** Snipperclips Plus v1.1.0 (`01008E20047DC000` + update `01008E20047DC800`), `main` build ID `93a98177f8bc854f90a34b2947fddaf2`.
 
+This is the only supported version, because the project translates that exact build of the game. Snipperclips Plus v1.0.0 (without the update) and the original *Snipperclips* have not been tested and are not expected to work.
+
 The game boots, plays, and saves on Linux. Testing so far covers the menus and a selection of early stages. The full game is expected to be playable, but this is an assumption until a complete playthrough confirms it. The game has been run on an NVIDIA Quadro T1000 Mobile and an Intel UHD 630. Windows and macOS packages are published with each release, but gameplay on them has not been recorded here yet.
 
 Automated tests on the Linux development machine: 299 pass with local game files; 295 pass and 4 are skipped without them. CI passes on Linux, Windows, and macOS. Windows runs the import binding test and the recompiler's tests only, because the C suites need `fork` and `mmap`.
@@ -28,7 +30,6 @@ Values are medians. The slowest frame in each two-second interval typically took
 | Full playthrough | Not yet carried out. Later stages, stage completion across all worlds, and the ending are untested. |
 | Windows and macOS gameplay | Not recorded. |
 | Multiplayer matches | Player selection opens, but a full Party or Blitz match, which needs at least two controllers, has not been verified. |
-| Other game versions | Snipperclips Plus v1.0.0 and the original *Snipperclips* have not been measured and are not supported. |
 
 [Bugs and gaps](../tests/BUGS_AND_GAPS.md) lists the bugs fixed so far. [Stubs](../STUBS.md) lists functions that are not implemented.
 
