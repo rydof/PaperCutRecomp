@@ -44,13 +44,14 @@ static float u2f32(uint32_t u) {
     return f;
 }
 
-static uint64_t f2u64(double d) {
+// (the double helpers: only for the simd.h tests, which ARM hosts leave out)
+__attribute__((unused)) static uint64_t f2u64(double d) {
     uint64_t u;
     memcpy(&u, &d, sizeof u);
     return u;
 }
 
-static double u2f64(uint64_t u) {
+__attribute__((unused)) static double u2f64(uint64_t u) {
     double d;
     memcpy(&d, &u, sizeof d);
     return d;

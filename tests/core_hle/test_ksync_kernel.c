@@ -17,6 +17,9 @@
 #include "runtime/rt.h"
 #include "tests/harness/pc_test.h"
 
+// (kernel.c refers to it weakly, which the macOS linker still wants defined)
+const char *loader_symbol_at(uint64_t addr, uint64_t *offset) { (void)addr; (void)offset; return NULL; }
+
 /* Horizon SVC result codes (mirrored from runtime/kernel.c) */
 #define R_OK_SVC          0x0000u
 #define R_OUT_OF_RESOURCE 0xD001u
