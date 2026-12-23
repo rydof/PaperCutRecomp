@@ -168,7 +168,8 @@ test-trace:
 
 probe-scenarios:
 	@mkdir -p build/test
-	$(CC) -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. -Iruntime -o build/test/probe_scenario tests/probe_scenario.c runtime/trace.c
+	$(CC) -std=c11 -D_GNU_SOURCE -Wall -Wextra -Werror -I. -Iruntime -o build/test/probe_scenario.$$$$ tests/probe_scenario.c runtime/trace.c && \
+	mv -f build/test/probe_scenario.$$$$ build/test/probe_scenario  # (in one step: tests running at the same time launch it)
 
 test-probe:
 	$(MAKE) probe-scenarios

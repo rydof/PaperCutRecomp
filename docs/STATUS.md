@@ -6,7 +6,18 @@
 
 The game boots, plays, and saves on Linux. Testing so far covers the menus and a selection of early stages. The full game is expected to be playable, but this is an assumption until a complete playthrough confirms it. The game has been run on an NVIDIA Quadro T1000 Mobile and an Intel UHD 630. Windows and macOS packages are published with each release, but gameplay on them has not been recorded here yet.
 
-Automated tests on the Linux development machine: 293 pass with local game files; 289 pass and 4 are skipped without them. CI passes on Linux, Windows, and macOS. Windows runs the import binding test and the recompiler's tests only, because the C suites need `fork` and `mmap`.
+Automated tests on the Linux development machine: 299 pass with local game files; 295 pass and 4 are skipped without them. CI passes on Linux, Windows, and macOS. Windows runs the import binding test and the recompiler's tests only, because the C suites need `fork` and `mmap`.
+
+## Performance
+
+Measured on 2026-12-23 on the development laptop, in one stage for 40 seconds per run, with VSync and upscaling off. The game targets 60 fps.
+
+| GPU | 1080p (100% render scale) | 4K (200% render scale) |
+|---|---|---|
+| NVIDIA Quadro T1000 Mobile | 56 fps | 57 fps |
+| Intel UHD 630 | 45 fps | 18 fps |
+
+Values are medians. The slowest frame in each two-second interval typically took about 40 ms on the NVIDIA GPU, so short stutters are visible. A steady 60 fps was not reached in any configuration. The NVIDIA result is about the same at both resolutions, which suggests that the GPU is not the limit there.
 
 ## Known issues
 
@@ -97,6 +108,8 @@ Newest first. Entries record what was observed on that date and are not updated 
 
 | Date | Checkpoint | Evidence |
 |---|---|---|
+| 2026-12-23 | Performance measured again | Median frame rate while playing one stage, 1080p / 4K: NVIDIA Quadro T1000 56.4 / 56.5 fps (lowest two-second interval 50.2 / 46.1), Intel UHD 630 45.3 / 18.2 fps (39.3 / 17.0). VSync and upscaling off, 40 seconds per run. This replaces the 4K figure of 59.8–60.0 fps from 2026-12-02, which was not reproduced. |
+| 2026-12-23 | CI and game imports on Windows and macOS | CI passes on Linux, Windows, and macOS. The macOS tests showed that game imports were never bound to the runtime on macOS and Windows; `test-hle-binding` now passes on both. |
 | 2026-12-23 | Playtest: rendering, freeze, and crash fixes | Under heavy load, sprites and faces tore on both test GPUs. About 1 in 10 small vertex reads was overwritten by the game while the GPU could still read it; with the frame fence reported on time, none of 810,000 was. Also fixed a freeze during garbage collection and an intermittent crash while a stage loads. After the fixes, two 7-minute runs under load on the NVIDIA GPU made 32 stage visits without a crash, freeze, or lost device. Tests: 293 of 293 with game files, 289 with 4 skipped without. |
 | 2026-12-22 | Kernel/IPC/HLE/NVN completeness & 287-test suite | Hardened `SetMemoryPermission` region splitting, `GetInfo` IDs 10/19/23/26/27, `GetResourceLimit*`, `sm:` validation, `vi`/`set`/`set:sys`/`time:a`/`time:s`/`fs`/`am`/`apm`/`hid`, partial+strided `nvnTextureWriteTexels`/`ReadTexels`, and `nvnCommandBufferReportValue` with unit tests. Gated suite passes `287/287 (0 skipped, 0 xfail)` with `SNIPPERCLIPS_ROMFS`; ungated CI passes `283/287`; `make test` and live 15s Vulkan probes on both `PAPERCUT_GPU=0` and `PAPERCUT_GPU=1` pass (`deepest_stage=first_present`, `fault=null`). |
 | 2026-12-22 | v0.2.6 packaged launcher, save-slot sync & visual audit | Added `pcgen` v1.1.0 bring-up patches (`tools/patches.py`), Launcher Vulkan auto-enable on Play, incremental `-O2` builds with POSIX process-group cancel cleanup and `PCGAME_ABI=2` stamp, Save Editor hashed `save-<hash>/` slot resolution + legacy parent-save migration, and zero-warning `make papercut`. Gated suite passes `233/233 (0 skipped, 0 xfail)` with `SNIPPERCLIPS_ROMFS`. Live AppImage gameplay verification surfaced grey horizontal-striped/speckled corruption on specific background sprites/props. |
@@ -121,7 +134,8 @@ Newest first. Entries record what was observed on that date and are not updated 
 2. Complete a full playthrough on Linux and record the result.
 3. Publish packages with the import fix, and record gameplay on Windows and macOS.
 4. Verify a full multiplayer match with two or more controllers.
-5. Measure Snipperclips Plus v1.0.0.
+5. Reach a steady 60 fps on the test laptop.
+6. Measure Snipperclips Plus v1.0.0.
 
 ## Maintaining this page
 

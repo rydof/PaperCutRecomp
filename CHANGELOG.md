@@ -9,7 +9,7 @@ Notable changes to Paper Cut Recomp, newest release first.
 - **Kernel and IPC**: memory permission and attribute changes, further `GetInfo` and resource-limit queries, `SynchronizePreemptionState`, and full `sm:` command validation.
 - **System services**: clock and time-zone services (`time:u`, `time:a`, `time:s`), `nifm:u`, `bsd:u`, and `set:sys`. `vi`, `fs`, `am`, `apm`, `hid`, `nvdrv`, and `audout:u` cover more commands and return errors for unknown ones.
 - **NVN**: partial and strided texture reads and writes, and `ReportValue`.
-- **Tests**: the suite now has 293 tests, 4 of which need local game files. CI runs all suites on Linux, the host unit tests on macOS, and the import binding and recompiler tests on Windows.
+- **Tests**: the suite now has 299 tests, 4 of which need local game files. CI runs all suites on Linux, the host unit tests on macOS, and the import binding and recompiler tests on Windows.
 
 ### Changed
 
@@ -125,7 +125,7 @@ Notable changes to Paper Cut Recomp, newest release first.
 ### Performance
 - Lock-free per-thread direct-mapped dispatch cache.
 - Preemption, async shader compilation, cached ASTC decode, and exponential backoff for static texture dirty-checking.
-- Eliminated redundant `CopyBufferToTexture` pre-uploads and WC staging read-backs, achieving 4K 60fps steady-state performance and faster loading.
+- Eliminated redundant `CopyBufferToTexture` pre-uploads and WC staging read-backs, for faster loading. (The 4K 60 fps originally stated here was not reproduced on 2026-12-23; see [Status](docs/STATUS.md#performance).)
 
 ### Changed
 - **Upscaling UI (`runtime/ui/launcher.cpp`, `runtime/ui/ui_menu.cpp`, `runtime/settings.c`)**: Simplified upscaler options to **Off**, **FSR 1**, and **RCAS** (alongside Render Scale `50%`–`200%`), leaving temporal upscaling (FSR 3.1 / DLSS) out of scope for this 2D game; legacy `upscaler=fsr3` / `dlss` settings normalize to `fsr1`.
